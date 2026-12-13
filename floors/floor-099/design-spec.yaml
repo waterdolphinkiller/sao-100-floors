@@ -83,7 +83,7 @@ economy:
     recovery: {repair_percent: 80, potions_per_player: 10}
   drop_tables:
     boss_rush_common: [{item: "紅玉宮星核金屬碎片", chance: 0.65}, {item: "終極純鋼錠", chance: 0.35}]
-    last_attack: {item: "Sleipnir Ring", source_tier: "hollow_fragment_non_canon", note: "原遊戲屬性；本計畫換算待維護者核定，不編造"}
+    last_attack: {item: "Sleipnir Ring", item_zh: "斯萊普尼爾之戒", canon: false, source_tier: "hollow_fragment_non_canon", note: "原遊戲屬性；本計畫換算待維護者核定，不編造"}
 quests:
   - quest_id: quest-f099-final-preparation
     state_machine: [unavailable, available, active, ready_to_turn_in, completed]
@@ -154,7 +154,7 @@ boss_rush:
     - {order: 2, name: "Blazing Rebirth", form: "騎士型", bars: 2, hp: 24000000, phases: ["100-60% 三連斬", "60-25% 盾牆推進", "25-0% 蓄力斬頻率上升"]}
     - {order: 3, name: "Death Rebirth", form: "骷髏型", bars: 2, hp: 24000000, phases: ["100-60% 部位破壞", "60-25% 碎骨雨", "25-0% 假死重組（情報差）"]}
     - {order: 4, name: "Chaos Rebirth", form: "龍型", bars: 2, hp: 24000000, phases: ["100-60% 空中俯衝", "60-25% 高壓吐息", "25-0% 落地窗口縮短"]}
-    - {order: 5, name: "Rulers of Deities", form: "雙刀聖騎士型", bars: 3, hp: 36000000, phases: ["100-60% 雙刀連斬", "60-25% 假動作逆袈裟", "25-0% 雙刀解放，風壓停止"]}
+    - {order: 5, name: "Rulers of Deities", name_status: "carried_name_pending_verification", trophy_name: "Rulers of Hades / Lords of Hell", form: "雙刀聖騎士型（待複核）", bars: 3, hp: 36000000, phases: ["100-60% 雙刀連斬", "60-25% 假動作逆袈裟", "25-0% 雙刀解放，風壓停止"]}
   attacks:
     - {boss: 1, name_zh: "流沙牽引", startup: 90, active: 240, recovery: 60, telegraph_s: 1.5, hitbox: "圓 r=34m 向心", damage_pct_hp: 0, effect: "位移/失衡", counter: "鐵環錨點"}
     - {boss: 1, name_zh: "巨顎咬合", startup: 90, active: 8, recovery: 72, telegraph_s: 1.5, hitbox: "扇形 70deg r=14m", damage_pct_hp: 42, counter: "側滾+Switch"}

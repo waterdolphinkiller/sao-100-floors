@@ -20,8 +20,8 @@ canon_anchor: false
 | :--- | :--- | :--- | :--- | :--- |
 | 主城 | **原作未描寫**（99 層無任何描寫） | 無獨立主城（76–100 層據點 Arc Sofia）；終焉之鎮為本計畫原創 | Archipelago of Memories（記憶群島） | 門前驛（Gatewatch Post），含留信室、刻名迴廊、聽風鐘塔、靜風庭院、送行廣場 |
 | 結構 | **原作未描寫**。僅知茅場晶彥（Kayaba Akihiko）原定 95 層揭露身分、100 層紅玉宮（Ruby Palace）為最終 Boss 所在地；無魔法世界觀 | 純 Boss 連戰、無主城商店（舊稿裝備例查無權威來源，已撤下待複核） | 2022-10-13 加入；敵人弱點為打擊／風屬性；決戰前最後一站 | 直徑約 1.10 km 的環形門前驛站：外環強風迴廊、白石階梯台地、九重鎖迴廊（Labyrinth of Nine Locks）；感官核心「風、鐘、靜」；Act X 基準：鋼鐵可見度 100%、建議等級 126–132、Boss 血條基準 10–12、推薦 48 人 |
-| Boss | **原作未描寫**（99 層守層 Boss 不存在於正典） | Boss 連戰（多 Boss、僅末 Boss 計 LA，末 Boss 獎盃名 Rulers of Hades／Lords of Hell）；逐隻正式名查無權威列表，沿用名待複核 | 迷宮 Boss：Derek the Discipline Dragoon | v0.1 原創「九鎖騎士奧德」已於 v1.0 降格為酒館傳聞（見第 3 節）；v1.0 守層 Boss 依已查證遊戲設定另行對齊，見 boss.md |
-| LA（Last Attack Bonus） | **原作未描寫** | Sleipnir Ring（移動速度加成、代價防禦；細項待複核） | 未查證，不記載（待查證後補，禁止猜測） | v0.1 原創 LA「天頂之鑰（Key of the Zenith）」隨奧德一併降格為傳聞（見第 3 節） |
+| Boss | **原作未描寫**（99 層守層 Boss 不存在於正典） | Boss 連戰（多 Boss、僅末 Boss 計 LA，末 Boss 獎盃名 Rulers of Hades／Lords of Hell）；逐隻正式名查無權威列表，沿用名待複核 | 迷宮 Boss：Derek the Discipline Dragoon | v0.1 原創「九鎖騎士奧德」已於 v1.0 降格為酒館傳聞（見第 3 節）；v1.0 守層 Boss 依連戰結構考據對齊（逐隻名待複核），見 boss.md |
+| LA（Last Attack Bonus） | **原作未描寫** | Sleipnir Ring（斯萊普尼爾之戒，非正典；移動速度加成、代價防禦；細項待複核） | 未查證，不記載（待查證後補，禁止猜測） | v0.1 原創 LA「天頂之鑰（Key of the Zenith）」隨奧德一併降格為傳聞（見第 3 節） |
 | 劇情事件 | **原作未描寫**。正典僅推進至 75 層；95 層揭露身分、100 層紅玉宮為茅場原定計畫，未實際發生於主線 | 查無權威來源（舊稿 Asuna's Worry 標待複核） | 決戰前最後一站的劇情定位（細節未查證，不展開） | 主線《門前最後一夜》、支線《留給第 1 層的信》《九十九枚鐘》《靜風庭院的最後一餐》；跨層《未完名冊》F099 送行節點；NPC 賽門／米菈／風見／層主原創角色皆為本計畫原創 |
 
 **判讀守則**：
@@ -54,4 +54,4 @@ canon_anchor: false
 
 傳聞中的掉落與 LA：常規掉落為紅玉宮星核金屬碎片、終極純鋼錠、九鎖碎片與大量柯爾（Col）；Last Attack Bonus 為「天頂之鑰（Key of the Zenith）」——沉重的白金鑰匙造型飾品，佩戴者對風壓與擊退效果完全免疫，在第 100 層紅玉宮門前會微微發熱。傳聞說它不是最強的武器，而是「第一個推開最後之門的人」的證明。
 
-**考據註**：以上奧德設定（門盾／九鎖／三階段／LA 天頂之鑰）完整保留自本計畫 v0.1 的 boss.md 摘要，僅供異聞收容與創作沿革記錄。已查證的遊戲版 99 層 Boss 為《虛空斷章》五連戰（Radiance／Blazing／Death／Chaos Rebirth + Rulers of Deities，LA 為 Sleipnir Ring）與《關鍵鬥士》迷宮 Boss Derek the Discipline Dragoon；奧德與兩者皆無關，不得混引。
+**考據註**：以上奧德設定（門盾／九鎖／三階段／LA 天頂之鑰）完整保留自本計畫 v0.1 的 boss.md 摘要，僅供異聞收容與創作沿革記錄。遊戲版 99 層 Boss 已查證者為《虛空斷章》連戰結構（多 Boss、僅末 Boss 計 LA，末 Boss 獎盃名 Rulers of Hades／Lords of Hell，LA 為 Sleipnir Ring 斯萊普尼爾之戒，非正典）；逐隻正式名查無權威列表，本層沿用的 Radiance／Blazing／Death／Chaos Rebirth + Rulers of Deities 皆標「待複核」，不稱已查證。《關鍵鬥士》版本則為迷宮 Boss Derek the Discipline Dragoon；奧德與兩者皆無關，不得混引。

@@ -1,13 +1,13 @@
 ---
 floor: 99
 boss_id: "boss-floor-099"
-name_zh: "五連戰：四重 Rebirth 與 Rulers of Deities"
-name_en: "The Fivefold Boss Rush: Four Rebirths & Rulers of Deities"
+name_zh: "五連戰：四重 Rebirth 與 Rulers of Deities（沿用名・待複核）"
+name_en: "The Fivefold Boss Rush: Four Rebirths & Rulers of Deities (carried name, pending verification)"
 hp_bars: 11
 archetype: "Boss 連戰（Boss Rush）：蟻獅型 / 騎士型 / 骷髏型 / 龍型 / 雙刀聖騎士型"
 recommended_raid_size: 48
 weaknesses: ["Switch 輪替製造硬直窗口", "鐘聲預警後的彈反窗口", "連戰資源管理（結晶無效化）"]
-last_attack_bonus: "Sleipnir Ring"
+last_attack_bonus: "Sleipnir Ring（斯萊普尼爾之戒，非正典）"
 ai_assisted: true
 ---
 
@@ -80,7 +80,7 @@ ai_assisted: true
 | 高壓吐息 | 頸部鱗片張開、吸氣聲長達 1.5 秒 | 扇形氣流＋碎石 | 躲入石柱背風面，抓緊鐵環 |
 | 落地碾壓 | 雙翼張至極限、身體懸停 | 範圍打擊＋震波 | 退出落點，震波後 Switch 集火翼根關節 |
 
-## 6. 最終戰：Rulers of Deities / Rulers of Hades（雙刀聖騎士型）
+## 6. 最終戰：Rulers of Deities（沿用名・待複核）/ 獎盃名 Rulers of Hades・Lords of Hell（雙刀聖騎士型態待複核）
 
 - **考據**：末 Boss 獎盃名 Rulers of Hades／Lords of Hell、LA Sleipnir Ring；「Rulers of Deities」名與雙刀聖騎士型態待複核。
 - **登場（原創演出）**：前四戰的喧囂在傳送光中驟然抽空。競技場只剩風聲與一聲鐘鳴——雙刀聖騎士立於白石階梯頂端，背後是彩繪玻璃天穹與紅玉宮的紅光。它不咆哮，只是把雙刀緩緩交叉，如同行禮。
@@ -102,7 +102,7 @@ ai_assisted: true
 ## 8. 掉落物與 LA 獎勵
 
 - **常規掉落**（本計畫原創，依 Act X 素材階梯）：紅玉宮星核金屬碎片、終極純鋼錠、大量柯爾（Col）。
-- **Last Attack Bonus**：**Sleipnir Ring**——移動速度加成、代價防禦（攻略查證）；舊稿 HIT+5 等細項待複核。在本計畫數值系統中的換算由維護者核定，不在此編造。
+- **Last Attack Bonus**：**Sleipnir Ring（斯萊普尼爾之戒，非正典）**——移動速度加成、代價防禦（攻略查證）；舊稿 HIT+5 等細項待複核。在本計畫數值系統中的換算由維護者核定，不在此編造。
 - 擊敗最終 Boss 後約 2 小時，通往第 100 層紅玉宮的轉移門開啟（正典規則）。
 
 ## 9. 深化數值與幀數據（v2.0）【本計畫原創】

@@ -69,12 +69,12 @@ human_curator: "@roblox01011"
 - **結晶無效化**：Boss 房（五連戰全程）為結晶無效化空間，回復／轉移結晶不可使用（正典：74 層起）。
 - **Boss 房封閉**：全員進入競技場後入口封閉，無法撤退，連戰中途自動傳送至下一場地、無法休息（正典封閉規則 + 虛空斷章連戰規則）。
 - **無魔法**：戰鬥仰賴冷兵器、劍技（Sword Skills）、Switch 與彈反（正典核心規則）。
-- **LA 獎勵**：最終 Boss 的 Last Attack 獎勵為 Sleipnir Ring（虛空斷章考據，屬性見 [`boss.md`](./boss.md)）。
+- **LA 獎勵**：最終 Boss 的 Last Attack 獎勵為 Sleipnir Ring（斯萊普尼爾之戒，非正典；虛空斷章考據，屬性見 [`boss.md`](./boss.md)）。
 
 ## 4. 怪物生態與守層 Boss（Ecosystem & Floor Boss）
 
 - **野外生態**：虛空斷章本層**沒有雜兵**——這是考據事實，本計畫不硬塞野外怪。台地與迴廊僅保留環境威脅（強風、機關殘骸）與採集點，**不設常駐野外刷怪點**；支線中出現的風切石像鬼、白石機關兵、鐘塔巨蝠僅為任務事件遭遇（【本計畫原創】，任務結束即不再刷新），不與虛空斷章「無雜兵」的常駐生態衝突。（關鍵鬥士版本有敵人與迷宮 Boss Derek the Discipline Dragoon，屬另一非正典版本，僅異聞錄並列，不混寫。）
-- **守層 Boss 五連戰**：**Radiance Rebirth → Blazing Rebirth → Death Rebirth → Chaos Rebirth → Rulers of Deities**，詳見 [`boss.md`](./boss.md)。連戰結構與 LA Sleipnir Ring 為虛空斷章考據；逐隻名稱/型態公開攻略查無完整權威列表，沿用名標「待複核」；每隻的具體機制、前搖與應對為本計畫原創設計並逐項標註。HF 玩家攻略建議等級約 130–140（經驗值，非官方設定），本計畫依 progression-curve 取 126–132。
+- **守層 Boss 五連戰**：**Radiance Rebirth → Blazing Rebirth → Death Rebirth → Chaos Rebirth → Rulers of Deities**，詳見 [`boss.md`](./boss.md)。連戰結構與 LA Sleipnir Ring（斯萊普尼爾之戒，非正典）為虛空斷章考據；逐隻名稱/型態公開攻略查無完整權威列表，沿用名標「待複核」；每隻的具體機制、前搖與應對為本計畫原創設計並逐項標註。HF 玩家攻略建議等級約 130–140（經驗值，非官方設定），本計畫依 progression-curve 取 126–132。
 
 ## 5. 核心劇本與事件（Main Arc & Quests）
 
@@ -86,7 +86,7 @@ human_curator: "@roblox01011"
 
 ## 6. 關鍵人物與 NPC（Characters）
 
-以下皆為**本計畫原創角色**，非原作人物（原作 99 層未描寫，無正典 NPC）：
+以下皆為**本計畫原創角色**，非原作人物（原作 99 層未描寫，無正典 NPC）。同名註明：本層賽門（Simon）與 30／35 層 Simon、米菈（Mira）與 17／30／47／48 層 Mira 皆為同名不同人，各層原創角色互不相干：
 
 - **老門房賽門（Simon the Gatekeeper）**：留信室與刻名迴廊管理人。[`npcs/npc-simon-gatekeeper.md`](./npcs/npc-simon-gatekeeper.md)
 - **補給商米菈（Mira）**：最後補給所商人。[`npcs/npc-mira-supplier.md`](./npcs/npc-mira-supplier.md)
@@ -103,7 +103,7 @@ human_curator: "@roblox01011"
 - `flag_f099_bells_repaired`——修復鐘塔啞鐘，連戰風壓預警延長（本計畫原創機制）。
 - `flag_f099_letter_left`——在留信室留下信件。
 - `flag_f099_last_supper_shared`——完成送行最後一餐。
-- `flag_f099_gate_opened`——擊敗 Rulers of Deities，通往紅玉宮的轉移門開啟倒數開始。
+- `flag_f099_gate_opened`——擊敗最終 Boss（沿用名 Rulers of Deities，待複核；獎盃名 Rulers of Hades／Lords of Hell），通往紅玉宮的轉移門開啟倒數開始。
 
 ## 8. 全感官環境與音樂（Sensory Environment & Audio）
 
