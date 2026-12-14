@@ -35,6 +35,7 @@ const COPY = {
     btnWhitecat: '進入白貓小鎮 3D 漫遊',
     btnPlay3DF076: '⚡ Link Start · 進入第 76 層弧光之層 3D 世界',
     btnPlay3DF080: '☁️ Link Start · 進入第 80 層雲層穿破點 3D 世界',
+    btnPlay3DF099: '🔔 Link Start · 進入第 99 層天頂之門 3D 世界',
     btnPlayCopied: '✓ 已複製！貼給 AI 即可潛行試玩',
     claimTitle: (pad, name) => `[Floor Claim] 認領第 ${pad} 層：${name}`,
     statusText: (s, raw) => raw,
@@ -83,6 +84,7 @@ const COPY = {
     btnWhitecat: 'Explore Whitecat Coast in 3D',
     btnPlay3DF076: '⚡ Link Start · Explore Floor 076 Arcturia 3D',
     btnPlay3DF080: '☁️ Link Start · Explore Floor 080 Cloudbreak 3D',
+    btnPlay3DF099: '🔔 Link Start · Explore Floor 099 Zenith Gate 3D',
     btnPlayCopied: '✓ Copied! Paste into any AI to play',
     claimTitle: (pad, name) => `[Floor Claim] Claim Floor ${pad}: ${name}`,
     statusText: (s) => ({ complete: 'Complete', review: 'In Review', draft: 'In Progress', open: 'Open' }[s] || 'Open'),
@@ -292,6 +294,9 @@ function selectFloor(f, scrollToAtlas = false) {
     actions.push(`<a class="btn-ivory" href="${BASE}/demos/floor-076/">${T.btnPlay3DF076}</a>`);
   } else if (f.floor === 80) {
     actions.push(`<a class="btn-ivory" href="${BASE}/demos/floor-080/">${T.btnPlay3DF080}</a>`);
+  } else if (f.floor === 99) {
+    const suffix = LANG === 'en' ? '?lang=en' : '';
+    actions.push(`<a class="btn-ivory" href="${BASE}/demos/floor-099/${suffix}">${T.btnPlay3DF099}</a>`);
   }
   if (f.folder) {
     actions.push(`<a class="${actions.length ? 'btn-brass' : 'btn-ivory'}" href="${REPO_URL}/tree/main/floors/${f.folder}" target="_blank" rel="noopener">${T.btnView(f.floor)}</a>`);

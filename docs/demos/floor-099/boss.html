@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Floor 99 五連戰競技場 | SAO 100 Floors</title>
+<meta name="description" content="第 99 層五連戰：總耐久 11 條（2+2+2+2+3）、抗水晶封閉、LA Sleipnir Ring 斯萊普尼爾之戒（非正典）。逐隻 Boss 名待複核。">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#aebfd6;font-family:system-ui,"Noto Sans TC",sans-serif}
+ #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+ .panel{position:fixed;background:rgba(10,18,30,.74);color:#eef4fb;border:1px solid rgba(255,255,255,.25);
+  border-radius:12px;padding:10px 14px;backdrop-filter:blur(8px);z-index:10}
+ #bossbar{top:14px;left:50%;transform:translateX(-50%);width:min(720px,94vw);text-align:center}
+ #boss-name{font-weight:800;color:#ffd98a;font-size:18px}
+ .bar{height:14px;background:#26303e;border-radius:7px;overflow:hidden;margin-top:6px}
+ #boss-hp{height:100%;background:linear-gradient(90deg,#c0392b,#e67e22);width:100%;transition:width .2s}
+ #hud{left:12px;bottom:12px;font-size:14px;line-height:1.55} #hud b{color:#ffd98a}
+ #toast{left:50%;bottom:110px;transform:translateX(-50%);opacity:0;transition:opacity .3s;pointer-events:none;text-align:center}
+ #telegraph{left:50%;top:110px;transform:translateX(-50%);color:#ff9a8a;font-weight:800;display:none}
+ #controls{right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+ button,a.btn{background:rgba(30,50,80,.92);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:9px;
+  padding:9px 13px;font-size:14px;cursor:pointer;text-decoration:none}
+ #joystick{position:fixed;left:18px;bottom:86px;width:104px;height:104px;border-radius:50%;z-index:10;
+  background:rgba(10,18,30,.4);border:1px solid rgba(255,255,255,.4);touch-action:none}
+ #joy-knob{position:absolute;left:32px;top:32px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.75)}
+ #sao-vfx-canvas{position:fixed;inset:0;z-index:95;pointer-events:none}
+</style></head><body>
+<canvas id="scene"></canvas>
+<div class="panel" id="bossbar"><div id="boss-name">五連戰</div>
+ <div class="bar"><div id="boss-hp"></div></div><div id="boss-sub" style="font-size:12px;opacity:.9"></div></div>
+<div class="panel" id="telegraph">⚠ 重擊前搖 — 閃避！</div>
+<div class="panel" id="hud"><b>五連戰競技場</b> · 抗水晶 · 封閉<br>HP <span id="hud-hp"></span> · <span id="hud-fps">-- FPS</span><br>
+ <span style="font-size:12px;opacity:.85">WASD 移動 · Space 閃避 · J/1/2/3 劍技 · Q Switch · 總耐久 11 條（2+2+2+2+3）</span></div>
+<div class="panel" id="toast"></div>
+<div id="joystick"><div id="joy-knob"></div></div>
+<div id="controls"><button id="btn-dodge">閃避</button><button id="btn-attack">攻擊 J</button>
+ <button id="btn-skill">四連斬</button><a class="btn" href="./index.html">← 回主世界</a></div>
+<script type="module">
+import * as THREE from 'three';
+import { launchLinkStartLogin } from '../../shared/link-start-login.js';
+import { initSaoVfx } from '../../sao-vfx.js';
+import { loadSharedGlb } from '../floor-015/shared-rig-loader.js';
+import { BOSSES, SKILLS, loadSave, storeSave } from './world-data.js';
+import { buildWorld } from './world-assets.js';
+import { createEngine, createControls } from './world-engine.js';
+import { initAudio, bell, swing, hit } from './world-audio.js';
+const $=id=>document.getElementById(id); const save=loadSave(); const flags=save.world_flags;
+const eng=createEngine($('scene')); const world=buildWorld(THREE,eng.scene);
+try{ initSaoVfx(); }catch(e){}
+const playerPos=new THREE.Vector3(0,0,-24);
+function figure(color,h=1.74){ const g=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,h-0.68,6,12),
+  new THREE.MeshStandardMaterial({color,roughness:0.65})); b.position.y=h/2; b.castShadow=true; g.add(b);
+ const hd=new THREE.Mesh(new THREE.SphereGeometry(0.27,14,12),
+  new THREE.MeshStandardMaterial({color:0xe8c39a,roughness:0.65})); hd.position.y=h+0.12; g.add(hd); return g; }
+const player=figure(0x2c3e57); player.position.copy(playerPos); eng.scene.add(player);
+loadSharedGlb('player_swordsman.glb',{targetHeight:1.74,role:'player'}).then(r=>{
+ if(r&&r.group){ player.clear(); player.add(r.group); } }).catch(()=>{});
+let bossIdx=0, bossHp=0, bossMax=1, bossObj=null, atkTimer=3, telegraph=0, skillCd=0, dodgeT=0, started=false, done=false;
+function spawnBoss(){ const b=BOSSES[bossIdx]; if(!b) return victory();
+ if(bossObj) eng.scene.remove(bossObj);
+ bossObj=figure(b.color,3.4); bossObj.scale.setScalar(1.7); bossObj.position.set(0,0,-58); eng.scene.add(bossObj);
+ loadSharedGlb('boss_illfang.glb',{targetHeight:4.6,role:'boss'}).then(r=>{
+  if(r&&r.group&&bossObj){ bossObj.clear(); bossObj.add(r.group); } }).catch(()=>{});
+ bossMax=b.bars*120000; bossHp=bossMax; atkTimer=3.2; // demo-scaled from 12,000,000/bar spec
+ $('boss-name').textContent=`${bossIdx+1}/5 ${b.name}（${b.bars} 條）`;
+ $('boss-sub').textContent=b.trophy?('獎盃名 '+b.trophy+' · 沿用名待複核'):'沿用名待複核 · 連戰結構 HF 考據（非正典）';
+ toast(b.name+' 出現！'); bell(196,0.3); }
+function toast(m){ $('toast').textContent=m; $('toast').style.opacity=1; setTimeout(()=>$('toast').style.opacity=0,3200); }
+function victory(){ if(done) return; done=true; flags.flag_f099_gate_opened=true;
+ save.progression.cleared_bosses.push('floor099_fivefold_rush');
+ save.progression.unlocked_floors=[...new Set([...save.progression.unlocked_floors,100])];
+ save.inventory.push('sleipnir_ring'); storeSave(save);
+ $('boss-name').textContent='五連戰制霸！'; $('boss-hp').style.width='0%';
+ $('boss-sub').textContent='LA：Sleipnir Ring 斯萊普尼爾之戒（非正典）· 約 2 小時後通往紅玉宮的轉移門開啟';
+ toast('LA 獲得：Sleipnir Ring（斯萊普尼爾之戒）'); bell(523.25,0.3); setTimeout(()=>bell(783.99,0.3),600); }
+function attack(skill){ if(skillCd>0||done||!bossObj) return; initAudio(); swing();
+ skillCd=(skill.startup+skill.active+skill.recovery)/60;
+ if(playerPos.distanceTo(bossObj.position)<8){ bossHp-=Math.round(9000*skill.dmg); hit();
+  if(bossHp<=0){ bossIdx++; spawnBoss(); } } else toast('距離太遠'); }
+function dodge(){ if(dodgeT<=0){ dodgeT=0.45; const a=controls.yaw;
+ playerPos.x+=Math.sin(a)*5; playerPos.z+=Math.cos(a)*5; } }
+addEventListener('keydown',e=>{ if(e.code==='Space'){ e.preventDefault(); dodge(); }
+ if(e.code==='KeyJ') attack(SKILLS[0]); if(e.code==='Digit1') attack(SKILLS[0]);
+ if(e.code==='Digit2') attack(SKILLS[1]); if(e.code==='Digit3') attack(SKILLS[2]);
+ if(e.code==='KeyQ'){ toast('Switch！隊友接招'); if(bossObj&&playerPos.distanceTo(bossObj.position)<10){ bossHp-=14000; hit();
+   if(bossHp<=0){ bossIdx++; spawnBoss(); } } } });
+$('btn-attack').onclick=()=>attack(SKILLS[0]); $('btn-skill').onclick=()=>attack(SKILLS[2]);
+$('btn-dodge').onclick=dodge;
+const controls=createControls(()=>playerPos);
+let last=performance.now(), frames=0, fpsT=0;
+function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,(now-last)/1000); last=now;
+ if(!started) return;
+ skillCd=Math.max(0,skillCd-dt); dodgeT=Math.max(0,dodgeT-dt);
+ controls.update(dt,eng.camera); player.position.copy(playerPos);
+ if(bossObj&&!done){ const d=playerPos.distanceTo(bossObj.position);
+  if(d>5){ const dir=playerPos.clone().sub(bossObj.position).setY(0).normalize();
+    bossObj.position.addScaledVector(dir,dt*2.6); }
+  bossObj.lookAt(playerPos.x,0,playerPos.z); atkTimer-=dt;
+  if(atkTimer<1.5&&telegraph===0){ telegraph=1.5; $('telegraph').style.display='block'; }
+  if(telegraph>0){ telegraph-=dt;
+    if(telegraph<=0){ $('telegraph').style.display='none'; atkTimer=4.2;
+      if(d<7&&dodgeT<=0){ save.player.hp-=Math.round(save.player.hp_max*0.22); hit(); toast('重擊命中！HP -22%');
+        if(save.player.hp<=0){ save.player.hp=save.player.hp_max; bossIdx=0; spawnBoss(); toast('全滅——在競技場入口重整'); }
+        storeSave(save); } else toast('閃避成功！'); } }
+  $('boss-hp').style.width=Math.max(0,bossHp/bossMax*100)+'%'; }
+ $('hud-hp').textContent=Math.max(0,Math.round(save.player.hp)).toLocaleString()+' / '+save.player.hp_max.toLocaleString();
+ frames++; fpsT+=dt; if(fpsT>=0.5){ $('hud-fps').textContent=Math.round(frames/fpsT)+' FPS'; frames=0; fpsT=0; }
+ eng.render(); }
+requestAnimationFrame(loop); spawnBoss();
+launchLinkStartLogin({floorNumber:99,floorTitle:'天頂之門・五連戰',
+ onComplete:()=>{ started=true; initAudio(); }});
+</script></body></html>

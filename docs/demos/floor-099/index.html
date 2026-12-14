@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Floor 99 天頂之門 — 可探索世界 | SAO 100 Floors</title>
+<meta name="description" content="第 99 層天頂之門 3D 可探索世界：終焉之鎮、聽風鐘塔九十九枚鐘、懸鐘城三段橋（@chichen1211 構想）、五連戰競技場。原創內容標註見樓層文件。">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#cfe0f2;font-family:system-ui,"Noto Sans TC",sans-serif}
+ #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+ .panel{position:fixed;background:rgba(10,18,30,.72);color:#eef4fb;border:1px solid rgba(255,255,255,.25);
+  border-radius:12px;padding:10px 14px;backdrop-filter:blur(8px);z-index:10}
+ #hud{top:12px;left:12px;font-size:14px;line-height:1.55}
+ #hud b{color:#ffd98a} #quest{top:12px;right:12px;max-width:min(340px,62vw);font-size:14px}
+ #quest b{color:#9fd8ff}
+ #toast{left:50%;bottom:118px;transform:translateX(-50%);opacity:0;transition:opacity .3s;pointer-events:none;text-align:center}
+ #prompt{left:50%;bottom:76px;transform:translateX(-50%);pointer-events:none}
+ #dialogue{left:50%;bottom:16px;transform:translateX(-50%);width:min(620px,92vw);display:none}
+ #dlg-name{color:#ffd98a;font-weight:700;margin-bottom:4px}
+ #controls{right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+ button{background:rgba(30,50,80,.9);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:9px;
+  padding:9px 13px;font-size:14px;cursor:pointer} button:active{background:#3f6fb5}
+ #boss-link{display:none;background:#9e1b32;text-decoration:none;color:#fff;border-radius:9px;padding:9px 13px}
+ #joystick{position:fixed;left:18px;bottom:18px;width:104px;height:104px;border-radius:50%;z-index:10;
+  background:rgba(10,18,30,.4);border:1px solid rgba(255,255,255,.4);touch-action:none}
+ #joy-knob{position:absolute;left:32px;top:32px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.75)}
+ #sao-vfx-canvas{position:fixed;inset:0;z-index:95;pointer-events:none}
+ .hint{font-size:12px;opacity:.85}
+ @media(max-width:640px){#hud{font-size:12px}#quest{font-size:12px;top:auto;bottom:140px}}
+</style></head><body>
+<canvas id="scene"></canvas>
+<div class="panel" id="hud"><b>Floor 99 天頂之門</b> · Act X · Lv126–132<br>
+ HP <span id="hud-hp"></span><br><span id="hud-col"></span> · <span id="hud-fps">-- FPS</span><br>
+ <span class="hint">WASD 移動 · 拖曳視角 · Shift 疾跑 · V 俯瞰 · E 互動 · J/1/2/3 劍技 · Q Switch</span></div>
+<div class="panel" id="quest"><b>任務鏈</b><div id="quest-text"></div>
+ <div class="hint">懸鐘城/三段橋構想：@chichen1211（Issue #165）· 原創標註見樓層文件</div></div>
+<div class="panel" id="prompt"></div>
+<div class="panel" id="toast"></div>
+<div class="panel" id="dialogue"><div id="dlg-name"></div><div id="dlg-text"></div></div>
+<div id="joystick"><div id="joy-knob"></div></div>
+<div id="controls">
+ <button data-q="cinema">電影</button><button data-q="balanced">平衡</button><button data-q="eco">極速</button>
+ <button id="btn-interact">互動 E</button><button id="btn-attack">攻擊 J</button><button id="btn-skill">四連斬</button>
+ <a id="boss-link" href="./boss.html">⚔ 五連戰競技場</a>
+</div>
+<script type="module" src="./game.js"></script>
+</body></html>

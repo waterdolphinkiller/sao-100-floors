@@ -15,6 +15,9 @@ human_curator: "@roblox01011"
 
 # Floor 99: The Zenith Gate (English Edition)
 
+> 🎮 **Playable demo**: [3D explorable world](../../docs/demos/floor-099/?lang=en) · [Fivefold Arena boss rush](../../docs/demos/floor-099/boss.html) (Hanging Bell City concept by @chichen1211)
+
+
 > [繁體中文主頁](./README.md) | [Design Spec](./design-spec.yaml) | [Floor Boss](./boss.md) | [Sensory Environment](./environment.yaml) | [Audio Spec](./audio.md) | [Source Notes & Rumors](./rumors/source-notes-and-rumors.md)
 
 > Stepping out of the Teleport Gate there is no market bustle — only cold wind through a white-stone arch, and a single line of red light leaking through a crack in the sky dome above. That is the Ruby Palace. Everyone knows the other side of the gate is the final floor.
