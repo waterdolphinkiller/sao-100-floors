@@ -314,3 +314,13 @@ reference_pack_3_calibration:  # 第三輪統一規格【設計參考/本計畫�
     telegraph_s: {light: [0.3, 0.6], heavy_tankbuster_min: 1.5, arena: [2.5, 4.0], bible_floor: 0.8}
     enrage: {type: soft, per_hp_bar: "+10% dmg/atk_speed", note: "正典查無 enrage，標原創；不用 hard enrage"}
   durability_anchor: "五連戰總耐久 11 條（2+2+2+2+3）"
+
+community_expansion:  # Tier 2 社群共創【本計畫原創】
+  hanging_bell_city:
+    contributor: "@chichen1211"
+    source_issue: 165
+    doc: "community/hanging-bell-city.md"
+    sub_zone: "峽谷外環（聽風鐘塔下方）"
+    bridge_segments: 3
+    event_boss: "斷橋騎士（事件遭遇，非守層 Boss，不計 LA/總耐久）"
+    world_flags: [flag_f099_bridge_segment_1, flag_f099_bridge_segment_2, flag_f099_bridge_segment_3, flag_f099_return_bell_rung]
