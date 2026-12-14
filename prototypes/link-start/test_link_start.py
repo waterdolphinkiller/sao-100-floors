@@ -83,6 +83,7 @@ class RuleTests(unittest.TestCase):
     def test_magic_detection_respects_negation(self):
         self.assertTrue(L.magic_violations("你舉起法杖施放火球"))
         self.assertFalse(L.magic_violations("這層沒有魔法，也沒有火球術"))
+        self.assertFalse(L.magic_violations("你試圖施法，什麼都沒有發生。"))
 
     def test_places_from_map_section(self):
         places = L.extract_places(L.load_floor(20).readme.body)
@@ -112,6 +113,86 @@ class SessionTests(unittest.TestCase):
         out = s.act("再找一次")
         self.assertIn("重複敘述", out)
         self.assertEqual(len(llm.calls), 3)
+
+
+class StructuredTests(unittest.TestCase):
+    class FakeJSON:
+        def __init__(self, objs):
+            self.objs, self.calls = list(objs), []
+
+        def chat_json(self, messages, schema, name, temperature=None):
+            self.calls.append((name, schema, messages))
+            return self.objs.pop(0)
+
+    def test_gated_npc_not_in_speaker_enum(self):
+        w = L.World(L.load_floor(3))
+        speakers = L.turn_schema(w)["properties"]["dialogue"]["items"]["properties"]["speaker"]["enum"]
+        kizmel = [n.name for n in w.floor.npcs if L.npc_gates(n, set())]
+        self.assertTrue(kizmel)
+        self.assertFalse(set(kizmel) & set(speakers))
+        w.flags.add("flag_f003_elfwar_side_dark")
+        speakers = L.turn_schema(w)["properties"]["dialogue"]["items"]["properties"]["speaker"]["enum"]
+        self.assertTrue(set(kizmel) <= set(speakers))
+
+    def test_schema_without_npcs_or_flags(self):
+        floor = L.Floor(99, Path("."), None, {}, None, [], [], None)
+        sch = L.turn_schema(L.World(floor))
+        self.assertEqual(sch["required"], ["narration", "choices"])
+
+    def test_plan_then_write_and_flags(self):
+        w = L.World(L.load_floor(20))
+        flag = sorted(w.allowed_flags)[0]
+        npc = L.speakable_npcs(w)[0]
+        fake = self.FakeJSON([
+            {"player_intent": "x", "beat": "y", "progress": "推進劇情", "on_stage": [npc]},
+            {"narration": "熱風捲著乾草味，石板燙腳，遠處石鐘一聲。", "dialogue": [{"speaker": npc, "line": "差四十秒。"}],
+             "choices": ["問下去", "離開"], "set_flags": [flag]},
+        ])
+        out = L.Session(w, fake, structured=True).act("問她")
+        self.assertEqual([c[0] for c in fake.calls], ["turn_plan", "turn"])
+        self.assertIn("本回合規劃", fake.calls[1][2][-1]["content"])
+        self.assertIn(f"{npc}：「差四十秒。」", out)
+        self.assertIn(flag, w.flags)
+        self.assertNotIn(flag, L.turn_schema(w)["properties"].get("set_flags", {}).get("items", {}).get("enum", []))
+
+    def test_exclusive_flags_and_one_per_turn(self):
+        w = L.World(L.load_floor(3))
+        self.assertTrue(any({"flag_f003_elfwar_side_dark", "flag_f003_elfwar_side_forest"} <= g for g in w.exclusive))
+        acc, _ = w.apply_flags("<<SET flag_f003_elfwar_side_dark>> <<SET flag_f003_guild_founded>>")
+        self.assertEqual(acc, ["flag_f003_elfwar_side_dark"])
+        self.assertNotIn("flag_f003_elfwar_side_forest", w.settable_flags())
+        acc, rej = w.apply_flags("<<SET flag_f003_elfwar_side_forest>>")
+        self.assertEqual(acc, [])
+        self.assertIn("flag_f003_elfwar_side_forest", rej)
+
+    def test_offstage_npc_lines_removed(self):
+        w = L.World(L.load_floor(20))
+        a, b = L.speakable_npcs(w)[:2]
+        fake = self.FakeJSON([
+            {"player_intent": "x", "beat": "y", "progress": "日常互動", "on_stage": [a]},
+            {"narration": "風很熱。", "dialogue": [{"speaker": a, "line": "嗯。"}, {"speaker": b, "line": "插話。"}],
+             "choices": ["1", "2", "3", "4", "5"], "set_flags": []},
+        ])
+        out = L.Session(w, fake, structured=True).act("打招呼")
+        self.assertNotIn("插話", out)
+        self.assertIn("未在本回合規劃中登場", out)
+        self.assertNotIn("4", out.split("你可以：")[1].split("\n")[0])
+
+    def test_choice_schema_leak_dropped(self):
+        out = L.render_turn({"narration": "n", "choices": ["往北走", "set_flags", "dialogue:[],"]})
+        self.assertIn("往北走", out)
+        self.assertNotIn("set_flags", out)
+        self.assertNotIn("dialogue", out)
+
+    def test_structured_magic_retry(self):
+        w = L.World(L.load_floor(20))
+        fake = self.FakeJSON([
+            {"narration": "你施放火球術。", "choices": ["a", "b"], "dialogue": [], "set_flags": []},
+            {"narration": "你拔劍衝上前。", "choices": ["a", "b"], "dialogue": [], "set_flags": []},
+        ])
+        out = L.Session(w, fake, structured=True, plan=False).act("攻擊")
+        self.assertIn("拔劍", out)
+        self.assertIn("退回一次魔法", out)
 
 
 if __name__ == "__main__":

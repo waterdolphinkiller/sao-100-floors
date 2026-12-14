@@ -65,6 +65,17 @@ SYSTEM_PROMPT = """你是《SAO 100 Floors》艾恩葛朗特的文字潛行 GM�
 回覆用繁體中文、第二人稱，150–350 字；結尾用一行列出 2–3 個玩家此刻能做的事。"""
 
 
+STRUCTURED_RULES = """全部使用繁體中文。輸出格式由引擎以 JSON schema 鎖定：
+- narration：環境與動作敘述（第二人稱，150–300 字，必須寫到溫度、觸感／聲音、氣味）
+- dialogue：NPC 台詞，speaker 只能從清單中選；沒有 NPC 開口就給空陣列
+- choices：2–3 個玩家此刻能做的事
+- set_flags：對照【本層任務】的前置條件與劇情，只有玩家這回合的行動確實滿足時才填；口頭宣告或條件未齊不算，否則空陣列"""
+
+PLANNER_PROMPT = """你是 GM 的劇情規劃者。根據引擎狀態與玩家行動，先決定這一回合要發生什麼，不寫敘事。
+原則：回應玩家的具體行動；讓場面往前走（新資訊、新人物、新阻礙或代價），不要原地重複；
+只安排「可登場 NPC」清單中的人物；不替玩家做決定；遵守無魔法世界觀與引擎狀態。"""
+
+
 # --------------------------------------------------------------------------- data
 
 @dataclass
@@ -304,6 +315,7 @@ class World:
         self.places = extract_places(floor.readme.body) if floor.readme else {}
         self.last_reply = ""
         self.allowed_flags = collect_flags(floor)
+        self.exclusive = exclusive_groups(floor)
 
     # clock -------------------------------------------------------------
     def phase(self) -> tuple[Phase, int, int]:
@@ -344,16 +356,31 @@ class World:
         return f"第 {cycle + 1} 輪光照循環・{p.name}（{p.id}）第 {t} 分／共 {p.minutes} 分"
 
     # flags -------------------------------------------------------------
+    def settable_flags(self) -> set[str]:
+        blocked = {f for g in self.exclusive if g & self.flags for f in g}
+        return self.allowed_flags - self.flags - blocked
+
     def apply_flags(self, text: str) -> tuple[list[str], list[str]]:
         accepted, rejected = [], []
         for flag in SET_FLAG_RE.findall(text):
-            if flag in self.allowed_flags:
-                if flag not in self.flags:
-                    self.flags.add(flag)
-                    accepted.append(flag)
-            else:
+            if flag in self.settable_flags() and not accepted:  # at most one flag per turn
+                self.flags.add(flag)
+                accepted.append(flag)
+            elif flag not in self.flags:
                 rejected.append(flag)
         return accepted, rejected
+
+
+def exclusive_groups(floor: Floor) -> list[set[str]]:
+    """Within one quest, flags that differ only in the last segment (…_side_dark / …_side_forest) are alternatives."""
+    groups: list[set[str]] = []
+    for q in floor.quests:
+        names = [f for item in q.meta.get("world_flags_set") or [] for f in FLAG_RE.findall(str(item))]
+        stems: dict[str, set[str]] = {}
+        for f in names:
+            stems.setdefault(f.rsplit("_", 1)[0], set()).add(f)
+        groups += [g for g in stems.values() if len(g) > 1]
+    return groups
 
 
 def collect_flags(floor: Floor) -> set[str]:
@@ -556,13 +583,75 @@ def build_turn_message(world: World, player_input: str, opening: bool) -> str:
 
 # --------------------------------------------------------------------------- output checks
 
+SENTENCE_NEG_RE = re.compile(r"沒有|沒|無|不|並非|禁止|失敗|no |not |without ", re.I)
+
+
 def magic_violations(text: str) -> list[str]:
+    """Magic words count only in sentences that do not negate them (「這裡沒有火球術」 is fine)."""
     hits = []
-    for m in MAGIC_RE.finditer(text):
-        before = text[max(0, m.start() - 4):m.start()]
-        if not NEGATION_RE.search(before):
-            hits.append(text[max(0, m.start() - 8):m.end() + 8].replace("\n", " "))
+    for sentence in re.split(r"[。！？!?\n]", text):
+        for m in MAGIC_RE.finditer(sentence):
+            before = sentence[max(0, m.start() - 4):m.start()]
+            if NEGATION_RE.search(before) or SENTENCE_NEG_RE.search(sentence):
+                continue
+            hits.append(sentence[max(0, m.start() - 8):m.end() + 8].strip())
     return hits
+
+
+def speakable_npcs(world: "World") -> list[str]:
+    """NPCs whose gate conditions hold. Gated NPCs are left out of the speaker enum entirely."""
+    return [n.name for n in world.floor.npcs if not npc_gates(n, world.flags)]
+
+
+def turn_schema(world: "World") -> dict:
+    props: dict = {
+        "narration": {"type": "string"},
+        "choices": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "string"}},
+    }
+    required = ["narration", "choices"]
+    speakers = speakable_npcs(world)
+    if speakers:
+        props["dialogue"] = {"type": "array", "maxItems": 6, "items": {
+            "type": "object", "additionalProperties": False, "required": ["speaker", "line"],
+            "properties": {"speaker": {"type": "string", "enum": speakers}, "line": {"type": "string"}}}}
+        required.insert(1, "dialogue")
+    flags = sorted(world.settable_flags())
+    if flags:
+        props["set_flags"] = {"type": "array", "maxItems": 1, "items": {"type": "string", "enum": flags}}
+        required.append("set_flags")
+    return {"type": "object", "additionalProperties": False, "required": required, "properties": props}
+
+
+def plan_schema(world: "World") -> dict:
+    props: dict = {
+        "player_intent": {"type": "string"},
+        "beat": {"type": "string"},
+        "progress": {"type": "string", "enum": ["推進劇情", "揭露資訊", "引入阻礙或代價", "日常互動"]},
+    }
+    speakers = speakable_npcs(world)
+    if speakers:
+        props["on_stage"] = {"type": "array", "maxItems": 3, "items": {"type": "string", "enum": speakers}}
+    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
+
+
+SCHEMA_LEAK_RE = re.compile(r"^\W*(narration|dialogue|choices|set_flags|speaker|line)\b|:\s*\[", re.I)
+
+
+def clean_choices(choices: list) -> list[str]:
+    """Drop schema-field leakage such as `set_flags` or `dialogue:[],` that some models put in strings."""
+    parts = [x for c in choices for x in re.split(r"[／/]", str(c))]
+    kept = [x.strip() for x in parts if x.strip() and not SCHEMA_LEAK_RE.search(x)]
+    return kept[:3]  # some grammar backends ignore maxItems
+
+
+def render_turn(obj: dict) -> str:
+    parts = [str(obj.get("narration", "")).strip()]
+    for d in obj.get("dialogue") or []:
+        parts.append(f"{d['speaker']}：「{str(d['line']).strip().strip('「」')}」")
+    choices = clean_choices(obj.get("choices") or [])
+    if choices:
+        parts.append("你可以：" + "／".join(str(c).strip() for c in choices))
+    return "\n\n".join(p for p in parts if p)
 
 
 def too_similar(a: str, b: str, threshold: float = 0.75) -> bool:
@@ -590,16 +679,36 @@ class LLM:
         text = data["choices"][0]["message"].get("content") or ""
         return THINK_RE.sub("", text).strip()
 
+    def chat_json(self, messages: list[dict], schema: dict, name: str, temperature: float | None = None) -> dict:
+        """Schema-constrained call (llama.cpp grammar / OpenAI-style structured outputs)."""
+        saved = (self.extra, self.temperature)
+        self.extra = {**self.extra, "response_format": {
+            "type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}}
+        if temperature is not None:
+            self.temperature = temperature
+        try:
+            text = self.chat(messages)
+        finally:
+            self.extra, self.temperature = saved
+        text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        return json.loads(text)
+
 
 class Session:
-    def __init__(self, world: World, llm: LLM | None, minutes_per_turn: int = 5, history_turns: int = 6):
+    def __init__(self, world: World, llm: LLM | None, minutes_per_turn: int = 5, history_turns: int = 6,
+                 structured: bool = False, plan: bool = True):
         self.world, self.llm = world, llm
+        self.structured, self.plan = structured, plan
+        self.last_plan: dict | None = None
         self.minutes_per_turn, self.history_turns = minutes_per_turn, history_turns
         self.history: list[dict] = []
         self.turn = 0
 
     def messages_for(self, player_input: str) -> list[dict]:
-        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+        system = SYSTEM_PROMPT
+        if self.structured:
+            system = SYSTEM_PROMPT.split("5. ")[0] + STRUCTURED_RULES
+        msgs = [{"role": "system", "content": system}]
         msgs += self.history[-2 * self.history_turns:]
         msgs.append({"role": "user", "content": build_turn_message(self.world, player_input, self.turn == 0)})
         return msgs
@@ -607,6 +716,8 @@ class Session:
     def act(self, player_input: str, advance: bool = True) -> str:
         if self.llm is None:
             raise RuntimeError("需要 --base-url 與 --model 才能遊玩；只想看送出的內容請用 --dry-run")
+        if self.structured:
+            return self._act_structured(player_input, advance)
         msgs = self.messages_for(player_input)
         reply = self.llm.chat(msgs)
         notes = []
@@ -639,6 +750,59 @@ class Session:
         if advance:
             self.world.advance(self.minutes_per_turn)
         return SET_FLAG_RE.sub("", reply).strip() + ("\n\n" + "\n".join(notes) if notes else "")
+
+
+    def _enforce_plan(self, obj: dict, notes: list[str]) -> dict:
+        """Only NPCs the planner put on stage may speak this turn."""
+        stage = set((self.last_plan or {}).get("on_stage") or []) if self.plan else None
+        if stage is None or not obj.get("dialogue"):
+            return obj
+        kept = [d for d in obj["dialogue"] if d.get("speaker") in stage]
+        dropped = sorted({d.get("speaker") for d in obj["dialogue"]} - stage)
+        if dropped:
+            notes.append("（引擎移除了未在本回合規劃中登場的 NPC 台詞：" + "、".join(map(str, dropped)) + "）")
+        return {**obj, "dialogue": kept}
+
+    def _act_structured(self, player_input: str, advance: bool) -> str:
+        notes: list[str] = []
+        msgs = self.messages_for(player_input)
+        if self.plan:
+            plan_msgs = [{"role": "system", "content": PLANNER_PROMPT}] + msgs[1:]
+            self.last_plan = self.llm.chat_json(plan_msgs, plan_schema(self.world), "turn_plan", temperature=0.3)
+            msgs[-1] = {"role": "user", "content": msgs[-1]["content"] + "\n【本回合規劃（照此撰寫）】\n"
+                        + json.dumps(self.last_plan, ensure_ascii=False)}
+        schema = turn_schema(self.world)
+        obj = self._enforce_plan(self.llm.chat_json(msgs, schema, "turn"), notes)
+        text = render_turn(obj)
+        prev = self.history[-1]["content"] if self.history else ""
+        problem = None
+        hits = magic_violations(text)
+        if hits:
+            problem = "上一段出現了魔法描寫（" + "；".join(hits[:3]) + "），違反無魔法憲章。請改用劍技、結晶道具或物理機關重寫。"
+            notes.append("（引擎已退回一次魔法描寫並重寫）")
+        elif too_similar(text, prev):
+            problem = "這段和上一回合幾乎相同。請根據玩家這次的行動寫出新的進展。"
+            notes.append("（引擎偵測到重複敘述並要求重寫）")
+        if problem:
+            msgs += [{"role": "assistant", "content": json.dumps(obj, ensure_ascii=False)},
+                     {"role": "user", "content": "【引擎】" + problem}]
+            obj = self._enforce_plan(self.llm.chat_json(msgs, schema, "turn"), notes)
+            text = render_turn(obj)
+            if magic_violations(text):
+                notes.append("⚠️ 重寫後仍有魔法字眼")
+        accepted = []
+        for flag in obj.get("set_flags") or []:
+            if flag in self.world.settable_flags() and not accepted:  # at most one per turn, exclusivity
+                self.world.flags.add(flag)
+                accepted.append(flag)
+        if accepted:
+            notes.append("✅ 旗標成立：" + ", ".join(accepted))
+        self.world.last_reply = text[-600:]
+        self.history += [{"role": "user", "content": player_input}, {"role": "assistant", "content": text}]
+        self.turn += 1
+        if advance:
+            self.world.advance(self.minutes_per_turn)
+        return text + ("\n\n" + "\n".join(notes) if notes else "")
 
 
 # --------------------------------------------------------------------------- audit
@@ -738,6 +902,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=0, help="天氣序列種子")
     ap.add_argument("--start-minute", type=int, default=0)
     ap.add_argument("--minutes-per-turn", type=int, default=5)
+    ap.add_argument("--free-text", action="store_true",
+                    help="不用 JSON schema（端點不支援 structured outputs 時使用；改以文字標記與正則檢查）")
+    ap.add_argument("--no-plan", action="store_true", help="結構化模式下略過『先規劃再撰寫』的規劃步驟")
     args = ap.parse_args(argv)
 
     if args.audit:
@@ -750,12 +917,14 @@ def main(argv: list[str] | None = None) -> int:
     world = World(floor, seed=args.seed, start_minute=args.start_minute)
     llm = LLM(args.base_url, args.model, args.api_key, args.temperature,
               extra=json.loads(args.extra_body)) if args.base_url and args.model else None
-    session = Session(world, llm, args.minutes_per_turn)
+    session = Session(world, llm, args.minutes_per_turn, structured=not args.free_text, plan=not args.no_plan)
     first = "Link Start！我剛從轉移門走出來，先看看四周。"
 
     if args.dry_run:
         for m in session.messages_for(first):
             print(f"===== {m['role']} =====\n{m['content']}\n")
+        if session.structured:
+            print("===== response_format: turn =====\n" + json.dumps(turn_schema(world), ensure_ascii=False, indent=1))
         return 0
 
     print(f"⚡ Link Start — {floor.name}\n{HELP.format(m=args.minutes_per_turn)}\n")
