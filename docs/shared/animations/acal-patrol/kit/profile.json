@@ -1,0 +1,626 @@
+{
+  "ai_assisted": true,
+  "human_reviewed": false,
+  "profile": "ACAL patrol 0.1",
+  "fps": 60,
+  "units": "m",
+  "up": "+Y",
+  "forward": "+Z",
+  "groundY": 0,
+  "librarySHA256": "20bc07d4b490810d84fcee970c6277f0f109aac8bb7ca005209ed035f03fc5c9",
+  "nativeSHA256": "44f9379725023b78b18a427987f9497219d68d90f420b5efe90fcde2be646950",
+  "required": [
+    "hips",
+    "spine",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+    "head",
+    "leftUpperLeg",
+    "leftLowerLeg",
+    "leftFoot",
+    "rightUpperLeg",
+    "rightLowerLeg",
+    "rightFoot"
+  ],
+  "optional": [
+    "chest",
+    "leftShoulder",
+    "leftIndexProximal",
+    "leftMiddleProximal",
+    "leftRingProximal",
+    "leftLittleProximal",
+    "leftThumbMetacarpal",
+    "rightShoulder",
+    "rightIndexProximal",
+    "rightMiddleProximal",
+    "rightRingProximal",
+    "rightLittleProximal",
+    "rightThumbMetacarpal",
+    "neck",
+    "leftToes",
+    "rightToes"
+  ],
+  "bones": {
+    "Root": {
+      "parent": null,
+      "role": "fold_into_hips",
+      "targets": []
+    },
+    "Pelvis": {
+      "parent": "Root",
+      "role": "required",
+      "targets": [
+        "hips"
+      ]
+    },
+    "Back1.L": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Back2.L": {
+      "parent": "Back1.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Back3.L": {
+      "parent": "Back2.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Back1.R": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Back2.R": {
+      "parent": "Back1.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Back3.R": {
+      "parent": "Back2.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front1.L": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front2.L": {
+      "parent": "Front1.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front3.L": {
+      "parent": "Front2.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front1.R": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front2.R": {
+      "parent": "Front1.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Front3.R": {
+      "parent": "Front2.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side1.L": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side2.L": {
+      "parent": "Side1.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side3.L": {
+      "parent": "Side2.L",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side1.R": {
+      "parent": "Pelvis",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side2.R": {
+      "parent": "Side1.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Side3.R": {
+      "parent": "Side2.R",
+      "role": "garment_not_humanoid",
+      "targets": []
+    },
+    "Spine": {
+      "parent": "Pelvis",
+      "role": "required",
+      "targets": [
+        "spine"
+      ]
+    },
+    "Chest": {
+      "parent": "Spine",
+      "role": "optional",
+      "targets": [
+        "chest"
+      ]
+    },
+    "Clavicle.L": {
+      "parent": "Chest",
+      "role": "optional",
+      "targets": [
+        "leftShoulder"
+      ]
+    },
+    "Arm.L": {
+      "parent": "Clavicle.L",
+      "role": "required",
+      "targets": [
+        "leftUpperArm"
+      ]
+    },
+    "Forearm.L": {
+      "parent": "Arm.L",
+      "role": "required",
+      "targets": [
+        "leftLowerArm"
+      ]
+    },
+    "Hand.L": {
+      "parent": "Forearm.L",
+      "role": "required",
+      "targets": [
+        "leftHand"
+      ]
+    },
+    "Fingers.L": {
+      "parent": "Hand.L",
+      "role": "shared_curl",
+      "targets": [
+        "leftIndexProximal",
+        "leftMiddleProximal",
+        "leftRingProximal",
+        "leftLittleProximal"
+      ]
+    },
+    "Thumb.L": {
+      "parent": "Hand.L",
+      "role": "optional_thumb_base",
+      "targets": [
+        "leftThumbMetacarpal"
+      ]
+    },
+    "Twist.L": {
+      "parent": "Forearm.L",
+      "role": "auxiliary_no_standard_slot",
+      "targets": []
+    },
+    "Clavicle.R": {
+      "parent": "Chest",
+      "role": "optional",
+      "targets": [
+        "rightShoulder"
+      ]
+    },
+    "Arm.R": {
+      "parent": "Clavicle.R",
+      "role": "required",
+      "targets": [
+        "rightUpperArm"
+      ]
+    },
+    "Forearm.R": {
+      "parent": "Arm.R",
+      "role": "required",
+      "targets": [
+        "rightLowerArm"
+      ]
+    },
+    "Hand.R": {
+      "parent": "Forearm.R",
+      "role": "required",
+      "targets": [
+        "rightHand"
+      ]
+    },
+    "Fingers.R": {
+      "parent": "Hand.R",
+      "role": "shared_curl",
+      "targets": [
+        "rightIndexProximal",
+        "rightMiddleProximal",
+        "rightRingProximal",
+        "rightLittleProximal"
+      ]
+    },
+    "Thumb.R": {
+      "parent": "Hand.R",
+      "role": "optional_thumb_base",
+      "targets": [
+        "rightThumbMetacarpal"
+      ]
+    },
+    "Twist.R": {
+      "parent": "Forearm.R",
+      "role": "auxiliary_no_standard_slot",
+      "targets": []
+    },
+    "Neck": {
+      "parent": "Chest",
+      "role": "optional",
+      "targets": [
+        "neck"
+      ]
+    },
+    "Head": {
+      "parent": "Neck",
+      "role": "required",
+      "targets": [
+        "head"
+      ]
+    },
+    "Thigh.L": {
+      "parent": "Pelvis",
+      "role": "required",
+      "targets": [
+        "leftUpperLeg"
+      ]
+    },
+    "Calf.L": {
+      "parent": "Thigh.L",
+      "role": "required",
+      "targets": [
+        "leftLowerLeg"
+      ]
+    },
+    "Foot.L": {
+      "parent": "Calf.L",
+      "role": "required",
+      "targets": [
+        "leftFoot"
+      ]
+    },
+    "Toe.L": {
+      "parent": "Foot.L",
+      "role": "optional",
+      "targets": [
+        "leftToes"
+      ]
+    },
+    "Thigh.R": {
+      "parent": "Pelvis",
+      "role": "required",
+      "targets": [
+        "rightUpperLeg"
+      ]
+    },
+    "Calf.R": {
+      "parent": "Thigh.R",
+      "role": "required",
+      "targets": [
+        "rightLowerLeg"
+      ]
+    },
+    "Foot.R": {
+      "parent": "Calf.R",
+      "role": "required",
+      "targets": [
+        "rightFoot"
+      ]
+    },
+    "Toe.R": {
+      "parent": "Foot.R",
+      "role": "optional",
+      "targets": [
+        "rightToes"
+      ]
+    }
+  },
+  "order": [
+    "M01",
+    "M09",
+    "M03",
+    "M03",
+    "M10",
+    "M01"
+  ],
+  "clips": {
+    "M01": {
+      "name": "Idle",
+      "label": "一般待機",
+      "frames": 60,
+      "loop": true,
+      "sha256": "cdecffca1793996d743501661fddeb47c40d55f9d4ea1b8f9d1729ddc5e83700",
+      "startPose": "Idle",
+      "endPose": "Idle",
+      "vrma": "vrma/M01.vrma",
+      "travelZM": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "M09": {
+      "name": "Start",
+      "label": "起步",
+      "frames": 56,
+      "loop": false,
+      "sha256": "21d93d60d8ed4c584e873c6f3e4f8f43108ec95803f110430b462f3775743d02",
+      "startPose": "Idle",
+      "endPose": "Walk:0",
+      "vrma": "vrma/M09.vrma",
+      "travelZM": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.802e-05,
+        0.00014191,
+        0.00047121,
+        0.00109863,
+        0.00211,
+        0.00358429,
+        0.00559359,
+        0.00820312,
+        0.01147127,
+        0.01544952,
+        0.02018251,
+        0.02570801,
+        0.0320569,
+        0.03925323,
+        0.04731417,
+        0.05625,
+        0.06606417,
+        0.07675323,
+        0.0883069,
+        0.10070801,
+        0.11393251,
+        0.12794952,
+        0.14272127,
+        0.15820312,
+        0.17434359,
+        0.19108429,
+        0.20836,
+        0.22609863,
+        0.24422121,
+        0.26264191,
+        0.28126802,
+        0.3,
+        0.31875,
+        0.3375,
+        0.35625,
+        0.375,
+        0.39375,
+        0.4125,
+        0.43125,
+        0.45,
+        0.46875,
+        0.4875,
+        0.50625,
+        0.525,
+        0.54375,
+        0.5625,
+        0.58125,
+        0.6
+      ]
+    },
+    "M03": {
+      "name": "Walk",
+      "label": "步行",
+      "frames": 64,
+      "loop": true,
+      "sha256": "a435b169e88830f6976bad790a31d3d2fc99be0013e3d1906d39822013a04bf4",
+      "startPose": "Walk",
+      "endPose": "Walk",
+      "vrma": "vrma/M03.vrma",
+      "travelZM": [
+        0.0,
+        0.01875,
+        0.0375,
+        0.05625,
+        0.075,
+        0.09375,
+        0.1125,
+        0.13125,
+        0.15,
+        0.16875,
+        0.1875,
+        0.20625,
+        0.225,
+        0.24375,
+        0.2625,
+        0.28125,
+        0.3,
+        0.31875,
+        0.3375,
+        0.35625,
+        0.375,
+        0.39375,
+        0.4125,
+        0.43125,
+        0.45,
+        0.46875,
+        0.4875,
+        0.50625,
+        0.525,
+        0.54375,
+        0.5625,
+        0.58125,
+        0.6,
+        0.61875,
+        0.6375,
+        0.65625,
+        0.675,
+        0.69375,
+        0.7125,
+        0.73125,
+        0.75,
+        0.76875,
+        0.7875,
+        0.80625,
+        0.825,
+        0.84375,
+        0.8625,
+        0.88125,
+        0.9,
+        0.91875,
+        0.9375,
+        0.95625,
+        0.975,
+        0.99375,
+        1.0125,
+        1.03125,
+        1.05,
+        1.06875,
+        1.0875,
+        1.10625,
+        1.125,
+        1.14375,
+        1.1625,
+        1.18125,
+        1.2
+      ]
+    },
+    "M10": {
+      "name": "Stop",
+      "label": "急停",
+      "frames": 48,
+      "loop": false,
+      "sha256": "a402745b191177d2cdeaf337709bb60a2448059c6f191f925d7d1c8d238ae64e",
+      "startPose": "Walk:0",
+      "endPose": "Idle",
+      "vrma": "vrma/M10.vrma",
+      "travelZM": [
+        0.0,
+        0.01875,
+        0.0375,
+        0.05625,
+        0.075,
+        0.09375,
+        0.1125,
+        0.1312043,
+        0.14964375,
+        0.1675793,
+        0.1848,
+        0.20112305,
+        0.21639375,
+        0.23048555,
+        0.2433,
+        0.2547668,
+        0.26484375,
+        0.2735168,
+        0.2808,
+        0.28673555,
+        0.29139375,
+        0.29487305,
+        0.2973,
+        0.2988293,
+        0.29964375,
+        0.2999543,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ]
+    }
+  },
+  "status": "draft"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "acal-patrol-draft",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "example": "node example.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}

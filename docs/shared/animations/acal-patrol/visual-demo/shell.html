@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src JS_HASH; style-src CSS_HASH; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>巡邏骨架檢視器 · ACAL</title>
+<style>/*css*/</style>
+</head>
+<body>
+<header>
+  <svg aria-hidden="true" width="47" height="44" viewBox="0 0 47 44" fill="none" stroke="currentColor" stroke-width="3.2"><path d="m5 34 11-22 10 21 6-15 10 16M12 26h20"/><circle cx="16" cy="11" r="4" fill="white"/><circle cx="26" cy="33" r="4" fill="white"/><circle cx="39" cy="8" r="3" stroke="#087b79" fill="#087b79"/></svg>
+  <div><h1>巡邏骨架檢視器</h1><p>ACAL 人形動作試接</p></div>
+  <div class="status">AI 輔助 · 待人工審閱</div>
+</header>
+<main>
+  <section aria-label="動作檢視">
+    <div class="viewport">
+      <div class="angles" role="group" aria-label="檢視角度"><button data-yaw="0">正面</button><button data-yaw="52" aria-pressed="true">斜前</button><button data-yaw="90">側面</button><button data-yaw="180">背面</button></div>
+      <span id="azimuth">52°</span>
+      <canvas id="stage" aria-label="46 骨立體投影，可左右拖曳轉動或點選關節。也可用角度按鈕與骨位選單操作。"></canvas>
+      <div class="caption"><b id="clip">M03</b><span id="phase">步行一</span></div>
+      <div class="overlay"><label><input id="hem" type="checkbox" checked>衣襬骨</label><label><input id="trace" type="checkbox" checked>軌跡</label></div>
+    </div>
+    <div class="deck">
+      <div id="segments" aria-label="片段首格"></div>
+      <input type="range" min="0" max="352" value="148" id="seek" aria-label="巡邏格號">
+      <div class="transport">
+        <button id="play" class="primary" aria-label="播放"><svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path id="playicon" d="M4 2 18 10 4 18Z"/></svg><span id="playtext">播放</span></button>
+        <button data-delta="-1" aria-label="上一格" title="上一格">−1</button><button data-delta="1" aria-label="下一格" title="下一格">+1</button>
+        <select id="rate" aria-label="播放速度"><option value=".25">¼ 速</option><option value=".5">½ 速</option><option selected value="1">原速</option></select>
+        <label class="loop"><input id="loop" type="checkbox">循環</label>
+        <div class="clock"><b id="frame">148</b> / 352 格 <span id="seconds">2.467 s</span></div>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="pair"><h2>骨位與掛點</h2><small>46 骨</small></div>
+    <select id="joints" aria-label="選擇原生骨位"></select>
+    <dl><dt>原生父骨</dt><dd id="parent"></dd><dt>人形對應</dt><dd id="role"></dd></dl>
+    <h3>局部掛點偏移 <small>mm</small></h3>
+    <div class="offsets">
+      <label>X<input id="dx" type="number" min="-500" max="500" value="0" inputmode="numeric"></label>
+      <label>Y<input id="dy" type="number" min="-500" max="500" value="0" inputmode="numeric"></label>
+      <label>Z<input id="dz" type="number" min="-500" max="500" value="0" inputmode="numeric"></label>
+      <button id="reset" title="清除掛點偏移">歸零</button>
+    </div>
+    <div class="pair"><h3>掛點位置 <small>m</small></h3><label><input id="route" type="checkbox">計入路程</label></div>
+    <div class="measure" aria-label="掛點公尺座標"><div>X <b id="x"></b></div><div>Y <b id="y"></b></div><div>Z <b id="z"></b></div></div>
+    <p class="note" id="reference"></p>
+    <div class="pair divider"><h3>巡邏路程</h3><b id="distance" class="unit"></b></div>
+    <progress max="3.3" id="progress" aria-label="外層位移"></progress>
+    <div class="markers">
+      <button data-jump="148"><b>148</b>換裝點</button>
+      <button data-jump="244"><b>244</b>急停</button>
+      <button data-jump="292"><b>292</b>待機</button>
+    </div>
+    <p class="note">換裝點供雙方對時。這裡只顯示骨位，不含人物或衣物表面。</p>
+  </aside>
+</main>
+<footer>
+  <p>拖曳旋轉，點關節選骨。空白鍵播放或暫停，方向鍵逐格，按住 Shift 每次移動 10 格。</p>
+  <details><summary>資料、授權與量測限制</summary>
+    <p>每秒 60 格，353 個時點。由 Three.js 從四段原生 GLB 取得骨位與旋轉，固定鏡頭跟拍。路程由外層朝 +Z 加一次。開啟「計入路程」只改變右欄的世界座標。橘色標記是依局部軸計算的掛點，青色虛線表示衣襬骨。衣襬末端與足部骨位都不能當作表面接觸數據。</p>
+    <p>骨架、待機源自 CyberNovaPixelPulse 在 sao-100-floors #216 的成果。ACAL 製作起步、步行、急停並擷取原地動作供檢查。資料採 <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA 4.0</a>，程式採 MIT。原始 <a href="https://github.com/waterdolphinkiller/sao-100-floors/pull/216" rel="noopener noreferrer" target="_blank">#216</a> 及修改紀錄詳見 kit/README.md。兩個連結需連線。此版本屬試作，尚未完成人工審閱。</p>
+    <p>原生動作檔 SHA-256　<code id="sha"></code></p>
+  </details>
+</footer>
+<noscript>啟用 JavaScript 即可在離線狀態使用此檢視器。</noscript>
+<script><!--code--></script>
+</body>
+<!--
+MIT License
+
+Copyright (c) 2026 SAO 100 Floors Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+</html>
