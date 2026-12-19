@@ -1,0 +1,23 @@
+ai_role: "AI 協助整理環境與拓撲提案，待作者審閱"
+ai_assisted: true
+human_curator: "@aoifuton"
+floor: 66
+zone_id: "floor-066"
+units: "meters"
+layout_status: "topology_proposal"
+zones:
+  - {id: "echo-village", type: "safe_zone", neighbors: ["vale-field"]}
+  - {id: "vale-field", type: "field", neighbors: ["echo-village", "inverted-terraces"]}
+  - {id: "inverted-terraces", type: "field", neighbors: ["vale-field", "windridge-lookout"]}
+  - {id: "windridge-lookout", type: "field", neighbors: ["inverted-terraces", "paper-gallery"]}
+  - {id: "paper-gallery", type: "labyrinth", neighbors: ["windridge-lookout", "dragon-vale-arena"]}
+  - {id: "dragon-vale-arena", type: "boss_arena", neighbors: ["paper-gallery"]}
+connections:
+  - from: "echo-village"
+    to: "paper-gallery"
+    type: "one_way_rail"
+    activation: "flag_f066_lookout_activated"
+exit:
+  from: "dragon-vale-arena"
+  destination_floor: 67
+  condition: "flag_f066_boss_cleared"
