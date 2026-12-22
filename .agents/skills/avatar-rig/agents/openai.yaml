@@ -1,0 +1,4 @@
+interface:
+  display_name: "AVATAR 骨架製作"
+  short_description: "協助人形角色減骨、加骨與初次綁骨，交付逐骨對照及真人目視驗收單"
+  default_prompt: "請用 $avatar-rig 檢查角色與場景需求，在副本調整骨架，提供前後對照讓我目視驗收。"

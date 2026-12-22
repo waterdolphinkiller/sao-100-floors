@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- AI-assisted, human_reviewed: false -->
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AVATAR 動作實驗室 · SAO 100 Floors</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="studio.css">
+<script type="importmap">{"imports":{"three":"../../demos/floor-041/three.module.min.js","three/addons/loaders/GLTFLoader.js":"../../demos/floor-010/vendor/loaders/GLTFLoader.js","three/addons/libs/meshopt_decoder.module.js":"../../demos/floor-010/vendor/libs/meshopt_decoder.module.js"}}</script>
+</head><body>
+<header><div><strong>◭　AVATAR</strong><a id="back" href="./library.html">← 角色素材庫</a><small>SAO　/　100 FLOORS</small></div></header>
+<main>
+<div class="intro"><h1>動作實驗室</h1><nav><button data-page="compare" class="on">同步比較</button><button data-page="select">場景選角</button><button data-page="matrix">相容性矩陣</button><button data-page="rig">骨架製作</button></nav></div>
+<section id="compare">
+<div class="panel">
+<div class="roles">
+<label><b>A</b><select id="left" aria-label="左側角色"></select></label>
+<label><b>B</b><select id="right" aria-label="右側角色"></select></label>
+</div>
+<div class="stage" id="stage">
+<div class="names"><span id="a"></span><span id="b"></span></div>
+<div class="overlay" id="status" role="status">載入角色與動畫…</div>
+<div class="floater"><button id="front">正面</button><button id="side">側面</button><button id="lock" title="按推估支撐期補償角色根位置，僅限移動預覽">接地</button><button id="bones">骨架</button><button id="smile">微笑</button></div>
+</div>
+<div class="transport">
+<button class="primary" id="play">播放</button><button id="prev" aria-label="上一格">−1</button>
+<input type="range" aria-label="播放進度" min="0" max="1000" id="seek" value="0">
+<button id="next" aria-label="下一格">+1</button>
+<output id="time"></output><select id="speed" aria-label="速度"><option>.25×</option><option>.5×</option><option selected>1×</option><option>1.5×</option></select>
+</div>
+</div>
+<aside><div class="hd"><h2>基準動作</h2><small>12 段</small></div><div id="motions"></div></aside>
+<div class="notes"><div><h2 id="motionTitle"></h2><p id="info"></p><p id="diagnostic"></p><small>拖曳旋轉，滾輪縮放。接地以腳趾估算，僅預覽補償。道具接觸、接地與視覺品質另驗。</small></div><div><button id="source">內嵌 Run</button> <button id="idle">內嵌 Idle</button> <button id="export">下載比較報告</button></div></div>
+</section>
+<section hidden id="select" class="sheet"><h2>依場景找角色</h2>
+<form><label>使用情境<select id="role"></select></label><label>同屏人數<input type="number" min="1" id="people"></label><label>骨數預算<input type="number" min="1" id="cap"></label><label>限制<select id="hard"><option value="0">偏好</option><option value="1">硬上限</option></select></label><button class="primary">重新評估</button></form>
+<p id="choice"></p><button id="json">下載 AI 選型報告</button>
+<div id="ranking"></div></section>
+<section hidden id="matrix" class="sheet"><h2>角色與動作的測試紀錄</h2>
+<p>26 個主版與 3 個遠距版，各對照 71 段共用動畫。測過變形仍需人工檢查。選取有底色的格子可查看詳情。</p>
+<div class="hd"><select id="filter" aria-label="動作篩選"></select><button id="all">下載全部 2,059 組</button></div><p id="detail"></p><div id="table"></div></section>
+<section hidden id="rig" class="sheet">
+<h2>交給 AI 的骨架製作任務</h2>
+<p>選擇一份原始角色，說明希望改善的動作或使用限制。AI 依指南製作副本，最後由你看動作、決定是否採用。</p>
+<form id="rigForm">
+<label>來源角色<select id="rigAsset"></select></label>
+<label>工作<select id="rigMode"></select></label>
+<label>目標骨數（可留白）<input id="rigTarget" type="number" min="1" placeholder="AI 評估"></label>
+<label class="context">使用情境與必要能力<textarea id="rigContext" rows="3" required placeholder="例如：近景鐵匠，需雙手握鎚、走路及跑步。靴口不能斷開，長裙不能穿過膝蓋。請註明骨數是硬限制或偏好。"></textarea></label>
+<button class="primary">產生 AI 任務單</button><button type="button" id="guide">下載完整 Skill</button>
+</form>
+<p id="rigStatus" role="status"></p>
+<div id="rigResult" hidden><textarea readonly id="rigText" aria-label="完整 AI 製作任務" rows="9"></textarea>
+<button id="copyRig">複製任務與指南</button> <button id="saveRig">下載任務與指南</button></div>
+<h2>目視驗收</h2>
+<ol><li>比較原版與候選版的正面、側面與背面，確認比例與關節。</li>
+<li>慢放再逐幀看落腳、抬腿、跨步、換腳，檢查滑步、靴口、衣服與膝蓋。</li>
+<li>實際播放用途動作，核對表情、手持物和換裝。記下版本、時間點、接受或退修原因。</li></ol>
+</section>
+<footer>AVATAR P3　/　技術預覽　·　AI 協作，待人工審閱</footer>
+</main>
+<script type="module" src="studio.mjs"></script></body></html>

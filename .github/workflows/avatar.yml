@@ -1,0 +1,40 @@
+name: AVATAR P3 advisory
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.glb'
+      - '**/*.glb.avatar.json'
+      - '.agents/skills/avatar-rig/**'
+      - 'docs/shared/avatar/**'
+      - 'docs/shared/models/**'
+      - 'scripts/avatar/**'
+      - '.github/workflows/avatar.yml'
+permissions:
+  contents: read
+jobs:
+  avatar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check changed assets and contribution metadata
+        run: node scripts/avatar/gate.mjs HEAD^1
+      - name: Exercise shared code and detect stale evidence
+        if: always()
+        run: |
+          node scripts/avatar/build.mjs
+          node --test docs/shared/avatar/tests/*.test.mjs
+          if ! git diff --quiet HEAD^1 HEAD -- scripts/avatar docs/shared/avatar docs/shared/models; then
+            node scripts/avatar/smoke.mjs
+            node scripts/avatar/audit.mjs
+            node scripts/avatar/contacts.mjs --check
+            node scripts/avatar/contacts.mjs --midpoints --check
+          fi

@@ -141,6 +141,7 @@ export function packet(m, x) {
   const header = [
     'AVATAR · ' + x.title + ' / ' + x.key,
     '先讀 systems/integration/README.md 的 S03 和 ' + base + 'README.md。',
+    '若要減骨、加骨或初次綁骨，讀 .agents/skills/avatar-rig/SKILL.md，在副本製作，交給製作者目視驗收。',
     '來源 ' + base + 'catalog.json，版本 ' + m.avatar + '。',
     '先核對實際骨架、服裝、授權及用途，缺資料時列出缺口，不要自行宣稱通過。',
   ]

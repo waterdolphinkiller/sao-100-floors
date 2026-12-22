@@ -252,6 +252,10 @@ export function build() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const skill = read('.agents/skills/avatar-rig/SKILL.md')
+  const guide = new URL(folder + 'rig-skill.md', root)
+  if (process.argv[2] === '--write') writeFileSync(guide, skill)
+  else assert(readFileSync(guide).equals(skill), 'Run node scripts/avatar/build.mjs --write to sync rig skill')
   const catalog = build()
   const url = new URL(folder + 'catalog.json', root)
   // Keep each asset or mapping on one line for reviewable version diffs.
