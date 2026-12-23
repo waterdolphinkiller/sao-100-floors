@@ -4,6 +4,8 @@ floor: 14
 title_zh: "支線：寶石糖"
 quest_type: "支線任務"
 ai_assisted: true
+world_flags_set:
+  - "flag_f014_gem_candy_done"
 ---
 
 # 支線：寶石糖

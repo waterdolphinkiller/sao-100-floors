@@ -1,12 +1,27 @@
 ---
 quest_id: "quest-f014-main-the-giver"
 floor: 14
-title_zh: "唯一主軸"
+title_zh: "寶石從哪裡來"
 quest_type: "主線戰役"
 ai_assisted: true
+world_flags_set:
+  - "flag_f014_comb_found"
+  - "flag_f014_bead_found"
+  - "flag_f014_gray_lion_repelled"
+  - "flag_f014_floor_boss_defeated"
+  - "flag_f014_main_done"
+flag_rules:
+  flag_f014_bead_found:
+    requires_flags: ["flag_f014_comb_found"]
+  flag_f014_gray_lion_repelled:
+    requires_flags: ["flag_f014_bead_found"]
+  flag_f014_floor_boss_defeated:
+    requires_flags: ["flag_f014_gray_lion_repelled"]
+  flag_f014_main_done:
+    requires_flags: ["flag_f014_floor_boss_defeated"]
 ---
 
-# 唯一主軸
+# 寶石從哪裡來
 
 ## 任務引導
 

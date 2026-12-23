@@ -4,6 +4,8 @@ floor: 14
 title_zh: "石頭委託"
 quest_type: "支線任務"
 ai_assisted: true
+world_flags_set:
+  - "flag_f014_stone_errands_done"
 ---
 
 # 石頭委託

@@ -4,6 +4,8 @@ floor: 14
 title_zh: "礦脈鼠換情報"
 quest_type: "支線任務"
 ai_assisted: true
+world_flags_set:
+  - "flag_f014_vein_rat_done"
 ---
 
 # 礦脈鼠換情報
