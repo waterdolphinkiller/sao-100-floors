@@ -17,7 +17,7 @@ export function placeTrees({ PLAZA, WG, PHI_A, groundH, NIGHT, warm }) {
   for (const T of TREES) { NIGHT.halos.push([T.x, T.y + 5.2 * T.s, T.z, 0, warm, { k: 'xtree', s: T.s, zone: T.zone }]); NIGHT.halos.push([T.x, T.y + 16.52 * T.s, T.z, 5.5 * T.s, warm, { k: 'xstar', s: T.s, zone: T.zone }]); }
   return TREES;
 }
-export const treeHit = (x, z, r = 0.35) => { for (const T of TREES) { const dx = x - T.x, dz = z - T.z, R = 4.45 * T.s + r; if (dx * dx + dz * dz < R * R) return true; } return false; };
+export const treeHit = (x, z, r = 0.35) => { if (TREES.off) return false; for (const T of TREES) { const dx = x - T.x, dz = z - T.z, R = 4.45 * T.s + r; if (dx * dx + dz * dz < R * R) return true; } return false; };
 
 const U = { uXH: { value: 0 }, uXL: { value: 1 }, uXT: { value: 0 }, uPxK: PXK }, GAIN = { day: 0.2, dusk: 0.72, night: 1 }; let aim = 1;
 export const treeTime = (name) => { aim = GAIN[name] ?? 1; };

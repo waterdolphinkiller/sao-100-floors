@@ -2944,13 +2944,13 @@ function winLook(b, fl, seed) {
 // 街道上的植物和小物（dress.js）：要在下面这行之前建——主街新路灯的灯晕、地上的暖光要先登记进 NIGHT.halos / NIGHT.ground；?nodress=1 关掉
 EARLY(); await BOOT.step('正在擺花、掛旗子…', 0.6);
 // 圣诞市集：摆在哪、挡哪里、几盏灯，开页时就算好；东西本身等画面稳了才在背后载（xpackGo）
-const XPLAN = xpackPlan({ WG, PHI_A, PLAZA, topY: (x, z) => TERR.topY(x, z), half: FX_LEVEL < 2 }); let XPACK = null; for (const q of XPLAN.lamps) NIGHT.halos.push(q); PEOPLE.block(XPLAN.block);
+const XPLAN = xpackPlan({ WG, PHI_A, PLAZA, topY: (x, z) => TERR.topY(x, z), half: FX_LEVEL < 2, none: LITE > 0, trees: LITE < 2 }); let XPACK = null, XLOST = false; for (const q of XPLAN.lamps) NIGHT.halos.push(q); PEOPLE.block(XPLAN.block);
 for (const q of XPLAN.folk) { STILL.push(q.w); PEOPLE.stand(q.x, q.y, q.z, q.yaw, q.w.type, 0, '#6B4A38', '#3A3030'); }
 const DRESS = buildDressing({ renderer, half: HALF, labV: () => LAB.v, gateD, scene, AWN_BAYS, forgetParts: PARTS.forget, lay, params, allHouses, houseFloors, HOUSE_FAC, HOUSE_GC, doorIs, doorDrop, DOOR_PTS, fHash, NIGHT, LAMP_WARM, addNightGround, SHADOW, streetLamps: NIGHT.streetLampOld, TK, quay: GATE_DRESS.quay, treeSwap: TREE_SWAP, treeWalls: TREE_WALLS, roadInfo: TERR.roadInfo });
 PITS.n2 = PAVE.pitsFor(PITS, DRESS.bareTrees().map(([x, z]) => ({ x, z, s: 2.5, foot: [TERR.topY(x, z), ...Array.from({ length: 8 }, (_, i) => TERR.topY(x + Math.cos(i * 0.7854) * 0.675, z + Math.sin(i * 0.7854) * 0.675))] })), TERR); PAVE.freeEdge();   // 铺石的边界表：树坑都摆好就用不到了
 SANTA_H.fn = roofMap(allHouses.filter((h) => !h.gone && h.w && h.top !== undefined).map((h) => ({ x: h.x, z: h.z, w: h.w, d: h.d, yaw: h.yaw, top: h.top, roof: roofH(h) })).concat([[UG, E_GATE + 21], [WG, 24]].map(([g, y]) => ({ x: g.x, z: g.z, w: AV_W + 34, d: 14, yaw: PHI_A + Math.PI / 2, top: y, roof: 0 }))), [[CASTLE.x, CASTLE.z, 62, CASTLE_Y1 + 30], [CASTLE.x, CASTLE.z, 16, CASTLE_Y1 + 78]]);
 // 大圣诞树：位置和地上的光先登记（灯光图开页时就要算），树本身等画面稳了才在背后载
-placeTrees({ PLAZA, WG, PHI_A, groundH, NIGHT, warm: LAMP_WARM }); let XMAS = null;
+if (LITE < 2) placeTrees({ PLAZA, WG, PHI_A, groundH, NIGHT, warm: LAMP_WARM }); let XMAS = null;
 const SNOW_LAMPS = NIGHT.halos.filter((h) => h[5] && h[5].k !== 'cyan');   // 雪花飘到灯旁边会被照亮
 const CINEFX = buildCine({ scene, camera, renderer, params, fxLevel: FX_LEVEL, castle: [CASTLE.x, CASTLE_Y1 + 55, CASTLE.z], plaza: [PLAZA.x + 260, 60, PLAZA.z], lamps: () => SNOW_LAMPS });
 window.__cineProbe = CINEFX.probe;
@@ -3197,8 +3197,8 @@ const WALK = (() => {
     addTo(t.x - r - 1, t.z - r - 1, t.x + r + 1, t.z + r + 1, { t: 2, x: t.x, z: t.z, r }); if ((cone ? r > 1.2 : t.s > 3) && (window.__treesFor = window.__treesFor || []).length < 8 && window.__treesFor.filter((q) => q[0] === +cone).length < 4) window.__treesFor.push([+cone, t.x, t.z, t.s]);   // 检查用：走过去会不会穿过树
   }
   for (const o of XPLAN.solids) {   // 圣诞市集的木摊、雪松、拱门柱脚……
-    if (o[0] === 2) addTo(o[1] - o[3] - 1, o[2] - o[3] - 1, o[1] + o[3] + 1, o[2] + o[3] + 1, { t: 2, x: o[1], z: o[2], r: o[3] });
-    else { const m = o[5] + 1; addTo(Math.min(o[1], o[3]) - m, Math.min(o[2], o[4]) - m, Math.max(o[1], o[3]) + m, Math.max(o[2], o[4]) + m, { t: 1, a: [o[1], o[2]], b: [o[3], o[4]], r: o[5] }); }
+    if (o[0] === 2) addTo(o[1] - o[3] - 1, o[2] - o[3] - 1, o[1] + o[3] + 1, o[2] + o[3] + 1, { t: 2, x: o[1], z: o[2], r: o[3], xm: 1 });
+    else { const m = o[5] + 1; addTo(Math.min(o[1], o[3]) - m, Math.min(o[2], o[4]) - m, Math.max(o[1], o[3]) + m, Math.max(o[2], o[4]) + m, { t: 1, a: [o[1], o[2]], b: [o[3], o[4]], r: o[5], xm: 1 }); }
   }
   // 平台（盖在湖上、走得上去）：广场圆台、码头（码头从广场边往东伸出去，跟「广场」那段 plazaToWorld 一样）
   const deckAt = (x, z) => {
@@ -3219,6 +3219,7 @@ const WALK = (() => {
   // 撞到就推出去（推最浅的那一边＝贴着墙滑）；跑两遍，墙角夹着也推得出去
   function collide(x, z) {
     for (let it = 0; it < 2; it++) for (const o of cells.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
+      if (o.xm && XLOST) continue;
       if (o.t === 0) {
         const h = o.h, c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = x - h.x, dz = z - h.z;
         let lx = dx * c + dz * s, lz = -dx * s + dz * c;   // 房子本地（世界 = (lx c − lz s, lx s + lz c)，跟 map.js 别处一样）
@@ -3243,6 +3244,7 @@ const WALK = (() => {
   //   推出这栋又推进那栋，推两次推不干净，以前就卡进墙缝里（2026-12-19 walk_check 乱走抓到）
   function clearOf(x, z, RAD = 0.35) { if (treeHit(x, z, RAD)) return false; if (ROCKARCH.hit(x, z, RAD)) return false;
     for (const o of cells.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
+      if (o.xm && XLOST) continue;
       if (o.t === 0) {
         const h = o.h, c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = x - h.x, dz = z - h.z;
         if (Math.abs(dx * c + dz * s) < h.w / 2 + RAD - 0.05 && Math.abs(-dx * s + dz * c) < h.d / 2 + RAD - 0.05) return false;
@@ -4649,10 +4651,10 @@ const GALLERY = (() => {
     { id: 'st_trough', cat: '街上', name: '長花槽', en: 'Flower trough', desc: '白石花槽，三格藍琺瑯板帶金框，滿滿一排花。', pick: () => street('trough', 3.4, 0.6) },
     { id: 'st_barrels', cat: '街上', name: '木桶和木箱', en: 'Barrels & crates', desc: '一片片桶板拼成的木桶、帶鉚釘的鐵箍；木箱裡裝滿蘋果。', pick: () => street('barrels', 3.4, 0.5) },
     { id: 'st_cafe', cat: '街上', name: '露天咖啡座', en: 'Café table', desc: '大理石圓桌、曲木椅、藍白陽傘；桌上有茶具和草莓蛋糕。', pick: () => street('cafe', 4.4, 1.1) },
-    { id: 'xmastree', cat: '街上', name: '聖誕樹', en: 'Christmas tree', desc: '大廣場、水門口、主街各一棵，最高的十六公尺：一千顆小燈、兩百多顆彩球、紅緞帶，樹頂一顆星，樹下堆著禮物。', time: 'night',
-      pick: () => { const t = XTREES[0], n = norm(-0.995, 0.1); return { mode: 'sway', target: [t.x, t.y + 8, t.z], n, dist: 24 }; } },   // 从雪橇、火盆那一侧看，左右晃都碰不到中间的转移门
-    { id: 'snowman', cat: '街上', name: '雪人', en: 'Snowman', desc: '戴帽子、圍紅圍巾的雪人：廣場兩個、水門口一個。', credit: 'winter-christmas-pack · Km · CC BY-SA 4.0',
-      pick: () => { const q = XPLAN.items.filter((o) => o.k === 'man'), m = q.find((o) => o.zone === 'street') || q[0]; return { mode: 'sway', target: [m.x, m.y + 0.95 * m.s, m.z], n: [Math.sin(m.yaw), Math.cos(m.yaw)], dist: 4 }; } },
+    ...(XTREES.length ? [{ id: 'xmastree', cat: '街上', name: '聖誕樹', en: 'Christmas tree', desc: '大廣場、水門口、主街各一棵，最高的十六公尺：一千顆小燈、兩百多顆彩球、紅緞帶，樹頂一顆星，樹下堆著禮物。', time: 'night',
+      pick: () => { const t = XTREES[0], n = norm(-0.995, 0.1); return { mode: 'sway', target: [t.x, t.y + 8, t.z], n, dist: 24 }; } }] : []),   // 从雪橇、火盆那一侧看，左右晃都碰不到中间的转移门
+    ...(XPLAN.items.length ? [{ id: 'snowman', cat: '街上', name: '雪人', en: 'Snowman', desc: '戴帽子、圍紅圍巾的雪人：廣場兩個、水門口一個。', credit: 'winter-christmas-pack · Km · CC BY-SA 4.0',
+      pick: () => { const q = XPLAN.items.filter((o) => o.k === 'man'), m = q.find((o) => o.zone === 'street') || q[0]; return { mode: 'sway', target: [m.x, m.y + 0.95 * m.s, m.z], n: [Math.sin(m.yaw), Math.cos(m.yaw)], dist: 4 }; } }] : []),
     { id: 'tree', cat: '自然', name: '圓樹', en: 'Round tree', desc: '街邊的闊葉樹：樹幹、抓地的樹根、一根根枝，樹冠一團團葉片，會隨風擺。',
       pick: () => streetTree('linden') || treeShot('round', 4, 0.8) },
     { id: 'conifer', cat: '自然', name: '針葉樹', en: 'Conifer', desc: '細長的深綠針葉樹：一根樹幹加上下兩層圓錐。',
@@ -4900,14 +4902,14 @@ window.__bootR = renderer; BOOT.log.push([Math.round(performance.now()), '边盖
     const o = await buildXmas({ groundH, vh: NIGHT_U.uVH, fog: NIGHT_U.uFog, half: FX_LEVEL < 2 }); GI.attach(o.obj); o.update(0, camera.position); const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = [], vis = []; o.obj.traverse((m) => { vis.push([m, m.visible]); m.visible = true; for (const k of ['map']) if (m.material && m.material[k]) renderer.initTexture(m.material[k]); });
     if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.obj, camera, scene)); { let q = null; o.obj.traverse((m) => { if (!q && m.customDepthMaterial) { q = Object.create(m); q.material = m.customDepthMaterial; } }); if (q) w.push(deepCompile(q)); } renderer.setRenderTarget(r0); for (const [m, v] of vis) m.visible = v; await Promise.all(w); rt.dispose();
     scene.add(o.obj); XMAS = o; o.snap(); SHADOW.markDirty(); await preheat(o.obj); window.__xmas = o;
-  } catch (e) { console.warn('圣诞树没载到', e); } };
+  } catch (e) { XTREES.off = true; console.warn('圣诞树没载到', e); } };
   const go = () => { shadersReady = true; if (LITE < 2) setTimeout(xmasGo, 1300); setTimeout(late, 1500); setTimeout(santa3, 3500); }; Promise.all(jobs).then(go, go);
   // 圣诞市集：画面稳了以后先在背后编译，再一件一件载、一件一件淡进来
   const xpackGo = async () => { try {
     const o = await buildXpack({ renderer, plan: XPLAN, topY: (x, z, zone) => (zone === 'plaza' ? PLAZA.y + 0.02 : TERR.topY(x, z)), night: addNightGround, half: FX_LEVEL < 2, small: HALF }), vs = []; GI.attach(o.group); o.group.traverse((m) => { vs.push([m, m.visible]); m.visible = true; });
     const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = []; if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.group, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.group, camera, scene), deepCompile(o.deep)); renderer.setRenderTarget(r0); for (const [m, v] of vs) m.visible = v; await Promise.all(w); rt.dispose();
     o.onChange = () => SHADOW.markDirty(); scene.add(o.group); XPACK = o; window.__xpack = o; await o.start(camera.position); await preheat(o.group); window.__heated = true;
-  } catch (e) { console.warn('圣诞市集没载到', e); } };
+  } catch (e) { XLOST = true; console.warn('圣诞市集没载到', e); } };
   if (!LITE) Promise.all(jobs).then(() => setTimeout(xpackGo, 2200));
   // 再在一张 8×8 的小画布上画一次：藏着的东西（夜晚那组约 2 万个灯点、光圈）的顶点资料也先传给显卡（第一次切夜晚少卡一下）
   //   这一次不按镜头裁掉看不到的东西：镜头背后、左右两边的房子 / 湖面也一起传上显卡，画到画布外（湖面倒影）用的着色器也一起编译

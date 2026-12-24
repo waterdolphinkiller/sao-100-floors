@@ -54,6 +54,7 @@ body[data-open=places] #ui > #clock, body[data-open=places] #ui > #sill, body[da
 #flag .sub { font-size: .92rem; letter-spacing: .2em; color: var(--ink2); }
 #flag .nm { font-size: 1.62rem; font-weight: 700; letter-spacing: .16em; color: #FFF6DF; }
 #flag .wp { position: absolute; left: 50%; top: calc(100% + .35rem); transform: translateX(-50%); padding: .1rem .5rem .16rem .6rem; font-size: .92rem; line-height: 1.35; font-weight: 600; letter-spacing: .1em; white-space: nowrap; color: var(--pale); background: rgba(11, 24, 54, .84); box-shadow: inset 0 0 0 1px rgba(216, 181, 102, .75); }
+html[lang=en] body.m #flag .wp { left: auto; right: -.55rem; transform: none; letter-spacing: .03em; padding: .1rem .5rem .16rem; }   /* 手机英文版：字比旗子宽，靠右边对齐才不会切到屏幕外 */
 #boot .wp { font-size: 1.02rem; font-weight: 600; letter-spacing: .3em; margin: -.35rem -.3em .75rem 0; color: #CFE0F5; }
 #flag .dia { width: .34rem; height: .34rem; background: var(--gold); transform: rotate(45deg); margin: .62rem 0; flex: none; }
 #flag:hover { transform: translateY(.35rem); }
@@ -263,7 +264,7 @@ body.walking.idle #ui > .stay { opacity: .35; }
 
 /* ───────── 手机 ───────── */
 body.m #scrim { background: linear-gradient(0deg, rgba(5, 11, 28, .6), rgba(5, 11, 28, 0) 12rem); } body.m #scrim::after { display: none; }
-body.m #flag { right: 1rem; width: 2.9rem; height: 9rem; } html[lang=en] body.m #flag { height: 10rem; } body.m #flag .no, body.m #flag .sub, body.m #flag .dia { display: none; } body.m #flag .rod { right: -1rem; width: 6.3rem; height: 3.2rem; } body.m #flag .crest { left: .72rem; top: 1.75rem; width: 1.46rem; height: 1.95rem; } body.m #flag .tt { top: 3.95rem; bottom: 1rem; } body.m #flag .nm { font-size: .96rem; letter-spacing: .08em; }
+body.m #flag { right: 1rem; width: 2.9rem; height: 9.8rem; } html[lang=en] body.m #flag { height: 10.9rem; } html[lang=en] body.m:not(.walking) #sill { gap: 1rem; } body.m #flag .no, body.m #flag .sub, body.m #flag .dia { display: none; } body.m #flag .rod { right: -1rem; width: 6.3rem; height: 3.2rem; } body.m #flag .crest { left: .72rem; top: 1.75rem; width: 1.46rem; height: 1.95rem; } body.m #flag .tt { top: 3.95rem; bottom: 1rem; } body.m #flag .nm { font-size: .96rem; letter-spacing: .08em; }
 /* 钟收成一颗小圆：现在是月亮就画月亮，点了才变大 */
 body.m #clock, body.touch.walking #clock { left: .9rem; bottom: calc(1.2rem + var(--sb)); width: 3.3rem; height: 3.3rem; } body.m #clock .dial, body.m #clock .lobe, body.m #clock #mid, body.touch.walking #clock .dial, body.touch.walking #clock .lobe, body.touch.walking #clock #mid { display: none; }
 body.m #clock .one, body.touch.walking #clock .one { display: block; width: 100%; height: 100%; } #clock .one svg { width: 100%; height: 100%; }
@@ -289,7 +290,7 @@ body.m #mapView { left: .6rem; right: .6rem; top: .6rem; bottom: 9rem; } body.m 
 body.m #mapInset { right: 1.2rem; top: auto; bottom: 9.7rem; width: 6.2rem; height: 6.2rem; } body.m #mapKey { left: .6rem; right: .6rem; bottom: 5.2rem; padding: 0 .3rem; background: none; box-shadow: none; display: flex; align-items: flex-end; justify-content: space-between; gap: .6rem; font-size: .9rem; } body.m #mapHead p { background: rgba(8, 16, 40, .86); padding: .3rem .7rem; } body.m #mapKey .nn { margin: 0; } body.m #mapKey .nn > span:first-child:not(:last-child) { display: none; } body.m .mk { font-size: 1rem; letter-spacing: 0; }
 /* 横拿的手机：矮，石台和旗子再小一点 */
 body.m #ui button, body.m #heroBar button { min-width: 44px; } body.m #helpBtn, body.touch #helpBtn { min-height: 44px; }
-@media (max-height: 500px) { body.m #flag { height: 8.4rem; } body.m #help { top: .8rem; } body.m #heroBar { top: 40%; } body.m #galPane { left: auto; width: 21rem; top: .4rem; } body.m #galInfo { right: 22.5rem; } body.m #vert { bottom: 7rem; right: 5rem; } body.m #time { width: 15rem; height: 15rem; margin-left: 0; left: 1rem; bottom: 1rem; } body.m #time .say { left: 16.5rem; right: auto; bottom: 3rem; text-align: left; } body.m #boot .in { top: 70%; } }
+@media (max-height: 500px) { body.m #help { top: .8rem; } body.m #heroBar { top: 40%; } body.m #galPane { left: auto; width: 21rem; top: .4rem; } body.m #galInfo { right: 22.5rem; } body.m #vert { bottom: 7rem; right: 5rem; } body.m #time { width: 15rem; height: 15rem; margin-left: 0; left: 1rem; bottom: 1rem; } body.m #time .say { left: 16.5rem; right: auto; bottom: 3rem; text-align: left; } body.m #boot .in { top: 70%; } }
 @media (max-width: 760px) { #boot .in { top: 68%; } #boot .nm { font-size: 2.2rem; } }
 
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after, #mapDlg *, #boot, #boot *, #heroBar *, #homeBtn, #toast { transition: none !important; animation: none !important; } #bigname.in { opacity: 1; } #bigname.out { opacity: 0; } }

@@ -38,9 +38,10 @@ const STALLS = ['red', 'green', 'blue', 'blue2', 'warm', 'warm2'], PHONE = new S
 //   av(t, s)：主街座标：离水门 t 米往上坡、往左（西）s 米；pz(角度, 半径)：广场座标：0 度＝正东、往南为正
 //   XTREE：三棵大圣诞树（xmas.js 画的，这里只留位置）：广场 [往东, 往南, 占多大]、主街 [t, s, 占多大]
 export const XTREE = { plaza: [14, -17, 5.4], gate: [25.3, 9.9, 3], street: [74.5, 5.9, 3.3] };
-export function xpackPlan({ WG, PHI_A, PLAZA, topY, half = false }) {
+export function xpackPlan({ WG, PHI_A, PLAZA, topY, half = false, none = false, trees = true }) {   // none＝不摆市集（省内存的画法不载，碰撞、灯、摊主也都不要）；trees＝有没有圣诞树
   const d = [cos(PHI_A), sin(PHI_A)], n = [-d[1], d[0]], av = (t, s = 0) => [WG.x - d[0] * t + n[0] * s, WG.z - d[1] * t + n[1] * s], pz = (a, r) => [PLAZA.x + cos(a * RAD) * r, PLAZA.z + sin(a * RAD) * r], pq = (x, z) => [PLAZA.x + x, PLAZA.z + z], PY = PLAZA.y + 0.02;
   const items = [], films = [], solids = [], lamps = [], folk = [], block = [], to = (a, b) => atan2(b[0] - a[0], b[1] - a[1]);
+  if (none) return { items, films, solids, lamps, folk, block: trees ? [XTREE.gate, XTREE.street].map((q) => [...av(q[0], q[1]), q[2]]) : [], zones: { plaza: [PLAZA.x, PLAZA.z], street: av(120) } };
   // k＝哪一种、p＝[x, z]、yaw＝正面朝哪、s＝放大几倍、o＝{ sink 埋下去几米, zone, y0 }
   const put = (k, p, yaw, s, o = {}) => {
     if (half && !PHONE.has(k)) return null; const zone = o.zone || 'plaza', y0 = zone === 'plaza' ? PY : o.y0 ?? topY(p[0], p[1]); let tilt = null;

@@ -254,8 +254,8 @@ function bigName(k, name, say, hold = 2600) {
 const placeName = (i) => { const b = $$('#places button')[i], s = b && $('span', b); return s ? s.textContent : ''; };
 function arrive(id) { const i = PLACES.findIndex((p) => p[0] === id); if (i < 0) return; S.place = id; $$('#places button').forEach((b, k) => b.classList.toggle('on', k === i)); bigName((EN ? 'Place ' : '') + String(i + 1).padStart(2, '0') + (EN ? '' : '　賽爾姆堡'), placeName(i), PLACES[i][EN ? 2 : 1]); }
 window.addEventListener('f61go', (e) => arrive(e.detail));
-{ const el = $('#toast'); new MutationObserver(() => {   // map.js 的 V 键提示「3 / 12　名字」→ 改用大标题；别的提示照旧小小一行
-  const on = el.classList.contains('show'), m = on && /^(\d+) \/ (\d+)[\s　]+(.+)$/.exec(el.textContent); if (on && m && el.dataset.k !== el.textContent) { el.dataset.k = el.textContent; el.classList.add('big'); const s = VPSAY[+m[1] - 1] || ['', '']; bigName(`${EN ? 'Best view' : '好看的角度'}　${m[1]} / ${m[2]}`, m[3], s[EN ? 1 : 0]); } else if (on && !m) el.classList.remove('big'); if (!on) delete el.dataset.k;
+{ const el = $('#toast'); new MutationObserver(() => {   // 🔴 有 big 才拿掉：没有也去拿，浏览器照样算「class 变了」又叫一次这里，没完没了、整页卡死。 map.js 的 V 键提示「3 / 12　名字」→ 改用大标题；别的提示照旧小小一行
+  const on = el.classList.contains('show'), m = on && /^(\d+) \/ (\d+)[\s　]+(.+)$/.exec(el.textContent); if (on && m && el.dataset.k !== el.textContent) { el.dataset.k = el.textContent; el.classList.add('big'); const s = VPSAY[+m[1] - 1] || ['', '']; bigName(`${EN ? 'Best view' : '好看的角度'}　${m[1]} / ${m[2]}`, m[3], s[EN ? 1 : 0]); } else if (on && !m && el.classList.contains('big')) el.classList.remove('big'); if (!on) delete el.dataset.k;
 }).observe(el, { attributes: true, attributeFilter: ['class'], childList: true }); }
 
 // ───────── 开关大窗 ─────────
