@@ -15,7 +15,7 @@ climate:
     night: 6.0
   humidity_percent: 45
   wind:
-    dominant_direction: "待定"
+    dominant_direction: "西北"
     speed_m_s_range: [2.0, 8.0]
     gust_character: "帶礦砂的風，吹在臉上有細微顆粒感；風吹晶簇發出玻璃風鈴聲，音高隨風速改變"
 
