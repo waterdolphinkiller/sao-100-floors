@@ -4880,18 +4880,33 @@ window.__bootR = renderer; BOOT.log.push([Math.round(performance.now()), '边盖
     const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = []; if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(r0); await Promise.all(w); rt.dispose();
     o.obj.visible = false; scene.add(o.obj); for (let i = 0; o.warm(i); i++) await frame(); SKY.sleigh.solid(o); window.__santa3 = o;
   } catch (e) { console.warn('立体的圣诞老人没载到，先用平的', e); } };
+  // 影子用的着色器先编译：three 画影子时不管雾，所以要在「没有雾」的状态下编译，配方才对得上
+  const deepCompile = (q) => { const f = scene.fog; scene.fog = null; try { return renderer.compileAsync(q, camera, scene); } finally { scene.fog = f; } };
+  // 后来才放进场景的东西：一格画一件到 8×8 的小图上（不管看不看得到），顶点资料先传给显卡；最后连影子一起画一次。不然第一次走到那里会顿半秒
+  const preheat = async (root) => {
+    const rt = new THREE.WebGLRenderTarget(8, 8), next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))), L = []; root.traverse((m) => { if (m.isMesh || m.isPoints) L.push(m); });
+    const draw = (ms, shadow) => {
+      const back = [], lights = [], r0 = renderer.getRenderTarget(), mask = camera.layers.mask, n0 = renderer.shadowMap.needsUpdate;
+      for (const m of ms) { for (let q = m; q && q !== scene; q = q.parent) { const v = q.visible; back.push(() => { q.visible = v; }); q.visible = true; } const c = m.frustumCulled; m.frustumCulled = false; m.layers.enable(30); back.push(() => { m.frustumCulled = c; m.layers.disable(30); }); }
+      scene.traverse((o) => { if (o.isLight) { o.layers.enable(30); lights.push(o); } });
+      try { camera.layers.set(30); renderer.shadowMap.needsUpdate = shadow; renderer.setRenderTarget(rt); renderer.render(scene, camera); }
+      finally { renderer.setRenderTarget(r0); renderer.shadowMap.needsUpdate = n0; camera.layers.mask = mask; for (const l of lights) l.layers.disable(30); while (back.length) back.pop()(); }
+    };
+    for (const m of L) { draw([m], false); await next(); }
+    draw(L.filter((m) => m.castShadow), true); SHADOW.markDirty(); rt.dispose();   // 影子图刚才只画了这几件 → 下一格整张重画
+  };
   // 大圣诞树：背后载、背后编译，好了才放进场景
   const xmasGo = async () => { try {
     const o = await buildXmas({ groundH, vh: NIGHT_U.uVH, fog: NIGHT_U.uFog, half: FX_LEVEL < 2 }); GI.attach(o.obj); o.update(0, camera.position); const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = [], vis = []; o.obj.traverse((m) => { vis.push([m, m.visible]); m.visible = true; for (const k of ['map']) if (m.material && m.material[k]) renderer.initTexture(m.material[k]); });
-    if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(r0); for (const [m, v] of vis) m.visible = v; await Promise.all(w); rt.dispose();
-    scene.add(o.obj); XMAS = o; o.snap(); SHADOW.markDirty(); window.__xmas = o;
+    if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.obj, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.obj, camera, scene)); { let q = null; o.obj.traverse((m) => { if (!q && m.customDepthMaterial) { q = Object.create(m); q.material = m.customDepthMaterial; } }); if (q) w.push(deepCompile(q)); } renderer.setRenderTarget(r0); for (const [m, v] of vis) m.visible = v; await Promise.all(w); rt.dispose();
+    scene.add(o.obj); XMAS = o; o.snap(); SHADOW.markDirty(); await preheat(o.obj); window.__xmas = o;
   } catch (e) { console.warn('圣诞树没载到', e); } };
   const go = () => { shadersReady = true; if (LITE < 2) setTimeout(xmasGo, 1300); setTimeout(late, 1500); setTimeout(santa3, 3500); }; Promise.all(jobs).then(go, go);
   // 圣诞市集：画面稳了以后先在背后编译，再一件一件载、一件一件淡进来
   const xpackGo = async () => { try {
     const o = await buildXpack({ renderer, plan: XPLAN, topY: (x, z, zone) => (zone === 'plaza' ? PLAZA.y + 0.02 : TERR.topY(x, z)), night: addNightGround, half: FX_LEVEL < 2, small: HALF }), vs = []; GI.attach(o.group); o.group.traverse((m) => { vs.push([m, m.visible]); m.visible = true; });
-    const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = []; if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.group, camera, scene)); renderer.setRenderTarget(rt); for (const q of [o.group, o.deep]) w.push(renderer.compileAsync(q, camera, scene)); renderer.setRenderTarget(r0); for (const [m, v] of vs) m.visible = v; await Promise.all(w); rt.dispose();
-    o.onChange = () => SHADOW.markDirty(); scene.add(o.group); XPACK = o; window.__xpack = o; await o.start(camera.position);
+    const rt = new THREE.WebGLRenderTarget(8, 8), r0 = renderer.getRenderTarget(), w = []; if (FX_LEVEL === 0) w.push(renderer.compileAsync(o.group, camera, scene)); renderer.setRenderTarget(rt); w.push(renderer.compileAsync(o.group, camera, scene), deepCompile(o.deep)); renderer.setRenderTarget(r0); for (const [m, v] of vs) m.visible = v; await Promise.all(w); rt.dispose();
+    o.onChange = () => SHADOW.markDirty(); scene.add(o.group); XPACK = o; window.__xpack = o; await o.start(camera.position); await preheat(o.group); window.__heated = true;
   } catch (e) { console.warn('圣诞市集没载到', e); } };
   if (!LITE) Promise.all(jobs).then(() => setTimeout(xpackGo, 2200));
   // 再在一张 8×8 的小画布上画一次：藏着的东西（夜晚那组约 2 万个灯点、光圈）的顶点资料也先传给显卡（第一次切夜晚少卡一下）
