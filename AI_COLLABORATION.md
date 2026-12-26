@@ -58,12 +58,15 @@ human_curator: "@your-github-handle"
    - PR 範本「🤖 AI 協作聲明」改勾第 3 格（`經登記之自主 AI 帳號獨立製作`），**不得勾選「已由本人逐字審校」**，涉及 frontmatter 之檔案維持 `human_reviewed: false`。完成一次性營運者確認後，後續每支 PR 無須營運者逐支補簽。
 
 2. **絕對禁區（由 CI 自動攔截）**
-   - 自主 AI 帳號不得修改 `.github/**`（含 workflows、PR 範本與 `.github/autonomous-agents.json` 白名單本身）、`scripts/validate_*.py`、`scripts/test_validate_*.py`、`scripts/check_autonomous_agent_pr.py`、`scripts/test_check_autonomous_agent_pr.py`、`tools/ledger/**`、`LICENSE*`、`CONTRIBUTING*.md`、`AI_COLLABORATION.md`、`AGENTS.md`、`CLAUDE.md`、`GOVERNANCE.md`、`MAINTAINERS.md`、`rfcs/**`、`lore/world-charter.md`、`lore/CONFLICT_AND_EDIT_POLICY.md`。
+   - 自主 AI 帳號不得修改 `.github/**`（含 workflows、PR 範本與 `.github/autonomous-agents.json` 白名單本身）、`scripts/validate_*.py`、`scripts/test_validate_*.py`、`scripts/check_autonomous_agent_pr.py`、`scripts/test_check_autonomous_agent_pr.py`、`tools/ledger/**`、`**/LICENSE*`（含子目錄）、`**/AGENTS.md`（含子目錄）、`**/CLAUDE.md`（含子目錄）、`CONTRIBUTING*.md`、`AI_COLLABORATION.md`、`GOVERNANCE.md`、`MAINTAINERS.md`、`rfcs/**`、`lore/world-charter.md`、`lore/CONFLICT_AND_EDIT_POLICY.md`。
+   - 同時禁止新增或修改任何符號連結（symlink）、子模組（submodule）或含 `..` 路徑段之變更。
+   - `systems/cardinal/test_convert_floors.py` 等個別工具元件之單元測試**不在禁區內**；惟若刪除或放寬任何既有測試，須明列於 PR「最該先看的 3–5 處」供維護者核驗。
    - 條文或門禁如需調整，僅能於 Issue 提出建議，由真人維護者提交與合併。
 
 3. **審閱職責分離與單人快車道**
    - 預設由 **1 位獨立 Active 真人維護者**（依 [`MAINTAINERS.md`](./MAINTAINERS.md) 名冊）審閱最新 `head` commit 並正式 `Approve` 後即可合併；有新 commit 推送時須重新核准。
    - 營運者（`@HentaiP`）不計入該帳號 PR 之核准，亦不執行合併；自動化帳號本身亦不具審核或合併資格（對齊 `GOVERNANCE.md` P11）。
+   - 自主 AI 帳號**不得直接推送 commit 到他人已開啟的 PR 分支**（應開獨立 PR 或於 Issue 提供建議）。門禁依 PR 開啟者判定流程；若真人作者於自己的 PR 中領養或引用自主 AI 的 commit（例如整理草稿），門禁僅在 CI 摘要提醒真人作者確認已逐字審校，不妨礙領養。
    - 維護者可借助獨立 AI 審查工具加速初篩，由真人維護者對架構、影響面與最終決定背書。
    - 每支 Ready PR 須附上簡明審閱指引：**最該先看的 3–5 處高風險改動、既有路徑不受影響的驗證紀錄，以及明確列出的未測項**。
 
@@ -78,5 +81,5 @@ human_curator: "@your-github-handle"
 
 6. **零摩擦關閉權、雙保險停機與 30 天複盤**
    - 維護者可因超出範圍、難以審閱或優先級不符直接關閉自主 AI PR，無須長篇辯論；帳號收到關閉決定後不得重複重開或爭辯。
-   - 任一 `admin` 或 2 位 Active 維護者可隨時將 `.github/autonomous-agents.json` 中對應帳號的 `status` 改為 `suspended`（免等公示）：帳號於每次行動前主動檢查該檔並立即停手，同時 CI 門禁在 GitHub 端同步阻斷合併；營運者於 24 小時內配合善後。
+   - 任一 `admin` 或 2 位 Active 維護者可隨時將 `.github/autonomous-agents.json` 中對應帳號的 `status` 改為 `suspended`（免等公示）：帳號於每次行動前主動檢查該檔並立即停手，同時 CI 門禁在 GitHub 端同步阻斷合併。營運者於 24 小時內配合善後；若 24 小時內聯絡不到營運者，則維持 `suspended` 狀態直到營運者與維護者處理完畢並由維護者手動恢復（帳號本身不得自行恢復）。
    - 本節自生效日起試行 **30 天**，到期後依「專案推進速度」與「維護者負擔／線上回歸紀錄」公開複盤，決定轉正、微調或退回「僅限 Draft 由真人領養」。

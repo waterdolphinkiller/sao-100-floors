@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -41,6 +42,7 @@ def make_pr(
     additions: int = 20,
     deletions: int = 5,
     files: list[gate.ChangedFile] | None = None,
+    commit_authors: list[str] | None = None,
 ) -> gate.PullRequestInfo:
     if files is None:
         files = [gate.ChangedFile("systems/cardinal/convert_floors.py", additions=additions, deletions=deletions)]
@@ -52,6 +54,7 @@ def make_pr(
         additions=additions,
         deletions=deletions,
         files=files,
+        commit_authors=commit_authors or [],
     )
 
 
@@ -60,7 +63,7 @@ class TestAutonomousAgentGate(unittest.TestCase):
         self.config = gate.load_config(CONFIG_PATH)
         self.today = datetime.date(2026, 12, 26)
 
-    def test_repo_config_loads_cleanly_and_blocks_gate_self_edits(self) -> None:
+    def test_repo_config_loads_cleanly_and_blocks_all_denied_paths(self) -> None:
         agent = gate.find_agent(self.config, "cardinal-git")
         self.assertIsNotNone(agent)
         self.assertEqual(agent["operator"], "HentaiP")
@@ -70,16 +73,21 @@ class TestAutonomousAgentGate(unittest.TestCase):
             ".github/pull_request_template.md",
             ".github/workflows/autonomous-agent-gate.yml",
             "scripts/validate_floors.py",
+            "scripts/test_validate_floors.py",
             "scripts/check_autonomous_agent_pr.py",
             "scripts/test_check_autonomous_agent_pr.py",
             "tools/ledger/rules.json",
             "LICENSE",
             "LICENSE-CODE",
+            "docs/shared/seed-port/LICENSE",
+            "systems/foo/LICENSE-MIT",
             "CONTRIBUTING.md",
             "CONTRIBUTING.en.md",
             "AI_COLLABORATION.md",
             "AGENTS.md",
+            "docs/AGENTS.md",
             "CLAUDE.md",
+            "floors/floor-001/CLAUDE.md",
             "GOVERNANCE.md",
             "MAINTAINERS.md",
             "rfcs/0007-cardinal-agent.md",
@@ -91,6 +99,26 @@ class TestAutonomousAgentGate(unittest.TestCase):
                 f"Expected `{must_deny}` to be denied",
             )
 
+    def test_malformed_config_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bad = Path(td) / "bad.json"
+            bad.write_text("{not valid json", encoding="utf-8")
+            with self.assertRaises(json.JSONDecodeError):
+                gate.load_config(bad)
+
+            bad_status = Path(td) / "bad_status.json"
+            bad_status.write_text(
+                json.dumps(
+                    {
+                        "denied_paths": [".github/**"],
+                        "agents": [{"account": "Cardinal-git", "operator": "HentaiP", "status": "rogue"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                gate.load_config(bad_status)
+
     def test_human_normal_pr_passes_even_touching_governance_files(self) -> None:
         pr = make_pr(
             author="waterdolphinkiller",
@@ -100,6 +128,17 @@ class TestAutonomousAgentGate(unittest.TestCase):
         res = gate.evaluate_pr(pr, self.config, [], today=self.today)
         self.assertTrue(res.ok, res.errors)
         self.assertFalse(res.is_autonomous_agent)
+
+    def test_human_pr_with_autonomous_agent_commits_warns_without_blocking(self) -> None:
+        pr = make_pr(
+            author="human-keeper",
+            body=HUMAN_AI_BODY,
+            commit_authors=["human-keeper", "Cardinal-git"],
+        )
+        res = gate.evaluate_pr(pr, self.config, [], today=self.today)
+        self.assertTrue(res.ok, res.errors)
+        self.assertFalse(res.is_autonomous_agent)
+        self.assertTrue(any("Cardinal-git" in n for n in res.notes))
 
     def test_human_cannot_check_autonomous_ai_box(self) -> None:
         pr = make_pr(author="some-human", body=VALID_AUTO_BODY)
@@ -122,13 +161,14 @@ class TestAutonomousAgentGate(unittest.TestCase):
         self.assertFalse(res.ok)
         self.assertIn("suspended", "\n".join(res.errors))
 
-    def test_denied_path_blocked_case_insensitive_and_on_rename_and_draft(self) -> None:
+    def test_denied_path_blocked_case_insensitive_rename_delete_and_draft(self) -> None:
         pr = make_pr(
             draft=True,
             files=[
                 gate.ChangedFile(".GitHub/autonomous-agents.json"),
-                gate.ChangedFile("docs/renamed.md", previous_filename="GOVERNANCE.md"),
-                gate.ChangedFile("./scripts/validate_demos.py"),
+                gate.ChangedFile("docs/renamed.md", previous_filename="GOVERNANCE.md", status="renamed"),
+                gate.ChangedFile(".github/workflows/a.yml", previous_filename="docs/a.yml", status="renamed"),
+                gate.ChangedFile("./scripts/validate_demos.py", status="removed"),
             ],
         )
         res = gate.evaluate_pr(pr, self.config, [], today=self.today)
@@ -136,7 +176,29 @@ class TestAutonomousAgentGate(unittest.TestCase):
         err = "\n".join(res.errors)
         self.assertIn(".GitHub/autonomous-agents.json", err)
         self.assertIn("GOVERNANCE.md", err)
+        self.assertIn(".github/workflows/a.yml", err)
         self.assertIn("scripts/validate_demos.py", err)
+
+    def test_parent_traversal_and_symlinks_and_submodules_blocked_even_on_draft(self) -> None:
+        pr = make_pr(
+            draft=True,
+            files=[
+                gate.ChangedFile("docs/../.github/x.yml"),
+                gate.ChangedFile("docs/x", mode="120000", status="added"),
+                gate.ChangedFile("vendor/sub", mode="160000", status="added"),
+            ],
+        )
+        res = gate.evaluate_pr(pr, self.config, [], today=self.today)
+        self.assertFalse(res.ok)
+        err = "\n".join(res.errors)
+        self.assertIn("..", err)
+        self.assertIn("120000", err)
+        self.assertIn("160000", err)
+
+        # Removing an existing symlink should not be blocked by symlink-creation guard
+        pr_rm = make_pr(files=[gate.ChangedFile("docs/old-link", mode="120000", status="removed")])
+        res_rm = gate.evaluate_pr(pr_rm, self.config, [], today=self.today)
+        self.assertTrue(res_rm.ok, res_rm.errors)
 
     def test_contradictory_or_missing_disclosure_rejected(self) -> None:
         both_body = VALID_AUTO_BODY.replace(
@@ -151,21 +213,18 @@ class TestAutonomousAgentGate(unittest.TestCase):
         self.assertFalse(res_ready.ok)
         self.assertIn("第 3 格", "\n".join(res_ready.errors))
 
-        # Draft only warns for unchecked 3rd box
         res_draft = gate.evaluate_pr(make_pr(draft=True, body=empty_body), self.config, [], today=self.today)
         self.assertTrue(res_draft.ok, res_draft.errors)
         self.assertTrue(any("Draft 提醒" in w for w in res_draft.warnings))
 
     def test_ready_queue_cap_5_and_drafts_do_not_count(self) -> None:
         existing = [make_pr(number=901 + i, additions=10, deletions=5) for i in range(5)]
-        # 6th Ready PR exceeds cap of 5
         pr6 = make_pr(number=910, additions=10, deletions=5)
         res = gate.evaluate_pr(pr6, self.config, existing, today=self.today)
         self.assertFalse(res.ok)
         self.assertIn("6 支", "\n".join(res.errors))
         self.assertIn("上限 5 支", "\n".join(res.errors))
 
-        # Converting the 6th PR to Draft passes (does not count toward cap)
         pr6_draft = make_pr(number=910, draft=True, additions=10, deletions=5)
         res_draft = gate.evaluate_pr(pr6_draft, self.config, existing, today=self.today)
         self.assertTrue(res_draft.ok, res_draft.errors)
@@ -179,14 +238,12 @@ class TestAutonomousAgentGate(unittest.TestCase):
             deletions=5,
             files=[gate.ChangedFile("docs/shared/seed-port/scene-port.js", additions=20, deletions=5)],
         )
-        # 3rd small PR passes (total=3 <= 5, large=2 <= 2)
         small3 = make_pr(number=864, additions=2, deletions=2)
         res_small = gate.evaluate_pr(small3, self.config, [large1, large2], today=self.today)
         self.assertTrue(res_small.ok, res_small.errors)
         self.assertEqual(res_small.ready_count, 3)
         self.assertEqual(res_small.large_ready_count, 2)
 
-        # 3rd large PR is blocked (large=3 > 2)
         large3 = make_pr(number=920, additions=350, deletions=10)
         res_large = gate.evaluate_pr(large3, self.config, [large1, large2], today=self.today)
         self.assertFalse(res_large.ok)
@@ -216,7 +273,9 @@ class TestAutonomousAgentGate(unittest.TestCase):
     def test_non_denied_paths_and_shared_prefix_boundary(self) -> None:
         for allowed in (
             "systems/cardinal/convert_floors.py",
+            "systems/cardinal/test_convert_floors.py",
             "scripts/test_floor_028_shell.mjs",
+            "lore/CROSS_FLOOR_THREADS.md",
             "floors/floor-001/README.md",
             "docs/shared_other/note.js",
             "MYLICENSE.txt",
@@ -225,9 +284,6 @@ class TestAutonomousAgentGate(unittest.TestCase):
                 gate.path_matches_any(allowed, self.config["denied_paths"]),
                 f"Unexpected deny for `{allowed}`",
             )
-        self.assertIsNotNone(
-            gate.path_matches_any("scripts/test_validate_floors.py", self.config["denied_paths"])
-        )
         pr_not_shared = make_pr(files=[gate.ChangedFile("docs/shared_other/note.js", additions=10, deletions=0)])
         self.assertFalse(
             gate.is_pr_large_or_shared(
@@ -244,8 +300,6 @@ class TestAutonomousAgentGate(unittest.TestCase):
         self.assertTrue(res.is_autonomous_agent)
 
     def test_cli_event_path_human_fast_path(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as td:
             tdp = Path(td)
             ev = tdp / "event.json"
@@ -288,7 +342,6 @@ class TestAutonomousAgentGate(unittest.TestCase):
             self.assertEqual(rc_bad, 1)
 
     def test_checkboxes_inside_fences_or_html_comments_are_ignored(self) -> None:
-        # Human quoting the template inside a fenced code block must NOT be falsely blocked
         human_quoting = (
             HUMAN_AI_BODY
             + "\n```markdown\n- [x] 經登記之自主 AI 帳號獨立製作（範例）\n```\n"
@@ -297,15 +350,17 @@ class TestAutonomousAgentGate(unittest.TestCase):
         res_human = gate.evaluate_pr(make_pr(author="normal-human", body=human_quoting), self.config, [], today=self.today)
         self.assertTrue(res_human.ok, res_human.errors)
 
-        # Agent hiding checkbox inside a code fence or HTML comment must NOT pass
         agent_fenced = "```markdown\n- [x] 經登記之自主 AI 帳號獨立製作\n```\n"
         res_agent = gate.evaluate_pr(make_pr(body=agent_fenced), self.config, [], today=self.today)
         self.assertFalse(res_agent.ok)
         self.assertIn("第 3 格", "\n".join(res_agent.errors))
 
-    def test_workflow_file_enforces_trusted_base_checkout(self) -> None:
+    def test_workflow_file_uses_readonly_pull_request_target_on_base_sha(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "autonomous-agent-gate.yml").read_text(encoding="utf-8")
-        self.assertNotIn("pull_request_target", wf)
+        self.assertIn("pull_request_target:", wf)
+        self.assertIn("contents: read", wf)
+        self.assertIn("pull-requests: read", wf)
+        self.assertNotIn("write", wf)
         self.assertIn("github.event.pull_request.base.sha", wf)
         self.assertNotIn("github.event.pull_request.body", wf)
         self.assertIn("scripts/check_autonomous_agent_pr.py", wf)

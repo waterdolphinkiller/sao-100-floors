@@ -3,20 +3,31 @@
 Autonomous AI Agent PR Gate for the SAO 100 Floors repository (Issue #936).
 
 Zero-dependency (stdlib only), read-only enforcement gate.
-Always run against the trusted base commit (`main`) so an untrusted PR cannot
-tamper with `.github/autonomous-agents.json` or this script.
+Designed to run via `pull_request_target` on the trusted base branch (`main`)
+with `contents: read` and `pull-requests: read` only, so an untrusted PR can
+NEVER tamper with the workflow definition, `.github/autonomous-agents.json`,
+or this script.
 
 Checks:
   1. Non-registered (human) accounts:
      - Must NOT check the autonomous AI disclosure box in the PR template.
+     - If PR commits include a registered autonomous AI account, prints a
+       non-blocking advisory reminder in Job Summary so the human PR author
+       confirms line-by-line review (does not block human Draft adoption).
   2. Registered autonomous AI accounts (`.github/autonomous-agents.json`):
      - `status == "suspended"` -> immediate hard block (even on Draft PRs).
-     - Any modified / renamed file hitting `denied_paths` -> hard block (even on Draft PRs).
+     - Any path containing `..` segments -> hard block (even on Draft PRs).
+     - Any added/modified symlink (`120000`) or submodule (`160000`) -> hard
+       block (even on Draft PRs).
+     - Any modified / deleted / renamed file hitting `denied_paths` (case-
+       insensitive, includes rename `previous_filename`) -> hard block (even
+       on Draft PRs).
      - Trial expiry (`status == "trial"` and today > `trial_expires_at`):
        warns (default) or blocks depending on `defaults.trial_expiry_mode`.
      - Ready (non-Draft) PRs additionally enforce:
-       a) PR disclosure checkboxes: MUST check the autonomous-AI box and MUST NOT
-          check "純人類原創" or "已由本人逐字審校".
+       a) PR disclosure checkboxes (ignoring code fences and HTML comments):
+          MUST check the autonomous-AI box and MUST NOT check "純人類原創" or
+          "已由本人逐字審校".
        b) Open Ready PR cap (`max_open_ready_prs`, default 5).
        c) Medium/large or shared-module Ready PR cap (`max_open_large_ready_prs`,
           default 2, triggered when current PR is > 300 lines or touches
@@ -34,8 +45,8 @@ import datetime
 import json
 import os
 import re
-import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,7 +55,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = ROOT / ".github" / "autonomous-agents.json"
 DEFAULT_REPO = "waterdolphinkiller/sao-100-floors"
-USER_AGENT = "sao-100-floors-autonomous-agent-gate/1.0"
+USER_AGENT = "sao-100-floors-autonomous-agent-gate/1.1"
 
 # Match PR template checkboxes robustly (CRLF/LF, arbitrary leading spaces, [x]/[X]).
 CHECKED_HUMAN_ORIGINAL_RE = re.compile(
@@ -62,6 +73,7 @@ FENCED_BLOCK_RE = re.compile(
     r"(?m)^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)",
     re.DOTALL,
 )
+SPECIAL_GIT_MODES = {"120000": "symlink", "160000": "submodule"}
 
 
 def _strip_comments_and_fences(text: str) -> str:
@@ -78,6 +90,8 @@ class ChangedFile:
     previous_filename: str | None = None
     additions: int = 0
     deletions: int = 0
+    status: str = "modified"
+    mode: str = ""  # "120000" (symlink), "160000" (submodule), "100644", etc.
 
 
 @dataclass
@@ -88,7 +102,9 @@ class PullRequestInfo:
     body: str
     additions: int = 0
     deletions: int = 0
+    head_sha: str = ""
     files: list[ChangedFile] = field(default_factory=list)
+    commit_authors: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -103,6 +119,11 @@ class GateResult:
     large_ready_count: int = 0
     current_is_large: bool = False
     touched_floors: list[str] = field(default_factory=list)
+
+
+def has_parent_traversal(path: str) -> bool:
+    parts = path.replace("\\", "/").split("/")
+    return any(seg == ".." for seg in parts)
 
 
 def normalize_repo_path(path: str) -> str:
@@ -126,7 +147,7 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
         if ch == "*":
             if i + 1 < n and pat[i + 1] == "*":
                 if i + 2 < n and pat[i + 2] == "/":
-                    # `**/` matches zero or more directories
+                    # `**/` matches zero or more directories (root or any subdirectory)
                     out.append("(?:.+/)?")
                     i += 3
                 else:
@@ -179,6 +200,8 @@ def load_config(config_path: Path) -> dict[str, Any]:
 
 def find_agent(config: dict[str, Any], login: str) -> dict[str, Any] | None:
     target = login.strip().casefold()
+    if not target:
+        return None
     for entry in config.get("agents") or []:
         if str(entry.get("account") or "").strip().casefold() == target:
             return entry
@@ -223,16 +246,31 @@ def evaluate_pr(
     # 1. Human / non-registered contributor path
     if agent is None:
         errors: list[str] = []
+        notes: list[str] = []
         if CHECKED_AUTONOMOUS_AI_RE.search(body):
             errors.append(
                 f"帳號 `@{pr.author}` 不在 `.github/autonomous-agents.json` 白名單中，"
                 "不得勾選「經登記之自主 AI 帳號獨立製作」；請改勾一般人類原創或經本人逐字審校之 AI 協作聲明。"
+            )
+        agent_committers = sorted(
+            {
+                find_agent(config, login)["account"]
+                for login in pr.commit_authors
+                if find_agent(config, login) is not None
+            }
+        )
+        if agent_committers:
+            who = ", ".join(f"`@{a}`" for a in agent_committers)
+            notes.append(
+                f"本 PR 由一般貢獻者 `@{pr.author}` 開啟，但提交紀錄包含自主 AI 帳號（{who}）："
+                "請 PR 作者確認已逐字審校全部改動並承擔一般人類 PR 責任（自主 AI 帳號亦不得直接推送至他人 PR 分支）。"
             )
         return GateResult(
             ok=not errors,
             is_autonomous_agent=False,
             agent_config=None,
             errors=errors,
+            notes=notes,
         )
 
     # Allow per-agent overrides if present
@@ -241,7 +279,7 @@ def evaluate_pr(
 
     errors = []
     warnings: list[str] = []
-    notes: list[str] = []
+    notes = []
 
     # 2. Kill-switch status check (applies even on Draft PRs)
     status = str(agent.get("status") or "").strip().lower()
@@ -268,12 +306,19 @@ def evaluate_pr(
             except ValueError:
                 warnings.append(f"`trial_expires_at` 格式無法解析：`{exp_raw}`（應為 YYYY-MM-DD）。")
 
-    # 3. Hard-denied paths check (applies even on Draft PRs, includes rename source paths)
+    # 3. Path traversal, symlink/submodule, and hard-denied paths check (applies even on Draft PRs)
+    traversal_hits: list[str] = []
+    special_mode_hits: list[str] = []
     denied_hits: list[str] = []
     floors_seen: set[str] = set()
+
     for f in pr.files:
         for label, raw_path in (("path", f.filename), ("renamed from", f.previous_filename)):
             if not raw_path:
+                continue
+            if has_parent_traversal(raw_path):
+                suffix = f" ({label})" if label != "path" else ""
+                traversal_hits.append(f"`{raw_path}`{suffix}")
                 continue
             matched = path_matches_any(raw_path, denied_paths)
             if matched:
@@ -282,6 +327,20 @@ def evaluate_pr(
             m_floor = FLOOR_PATH_RE.match(normalize_repo_path(raw_path))
             if m_floor:
                 floors_seen.add(m_floor.group(1).lower())
+
+        if f.status != "removed" and f.mode in SPECIAL_GIT_MODES:
+            kind = SPECIAL_GIT_MODES[f.mode]
+            special_mode_hits.append(f"`{normalize_repo_path(f.filename)}` (git mode `{f.mode}` / {kind})")
+
+    if traversal_hits:
+        errors.append(
+            "偵測到含 `..` 路徑段之異常檔案路徑，拒絕放行：\n  - " + "\n  - ".join(traversal_hits)
+        )
+    if special_mode_hits:
+        errors.append(
+            "自主 AI 帳號不得新增或修改符號連結（symlink）或子模組（submodule）：\n  - "
+            + "\n  - ".join(special_mode_hits)
+        )
     if denied_hits:
         errors.append(
             "自主 AI 帳號觸及絕對禁區路徑（僅能由真人維護者修改，AI 請於 Issue 提議）：\n  - "
@@ -321,7 +380,6 @@ def evaluate_pr(
     current_is_large = is_pr_large_or_shared(
         pr, line_threshold=line_threshold, shared_globs=shared_globs
     )
-    # Deduplicate by PR number, ensuring current PR is accurately represented
     ready_map: dict[int, PullRequestInfo] = {}
     for other in open_ready_prs_by_author:
         if not other.draft:
@@ -422,7 +480,56 @@ def _github_get_paginated(url: str, token: str, max_pages: int = 10) -> list[dic
     return items
 
 
-def fetch_pr_files(repo: str, pr_number: int, token: str, expected_count: int | None = None) -> list[ChangedFile]:
+def fetch_head_special_modes(
+    repo: str, head_sha: str, files: list[ChangedFile], token: str
+) -> dict[str, str]:
+    """
+    Detect git mode 120000 (symlink) and 160000 (submodule) on non-removed PR files
+    via read-only GitHub API without ever checking out PR content.
+    """
+    active_paths = [f.filename for f in files if f.status != "removed" and f.filename]
+    if not head_sha or not active_paths:
+        return {}
+
+    tree_url = f"https://api.github.com/repos/{repo}/git/trees/{head_sha}?recursive=1"
+    tree_data, _ = _github_get_json(tree_url, token)
+    special: dict[str, str] = {}
+
+    if not tree_data.get("truncated"):
+        mode_map = {
+            str(entry.get("path") or ""): str(entry.get("mode") or "")
+            for entry in (tree_data.get("tree") or [])
+        }
+        for path in active_paths:
+            mode = mode_map.get(path, "")
+            if mode in SPECIAL_GIT_MODES:
+                special[path] = mode
+        return special
+
+    # Fallback when the repo tree exceeds GitHub's recursive tree truncation cap:
+    # inspect only the PR's changed files via Contents API.
+    for path in active_paths:
+        quoted = urllib.parse.quote(path, safe="/")
+        content_url = f"https://api.github.com/repos/{repo}/contents/{quoted}?ref={head_sha}"
+        item, _ = _github_get_json(content_url, token)
+        if isinstance(item, dict):
+            item_type = str(item.get("type") or "").lower()
+            if item_type == "symlink":
+                special[path] = "120000"
+            elif item_type == "submodule":
+                special[path] = "160000"
+    return special
+
+
+def fetch_pr_files(
+    repo: str,
+    pr_number: int,
+    token: str,
+    *,
+    expected_count: int | None = None,
+    head_sha: str = "",
+    inspect_modes: bool = False,
+) -> list[ChangedFile]:
     url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}/files?per_page=100"
     raw_files = _github_get_paginated(url, token, max_pages=30)
     if expected_count is not None and len(raw_files) < expected_count:
@@ -430,7 +537,7 @@ def fetch_pr_files(repo: str, pr_number: int, token: str, expected_count: int | 
             f"PR #{pr_number} reports {expected_count} changed files, but API returned only {len(raw_files)}; "
             "refusing to evaluate denied_paths on a truncated file list."
         )
-    return [
+    files = [
         ChangedFile(
             filename=str(item.get("filename") or ""),
             previous_filename=(
@@ -438,16 +545,48 @@ def fetch_pr_files(repo: str, pr_number: int, token: str, expected_count: int | 
             ),
             additions=int(item.get("additions") or 0),
             deletions=int(item.get("deletions") or 0),
+            status=str(item.get("status") or "modified"),
         )
         for item in raw_files
     ]
+    if inspect_modes and head_sha:
+        special_modes = fetch_head_special_modes(repo, head_sha, files, token)
+        for f in files:
+            if f.filename in special_modes:
+                f.mode = special_modes[f.filename]
+    return files
 
 
-def fetch_pr_detail(repo: str, pr_number: int, token: str) -> PullRequestInfo:
+def fetch_pr_commit_authors(repo: str, pr_number: int, token: str) -> list[str]:
+    url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}/commits?per_page=100"
+    try:
+        commits = _github_get_paginated(url, token, max_pages=3)
+    except RuntimeError:
+        return []
+    logins: set[str] = set()
+    for c in commits:
+        for field_name in ("author", "committer"):
+            user = c.get(field_name)
+            if isinstance(user, dict) and user.get("login"):
+                logins.add(str(user["login"]))
+    return sorted(logins)
+
+
+def fetch_pr_detail(
+    repo: str, pr_number: int, token: str, *, inspect_modes: bool = False
+) -> PullRequestInfo:
     pr_url = f"https://api.github.com/repos/{repo}/pulls/{pr_number}"
     data, _ = _github_get_json(pr_url, token)
     expected_files = int(data["changed_files"]) if data.get("changed_files") is not None else None
-    files = fetch_pr_files(repo, pr_number, token, expected_count=expected_files)
+    head_sha = str((data.get("head") or {}).get("sha") or "")
+    files = fetch_pr_files(
+        repo,
+        pr_number,
+        token,
+        expected_count=expected_files,
+        head_sha=head_sha,
+        inspect_modes=inspect_modes,
+    )
     return PullRequestInfo(
         number=int(data["number"]),
         author=str((data.get("user") or {}).get("login") or ""),
@@ -455,6 +594,7 @@ def fetch_pr_detail(repo: str, pr_number: int, token: str) -> PullRequestInfo:
         body=str(data.get("body") or ""),
         additions=int(data.get("additions") or sum(f.additions for f in files)),
         deletions=int(data.get("deletions") or sum(f.deletions for f in files)),
+        head_sha=head_sha,
         files=files,
     )
 
@@ -474,7 +614,7 @@ def fetch_open_ready_prs_by_author(
         if num == current_pr.number:
             results.append(current_pr)
         else:
-            results.append(fetch_pr_detail(repo, num, token))
+            results.append(fetch_pr_detail(repo, num, token, inspect_modes=False))
     return results
 
 
@@ -536,10 +676,11 @@ def main(argv: list[str] | None = None) -> int:
     if pr_number is None:
         parser.error("Provide --pr or --event-path pointing to a pull_request event payload.")
 
-    # Fast path for non-registered authors using event payload alone (zero API calls needed)
+    # Fast path for non-registered (human) authors using event payload
     if isinstance(event_pr, dict):
         ev_author = str((event_pr.get("user") or {}).get("login") or "")
         if ev_author and find_agent(config, ev_author) is None:
+            commit_authors = fetch_pr_commit_authors(args.repo, pr_number, token) if token else []
             pr_info = PullRequestInfo(
                 number=pr_number,
                 author=ev_author,
@@ -547,7 +688,9 @@ def main(argv: list[str] | None = None) -> int:
                 body=str(event_pr.get("body") or ""),
                 additions=int(event_pr.get("additions") or 0),
                 deletions=int(event_pr.get("deletions") or 0),
+                head_sha=str((event_pr.get("head") or {}).get("sha") or ""),
                 files=[],
+                commit_authors=commit_authors,
             )
             result = evaluate_pr(pr_info, config, [])
             report = render_summary_markdown(pr_info, result, config)
@@ -558,10 +701,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result.ok else 1
 
     # Full API inspection for registered autonomous agents (or CLI --pr mode)
-    pr_info = fetch_pr_detail(args.repo, pr_number, token)
+    pr_info = fetch_pr_detail(args.repo, pr_number, token, inspect_modes=True)
+    is_agent = find_agent(config, pr_info.author) is not None
+    if not is_agent and token:
+        pr_info.commit_authors = fetch_pr_commit_authors(args.repo, pr_number, token)
     open_ready = (
         fetch_open_ready_prs_by_author(args.repo, pr_info.author, pr_info, token)
-        if find_agent(config, pr_info.author) is not None
+        if is_agent
         else []
     )
     result = evaluate_pr(pr_info, config, open_ready)

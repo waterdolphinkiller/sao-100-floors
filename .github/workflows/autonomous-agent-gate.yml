@@ -1,7 +1,7 @@
 name: Autonomous AI Agent Gate
 
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
     types:
       - opened
@@ -23,8 +23,10 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
-      # Security boundary: check out strictly the trusted base commit (main) so a PR
-      # cannot tamper with .github/autonomous-agents.json or the gate script itself.
+      # Security boundary: `pull_request_target` runs this workflow definition strictly
+      # from the trusted base branch (`main`), and we check out strictly `base.sha` with
+      # read-only permissions. Untrusted PR code/config is NEVER checked out or executed;
+      # PR metadata and file lists are inspected solely via the GitHub REST API.
       - name: Checkout trusted base commit
         uses: actions/checkout@v4
         with:
@@ -42,10 +44,4 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
-        run: |
-          if [ ! -f scripts/check_autonomous_agent_pr.py ] && [ ! -f .github/autonomous-agents.json ]; then
-            echo "### 🤖 Autonomous AI Agent Gate" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "- Bootstrap notice: gate script and whitelist are not yet present on base branch; unit tests run in \`validate.yml\`." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          python scripts/check_autonomous_agent_pr.py --event-path "$GITHUB_EVENT_PATH" --summary "$GITHUB_STEP_SUMMARY"
+        run: python scripts/check_autonomous_agent_pr.py --event-path "$GITHUB_EVENT_PATH" --summary "$GITHUB_STEP_SUMMARY"
