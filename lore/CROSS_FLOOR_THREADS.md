@@ -53,5 +53,18 @@
 
 ---
 
+## 🐉 長線五：《熔心龍騎》（跨層隱藏事件，F003 → F013 → F027 → F013 → F047 → F013）
+
+- **核心設定**：長壽精靈厄爾德彌與熔岩火龍因福諾斯在漫長拉鋸中一同耗盡壽命，沉在第 13 層地底熔脈。第 13 層開放、且玩家完成第 3 層精靈戰役後，第 3 層迷霧森林的西側外圍出現一座中立精靈圖書館。玩家拿起館中的《熔岩火龍紀》，任務開始，追查這段往事，最後在隱藏副本「熔心深處」擊敗厄爾德彌與因福諾斯，繼承單一存檔內唯一的「龍騎士」稱號。
+- **唯一性**：單一存檔內唯一持有者，同一存檔中同一時間只有一名任務持有者；兩場 Boss 戰全勝後，才一次寫入討伐紀錄與「龍騎士」稱號。
+- **灼熱**：拿起《熔岩火龍紀》時觸發，每小時永久損失 0.1% 生命值上限，離線期間照常計算；已損失的生命值上限不會補回，只能靠升級補回。
+- **接力節點**：
+  - `F003`（第一幕）：中立精靈圖書館、主看守者厄爾維爾（Eldvel）、灼熱、木劍試煉；館中同脈精靈的命名依任務檔的「中立圖書館古脈精靈命名規則」 → [`floors/floor-003/quests/quest-molten-heart-library.md`](../floors/floor-003/quests/quest-molten-heart-library.md)、[`floors/floor-003/npcs/npc-molten-heart-library-guardian.md`](../floors/floor-003/npcs/npc-molten-heart-library-guardian.md)
+  - `F013`（第一幕、第二幕、第四幕）：鐵匠歐德森、窯心冷灰、熔鱗臂甲、熔心深處 → [`floors/floor-013/quests/quest-molten-heart-depths.md`](../floors/floor-013/quests/quest-molten-heart-depths.md)
+  - `F027`（第二幕）：龍眠溪谷蒐集 50 片熔鱗碎片 → [`floors/floor-027/quests/quest-molten-heart-scales.md`](../floors/floor-027/quests/quest-molten-heart-scales.md)
+  - `F047`（第三幕）：回憶之丘的誓言 → [`floors/floor-047/quests/quest-molten-heart-oath.md`](../floors/floor-047/quests/quest-molten-heart-oath.md)
+- **對龍增幅**：打倒厄爾德彌後，持有者對因福諾斯先獲得 12% 專用傷害加成，稱號在完成條件後才授予。稱號依怪物的種族標籤 `race: dragon` 判定，不比對顯示名稱：對龍類小怪 +8%，對龍類 Boss +5%。目前 repo 的生物資料沒有 `race: dragon` 標籤，需要另行定義，屬於跨層共用系統變更。
+- **樓層未開放**：若下一幕所在的第 27 層或第 47 層尚未開放，該幕暫緩，灼熱與冷灰倒數暫停，樓層開放後自動接續；任務仍屬於原持有者。
+
 ## ➕ 如何新增一條跨層長線？
 直接編輯本檔案提交 PR，寫清「核心設定 + 至少 3 個建議樓層節點」，即可讓全球層主接力共創！
