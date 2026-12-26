@@ -1,0 +1,72 @@
+# 第 88 層全感官環境規格（Sensory Environment Spec v0.1）
+# 對應第 IX 幕：蒼穹古紀與極限試煉（鋼鐵可見度 90%、直徑 1.65 km）
+# AI 協作草案：數值為提案，待層主 @iotya 審校。
+floor: 88
+zone_id: "floor-088-hanging-stage-temple"
+zone_name: "懸臺千門（懸臺門前町、霜檜懸臺寺、萬板原與千門坂）"
+strata_act: 9
+steel_visibility_percent: 90
+human_curator: "@iotya"
+ai_assisted: true
+human_reviewed: false
+ai_role: "依層主在認領 Issue #625 寫下的五感描述起草；氣壓、溫度、風速、摩擦係數等數值為 AI 提案"
+
+physics:
+  gravity_m_s2: 9.81
+  atmospheric_pressure_kpa: 70.0   # 介於 F080（72.4 kPa）與 F090（68.2 kPa）之間
+  air_density_kg_m3: 0.91
+
+climate:
+  base_temp_c:
+    day: -4.0
+    night: -14.0
+  humidity_percent: 24
+  wind:
+    dominant_direction: "NW"
+    speed_m_s_range: [6.0, 20.0]
+    gust_character: "稀薄冰冷的平流層風。灌進千門坂的門洞隧道後變成持續的低沉風鳴，陣風來時音高上揚；門前町有坡道與屋簷擋風，只剩簷角風鈴般的細響"
+  weather_cycle:
+    - state: "stratosphere_clear"
+      probability: 0.52
+    - state: "hoarfrost_mist"
+      probability: 0.22
+    - state: "gate_gale"
+      probability: 0.16
+    - state: "ice_crystal_fall"
+      probability: 0.10
+
+lighting:
+  sky_dome_ceiling_height_m: 240
+  sunlight_kelvin_noon: 7200
+  sunset_kelvin: 3100
+  night_ambient_source: "崖外的平流層深藍星海、門前町沿坡的紙燈籠與千門坂每隔數門一盞的吊燈"
+  steel_castle_visibility: "90% 外露：抬頭是第 89 層底盤的鋼構；霜檜懸臺寺大舞台的格狀立柱以艾恩葛朗特本體的鉚接鋼柱為核心，檜木外皮剝落處露出成排鉚釘；千門坂的門柱基座直接鎖在山體裡的鋼樑上"
+
+sensory_details:
+  olfactory_scents:
+    - source: "霜檜懸臺寺大舞台與立柱"
+      intensity: 0.6
+      note: "受冷的檜木清香，靠近立柱剝皮處帶一點冷金屬味"
+    - source: "寺院香爐與門前町坡道"
+      intensity: 0.5
+      note: "線香的煙味，順著坡道往下飄到轉移門廣場"
+    - source: "萬板原與崖緣"
+      intensity: 0.3
+      note: "乾冷的霜氣，幾乎沒有其他味道"
+  tactile_surfaces:
+    - material: "結霜的檜木板（大舞台、萬板原木階）"
+      friction: 0.55
+      temperature_feel: "冰冷，薄霜在靴底下碎開；裸手按上去先是乾澀，隨後發麻"
+      footstep_feedback: "鶯張工法的木板受力時發出鳥鳴般的聲響，每片音高不同；霜厚時聲音變悶"
+    - material: "磨亮的石板（門前町坡道、萬板原石階）"
+      friction: 0.62
+      temperature_feel: "比木板更冷，表面被長年踩踏磨得發亮，結霜時偏滑"
+      footstep_feedback: "短促的硬質腳步聲，不會鳴響"
+    - material: "千門坂的朱漆門柱"
+      friction: 0.70
+      temperature_feel: "漆面乾冷平滑，迎風面摸得到細小的霜粒"
+      footstep_feedback: "參道為夯實的碎石與石板，腳步聲被風鳴蓋過"
+  soundscape_layers:
+    ambient_bed: "平流層的風聲；在千門坂內轉為門洞隧道的低沉風鳴"
+    midground_events: ["鶯張木板被踩響的鳥鳴聲", "遠處霜檜懸臺寺的梵鐘", "門前町簷角被風帶動的細響"]
+    spatial_acoustics: "空氣稀薄，板鳴與鐘聲傳得遠而清楚；萬板原開闊無殘響，聲音的方向容易分辨；千門坂內風鳴持續，細小聲音難以辨位；大舞台下方的立柱林有木結構的短回音"
