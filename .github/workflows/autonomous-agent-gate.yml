@@ -1,0 +1,51 @@
+name: Autonomous AI Agent Gate
+
+on:
+  pull_request:
+    branches: [main]
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: autonomous-agent-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      # Security boundary: check out strictly the trusted base commit (main) so a PR
+      # cannot tamper with .github/autonomous-agents.json or the gate script itself.
+      - name: Checkout trusted base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run autonomous AI agent gate check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
+        run: |
+          if [ ! -f scripts/check_autonomous_agent_pr.py ] && [ ! -f .github/autonomous-agents.json ]; then
+            echo "### 🤖 Autonomous AI Agent Gate" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "- Bootstrap notice: gate script and whitelist are not yet present on base branch; unit tests run in \`validate.yml\`." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python scripts/check_autonomous_agent_pr.py --event-path "$GITHUB_EVENT_PATH" --summary "$GITHUB_STEP_SUMMARY"
