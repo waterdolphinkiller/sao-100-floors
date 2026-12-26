@@ -1,0 +1,84 @@
+ai_role: "AI 協助整理環境與拓撲提案，待作者審閱"
+# 第 066 層環境提案，數值供後續實作測試
+floor: 66
+zone_id: "floor-066-echo-village"
+zone_name: "回聲村與龍之谷"
+human_curator: "@aoifuton"
+ai_assisted: true
+
+physics:
+  gravity_m_s2: 9.81
+  atmospheric_pressure_kpa: 84.5
+  air_density_kg_m3: 1.02
+
+climate:
+  base_temp_c:
+    day: 13.0
+    night: 3.0
+  humidity_percent: 48
+  wind:
+    dominant_direction: "NW"
+    speed_m_s_range: [3.0, 9.0]
+    gust_character: "谷口冷風穿過鋼柱，發出短促哨聲"
+  weather_cycle:
+    - state: "clear_cold"
+      probability: 0.55
+    - state: "high_altitude_mist"
+      probability: 0.30
+    - state: "light_rain"
+      probability: 0.15
+
+lighting:
+  sky_dome_ceiling_height_m: 300
+  sunlight_kelvin_noon: 5500
+  sunset_kelvin: 2900
+  night_ambient_source: "村道結晶燈與谷口路標"
+  steel_castle_visibility: "上層底盤陰影覆住谷地，外露鋼柱與桁架提供約 65% 可見鋼鐵的美術方向"
+
+sensory_details:
+  olfactory_scents:
+    - source: "回聲村炊屋"
+      intensity: 0.6
+      note: "熱麵包、濕木與淡淡炭火味"
+    - source: "倒置階地"
+      intensity: 0.3
+      note: "雨後岩粉與鏽鐵氣味"
+  tactile_surfaces:
+    - material: "村道石板"
+      friction: 0.72
+      temperature_feel: "日間微溫，夜間冰涼"
+      footstep_feedback: "清脆短促"
+    - material: "鋼構步道"
+      friction: 0.58
+      temperature_feel: "冷風下持續冰涼，雨後濕滑"
+      footstep_feedback: "空心金屬聲沿桁架傳遞"
+  soundscape_layers:
+    ambient_bed: "遠風與村內人聲，離村後人聲逐漸消失"
+    midground_events: ["晶體傳聲柱報時", "鋼架低鳴", "回廊延遲回聲"]
+    spatial_acoustics: "岩壁反射聲音；地面標記與視覺提示維持可靠導航"
+
+sub_zones:
+  - zone_id: "echo-village"
+    zone_tags: ["safe_zone"]
+    visibility_m: 300
+    soundscape: "炊屋、傳聲柱與日常交談"
+  - zone_id: "vale-field"
+    zone_tags: ["field"]
+    visibility_m: 180
+    soundscape: "枯草與風聲，遠處傳來不規則回音"
+  - zone_id: "inverted-terraces"
+    zone_tags: ["field"]
+    visibility_m: 120
+    soundscape: "鋼架振動與空心步道聲"
+  - zone_id: "windridge-lookout"
+    zone_tags: ["field"]
+    visibility_m: 400
+    soundscape: "強風與軌道啟動聲"
+  - zone_id: "paper-gallery"
+    zone_tags: ["labyrinth"]
+    visibility_m: 60
+    soundscape: "紙張摩擦與岩壁反射"
+  - zone_id: "dragon-vale-arena"
+    zone_tags: ["boss_arena"]
+    visibility_m: 80
+    soundscape: "低頻共鳴與碎石落地聲"
