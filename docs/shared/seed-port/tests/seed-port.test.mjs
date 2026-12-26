@@ -1,6 +1,6 @@
 // README 的範例原樣拿來跑：接上假的外殼，看它說出去的、聽進來的都對。文件和 scene-port.js 對不上就會失敗。
 // 執行：node --test "docs/shared/seed-port/tests/*.test.mjs"
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -89,4 +89,69 @@ test('先接上，再載入場景：載入前聽到的，載入後照做，每�
   assert.deepEqual(plain().slice(1), [['time', 'night'], ['talk', true, 'guard'], ['progress', 1]]);
   given.onTime('noon');
   assert.deepEqual(plain().at(-1), ['time', 'noon'], '載入後當場就做');
+});
+
+const ends = [];
+afterEach(() => { ends.splice(0).forEach((e) => e.close()); });          // 測試失敗也要關，不然整支會停在那裡
+// 接上假的外殼：heard 是外殼聽到的。greet 可以重複呼叫，像外殼重新接上一次
+async function join(options) {
+  const p = await run('?shell=https%3A%2F%2Fplay.example', `globalThis.shell = connectShell(${options});`);
+  const heard = [];
+  const greet = async () => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => heard.push(e.data); ends.push(port1, port2);
+    p.on.message.forEach((f) => f({ source: p.window.parent, origin: 'https://play.example', data: { seed: 'shell', type: 'hello', version: 1 }, ports: [port2] }));
+    await pass();
+    return port1;
+  };
+  return { ...p, shell: p.world.shell, supports: [...p.posted[0][0].supports], heard, greet };
+}
+
+test('目標提示與新手教學：寫了才宣告，沒寫的樓層收到通知也沒事', async () => {
+  const both = await join('{ steps: true, onGuide: (on) => { (globalThis.guided ??= []).push(on); } }');
+  assert.deepEqual(both.supports, ['near', 'guide', 'steps']);
+  const outside = await both.greet();
+  for (const on of [true, false, 'yes']) outside.postMessage({ type: 'guide', on });
+  await pass();
+  assert.deepEqual([...both.world.guided], [true, false, false], '只有 true 算開');
+
+  for (const [options, own] of [['{ onGuide() {} }', 'guide'], ['{ steps: true }', 'steps']]) {
+    const one = await join(options);
+    assert.deepEqual(one.supports, ['near', own], '各自宣告，不靠另一個');
+  }
+
+  const neither = await join('{}');
+  assert.deepEqual(neither.supports, ['near']);
+  (await neither.greet()).postMessage({ type: 'guide', on: true });
+  await pass();
+});
+
+test('did()：每一次都送出去，不只第一次', async () => {
+  const p = await join('{ steps: true }');
+  await p.greet();
+  for (const what of ['walk', 'walk', 'talk', 'quests']) p.shell.did(what);
+  await pass();
+  assert.deepEqual(p.heard, ['walk', 'walk', 'talk', 'quests'].map((what) => ({ type: 'did', what })));
+});
+
+test('failed()：接上之前就壞了，接上時補送；之後又有進度就不再說壞了', async () => {
+  const p = await join('{ progress: true }');
+  p.shell.progress(0.3); p.shell.failed();
+  await pass();
+  assert.deepEqual(p.heard, [], '還沒接上，送不出去');
+  await p.greet();
+  assert.deepEqual(p.heard, [{ type: 'progress', done: 0.3 }, { type: 'failed' }], '先說到哪裡，再說壞了');
+  p.heard.length = 0;
+  await p.greet();
+  assert.deepEqual(p.heard, [{ type: 'progress', done: 0.3 }, { type: 'failed' }], '沒有新進度：再接上一次，還是壞的');
+  p.heard.length = 0;
+  p.shell.progress(0.6); await p.greet();
+  assert.deepEqual(p.heard, [{ type: 'progress', done: 0.6 }, { type: 'progress', done: 0.6 }], '又動起來了：重新接上時不再補送');
+});
+
+test('failed()：一點進度都還沒有就壞了（例如沒有 WebGL），接上時也補送', async () => {
+  const p = await join('{ progress: true }');
+  p.shell.failed();
+  await p.greet();
+  assert.deepEqual(p.heard, [{ type: 'failed' }]);
 });

@@ -9,7 +9,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { createAincradCinemaPipeline } from '../floor-001/aincrad-lighting.js';
 import { AincradClock } from '../../shared/sky/sky-core.js';
 import { BgmCrossfader } from '../../shared/audio/bgm-player.js?v=1';
-import { AincradSky, loadStarData, loadPreset } from '../../shared/sky/sky-render.js';
+import { AincradSky, loadStarData, loadPreset, detectQuality } from '../../shared/sky/sky-render.js';
 import { loadSmartGlb } from '../floor-001/glb-rig-loader.js';
 import {
   DESIGN, CHOSEN, DIR_ZH, scentRate, stepScent, scentLevel, windFromVector, bearingOf,
@@ -18,6 +18,7 @@ import {
 } from './scent-rules.js';
 import { loadCraft, saveCraft, craftStash, buildGatherPoints, decorateSword, stripHtml, craftPanelHtml } from './craft.js';
 import { createNpcs } from './npcs.js';
+import { Sculpt } from './npc-body.js';
 import { createBossFight, BOSS_FLAGS } from './boss.js';
 import { HALL, ENTRY, hallCollide, buildTrailhead } from './boss-hall.js';
 import { buildWorld, heightAt, surfaceAt, waterLevelAt, MAP_HALF, CAMP, GOAL, ROAD, STREAM, MARKERS, OUTCROPS, TOWN, inTown, FOREST, TRAIL, KILN, POND, GLADE, CAVE, POIS, OLD_TREE, SHRINE, CABINS, forestK } from './world.js';
@@ -37,7 +38,7 @@ import { createHQ } from './hq.js';
 import { createShops } from './shops.js';
 import { dressAlly } from './ally-gear.js';
 import { SHOP, gearCut } from './scent-rules.js';
-import { commitTransfer, commitBarter, commitWear, restSave, restMessage, STASH_FAIL } from './save-store.js';
+import { commitTransfer, commitBarter, commitWear, restSave, restMessage, wouldLose, STASH_FAIL } from './save-store.js';
 import { buildGrassland, LANDMARKS } from './grassland.js';
 import { createQuests } from './quests.js';
 import { createVoice } from './voice.js';
@@ -52,6 +53,29 @@ const SHARED = {
 const QS = new URLSearchParams(location.search);
 // boss.html 與 index.html 共用這支程式：Boss 頁（body[data-page=boss]）不建狼之原與黑岩關，只建狼王的大廳
 const BOSS_PAGE = document.body.dataset.page === 'boss';
+let SHELL = null;                                     // 外殼頁的來源；換頁時要帶著（inShell）。要真的在外殼的框裡，直接打開帶著 ?shell= 的網址不算（和 seed-boot.js 相同）
+try { if (window.parent !== window) SHELL = new URL(QS.get('shell')).origin; } catch { /* 沒有外殼 */ }
+if (SHELL === 'null') SHELL = null;
+const inShell = (url) => (SHELL ? `${url}${url.includes('?') ? '&' : '?'}shell=${encodeURIComponent(SHELL)}` : url);
+if (SHELL) {                                          // 框裡沒有觀測塔可以回；這一層自己的頁帶著 shell，其他連結（授權、音樂目錄）只留文字，授權的網址寫出來
+  document.body.classList.add('in-shell');
+  document.getElementById('sao-seo-backlink')?.remove();
+  for (const a of document.querySelectorAll('a[href]')) {
+    const to = a.getAttribute('href');
+    if (/^\.\/[\w-]+\.html/.test(to)) { a.setAttribute('href', inShell(to)); continue; }
+    if (/^https:/.test(to) && a.closest('#info')) a.append(` ${to}`);
+    a.removeAttribute('href');
+  }
+}
+// 在外殼裡：分段蓋場景、人物用烘好的身體、草與地面切塊（seed-lite.js）。直接打開這一頁時是 null，下面照原本的順序一次蓋完
+// 先接上外殼（seed-link.js 的 connect），再做任何要等的事：外殼在這一頁載入後 10 秒聽不到就當作壞了，蓋場景要比這久
+let seedLink = null, shellPort = null;
+if (SHELL && QS.get('record') !== 'tour') try { seedLink = await import('./seed-link.js'); shellPort = seedLink.connect({ game: !BOSS_PAGE }); } catch (err) {      // 這支下載失敗：照樣可以單機玩，外殼會說沒有接上
+  console.warn('[f028] seed-link 載入失敗，維持單機模式', err); seedLink = null; document.body.classList.remove('pocket');
+}
+const lite = SHELL ? await import('./seed-lite.js') : null;
+const during = (p) => (shellPort?.during ? shellPort.during(p) : p);      // 外殼裡：正在等一樣有期限的東西（seed-link.js）
+if (lite && shellPort) lite.onStep((k) => shellPort.progress(Math.min(0.98, k)));
 const TOUR_ON = QS.get('record') === 'tour';          // 導覽錄影模式（tour.js；平常不載入）
 let tour = null;
 if (TOUR_ON) document.body.classList.add('rec', ...(BOSS_PAGE ? [] : ['clean']));   // Boss 頁留著 Boss 血條與隊伍
@@ -65,7 +89,8 @@ renderer.setSize(innerWidth, innerHeight, false);   // 畫布 CSS 由 style.css 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = !LOW;
+const HALF_SHADOW = LOW || (!!lite?.PHONE && !BOSS_PAGE);   // 外殼裡的手機也隔一格更新陰影
+renderer.shadowMap.autoUpdate = !HALF_SHADOW;
 let shadowTick = 0;
 $('app').appendChild(renderer.domElement);
 
@@ -73,7 +98,7 @@ const scene = new THREE.Scene();
 // 北境高原的金色時段：背光方向是清透的天藍霧、迎著西斜的太陽偏暖杏色；霧色依視線與太陽的夾角在兩者之間，
 // 並跟天穹地平線同色（指數霧，參考第 41 層），遠景自然溶進天空
 const CLEAR_FOG = new THREE.Color(0x86a6d6), WARM_FOG = new THREE.Color(0xdcb48c), STORM_FOG = new THREE.Color(0x4f5960);
-const FOG_CLEAR = 0.0031, FOG_HALL = 0.011;
+const FOG_CLEAR = 0.0031, FOG_HALL = 0.011, FOG_COLD = Math.sqrt(3) / 90;   // FOG_COLD：外殼裡的冷霧，看得到 90 公尺左右
 const FOREST_FOG = new THREE.Color(0x3a4a3a), FOREST_SCENT = 1.5;
 scene.fog = new THREE.FogExp2(CLEAR_FOG.clone(), FOG_CLEAR);
 scene.background = CLEAR_FOG.clone();
@@ -99,12 +124,19 @@ const hemi = new THREE.HemisphereLight(0xc4dcff, 0x9a7d5a, 1.15);   // 天空清
 scene.add(hemi);
 
 let skyTex = null;
-new RGBELoader().load(SHARED.skyHdr, (hdr) => {
+const skyHdr = new Promise((ok) => new RGBELoader().load(SHARED.skyHdr, (hdr) => {
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   skyTex = hdr;
   scene.environment = hdr;
   scene.environmentIntensity = 0.4;
-});
+  ok();
+}, undefined, (err) => { console.error(err); ok(); }));
+// 外殼裡：燈的盞數與環境光先定下來，之後蓋好一塊就先送一塊去編著色器
+const lamps = lite?.PHONE && !BOSS_PAGE ? lite.createLamps(scene) : null;
+const warm = lite && !BOSS_PAGE ? lite.createWarmup({ renderer, scene, camera, post: !!pipeline, fixed: !!lamps }) : null;
+const SKY_TIER = warm ? detectQuality(renderer) : 'auto';   // 天空的畫質要問顯示卡是哪一種。著色器排進去之後才問，會等到全部編完才有答案（第一次玩的手機要三、四秒），所以先問好
+const built = async (k) => { lamps?.gather(); warm.send(); await lite.step(k); };
+if (warm) await lite.step(0.12);
 
 const uHallTime = { value: 0 };                      // 大廳與登山口火盆的時間（每幀更新）
 // Boss 頁用的空殼：介面與 update 呼叫照常，但不產生任何網格
@@ -112,10 +144,13 @@ const NOOP = { update() {} };
 const world = BOSS_PAGE
   ? { colliders: [], boxes: [], markers: [], strikePoints: [], town: null, update() {}, showStrikeWarning() {}, showBolt() {} }
   : buildWorld(scene, { pbrBase: SHARED.pbrBase, maxAniso: renderer.capabilities.getMaxAnisotropy() });
+let sweepGrass = null;                                // 外殼裡：每格換遠近的草葉
+if (warm) { sweepGrass = lite.thinGrass(scene, world.grass); lite.cutGround(scene, world.terrain); await during(Promise.race([skyHdr, new Promise((ok) => setTimeout(ok, 8000))])); await built(0.42); }
 const scenery = BOSS_PAGE ? NOOP : buildScenery(scene, { colliders: world.colliders });
 // 第四階段：東側「針葉人狼森林」的林相變化、地標，與森林／草原的動物
 const uForestTime = { value: 0 };
 const forest = BOSS_PAGE ? { snagTops: [], birches: [], update() {} } : buildForest(scene, { colliders: world.colliders, uTime: uForestTime });
+if (warm) await built(0.52);
 const animals = BOSS_PAGE ? { list: [], update() {}, inArc: () => [], targets: () => [], damage: () => 'hit' } : createAnimals(scene, {
   snagTops: forest.snagTops, birches: forest.birches,
   hooks: {
@@ -134,15 +169,20 @@ const skyClock = new AincradClock();
 if (QS.has('date')) { const [y, m, d] = QS.get('date').split('-').map(Number); if (y && m && d) skyClock.setDate(y, m, d); }
 if (QS.has('h') && Number.isFinite(Number(QS.get('h')))) skyClock.setHours(Number(QS.get('h')));
 if (!skyClock.following) skyClock.setSpeed(1);
+// 在外殼裡，天色與 NPC 的作息跟伺服器的世界時間走（seed-link.js 收到後調這個鐘），和狀態列說的一樣；還沒收到之前先用中午。
+// 直接打開這一頁、或網址指定了 ?h=／?date=，都照上面。
+const WORLD_TIME = !!SHELL && !QS.has('h') && !QS.has('date');
+if (WORLD_TIME) { skyClock.setHours(12); skyClock.setSpeed(0); }
 let sky = null;
 const SKY_BASE = { cov: 0.42, den: 0.9, exp: 1.0 };
 if (renderer.capabilities.isWebGL2 && QS.get('sky') !== 'legacy') {
   Promise.all([loadStarData(), loadPreset('./floor-028.json')]).then(([, preset]) => {
-    sky = new AincradSky({ renderer, scene, camera, preset, quality: QS.get('skyq') || 'auto' });
+    sky = new AincradSky({ renderer, scene, camera, preset, quality: QS.get('skyq') || SKY_TIER });
     Object.assign(SKY_BASE, { cov: sky.preset.clouds.coverage, den: sky.preset.clouds.density, exp: sky.preset.atmosphere.exposure });
     legacySky.dome.visible = false;
   }).catch((e) => console.warn('[f028] 共用天空載入失敗，沿用舊天穹', e));
 }
+if (warm) await built(0.58);
 if (!BOSS_PAGE) buildBackdrop(scene);
 const props = BOSS_PAGE ? NOOP : buildProps(scene, { colliders: world.colliders, stoneMat: world.stoneMat });
 // 狼之原的灌木、岩堆、羽扇豆與四個小地標（獵人營地、翻倒的貨車、狼穴、指路石）
@@ -152,10 +192,21 @@ const trailhead = BOSS_PAGE ? null : buildTrailhead(scene, heightAt, { uTime: uH
 if (trailhead) world.colliders.push(...trailhead.colliders);
 // 黑岩關五位 NPC：走近出現提示，E 對話（再按 E 下一句），走開就結束
 let npcShown = '';
+const fKey = (words) => (SHELL && matchMedia('(hover: none) and (pointer: coarse)').matches ? '' : words);      // 外殼裡的手機沒有 F：旁邊有鈕（seed-craft.js）
+let seed = null;   // The Seed 的外殼（seed-link.js）：嵌在外殼頁裡（網址有 ?shell=）才載入，否則一直是 null
+const inInn = (x, z) => { const i = world.town.inn, [a, b] = i.toLocal(x, z); return Math.abs(a) < i.ix && Math.abs(b) < i.iz; };
+if (warm) { await built(0.66); Sculpt.baked = await during(lite.bodies()); }
 const npcs = BOSS_PAGE ? { list: [], update() {}, tryTalk: () => false } : createNpcs(scene, {
+  stay: !!SHELL,
+  ...(SHELL ? { apart: (x, z) => inInn(x, z) !== inInn(player.x, player.z) } : {}),
   town: world.town, heightAt, colliders: world.colliders, boxes: world.boxes, bounds: TOWN,
-  hooks: { onTalk: (npc) => quests.emit('talk:' + npc.key) },
+  hooks: { onTalk: (npc) => { quests.emit('talk:' + npc.key); seed?.talked(); } },
   onUI: (near, talking, text) => {
+    if (seed?.onNpc(near, talking)) {                // 外殼裡的五位：提示與對話都在外殼
+      if (npcShown.startsWith('T')) voice.stop();
+      if (npcShown) { npcShown = ''; $('npcPrompt').hidden = $('npcTalk').hidden = true; }
+      return;
+    }
     const key = talking ? 'T' + talking.key + talking.line : near ? 'P' + near.key : '';
     if (key === npcShown) return;
     // 說話的聲音：換到新的一句就唸；對話結束就停
@@ -163,9 +214,9 @@ const npcs = BOSS_PAGE ? { list: [], update() {}, tryTalk: () => false } : creat
     npcShown = key;
     const pr = document.getElementById('npcPrompt'), tk = document.getElementById('npcTalk');
     pr.hidden = !(near && !talking);
-    if (near && !talking) pr.innerHTML = `<kbd>E</kbd> 交談・<b>${near.info.name}</b><span>${near.info.role}</span>${near.key === 'torg' ? '　<kbd>F</kbd> 訂製' : near.key === 'otto' ? '　<kbd>F</kbd> 點餐' : near.key === 'vera' ? '　<kbd>F</kbd> 換防具' : ''}`;
+    if (near && !talking) pr.innerHTML = `<kbd>E</kbd> 交談・<b>${near.info.name}</b><span>${near.info.role}</span>${fKey(near.key === 'torg' ? '　<kbd>F</kbd> 訂製' : near.key === 'otto' ? '　<kbd>F</kbd> 點餐' : near.key === 'vera' ? '　<kbd>F</kbd> 換防具' : '')}`;
     tk.hidden = !talking;
-    if (talking) tk.innerHTML = `<div class="who"><b>${talking.info.name}</b><span>${talking.info.role}</span></div><p>${text}</p><div class="hint">${talking.key === 'torg' ? '<kbd>F</kbd> 訂製「逆鬃」・' : talking.key === 'otto' ? '<kbd>F</kbd> 點餐・' : talking.key === 'vera' ? '<kbd>F</kbd> 換防具・' : ''}<kbd>E</kbd> 下一句・走開結束</div>`;
+    if (talking) tk.innerHTML = `<div class="who"><b>${talking.info.name}</b><span>${talking.info.role}</span></div><p>${text}</p><div class="hint">${fKey(talking.key === 'torg' ? '<kbd>F</kbd> 訂製「逆鬃」・' : talking.key === 'otto' ? '<kbd>F</kbd> 點餐・' : talking.key === 'vera' ? '<kbd>F</kbd> 換防具・' : '')}<kbd>E</kbd> 下一句・走開結束</div>`;
   }
 });
 // NPC 會走動：碰撞圓由 npcs.js 每幀更新位置（回家進門時半徑歸零）
@@ -177,6 +228,7 @@ const armed = () => CR.crafted && CR.equipped;
 const gathers = BOSS_PAGE ? [] : buildGatherPoints(scene, { heightAt, colliders: world.colliders, outcrops: OUTCROPS, rand: mulberry32(2828) });
 const G = { near: null, act: null, t: 0, shown: '' };
 // 第五階段：東北角的「狼王舊巢」洞穴（cave.js）。洞內是地圖外另一處空間，洞口按 E 進出；礦脈的兩三處鐵礦併進採集點
+if (warm) await built(0.74);
 const cave = BOSS_PAGE ? null : buildCave(scene, { colliders: world.colliders, uTime: uForestTime });
 if (cave) gathers.push(...cave.gathers);
 const inCave = () => !!cave?.inside;
@@ -187,6 +239,7 @@ const bridgesBuilt = BOSS_PAGE ? null : buildBridges(scene, { colliders: world.c
 const poi = BOSS_PAGE ? null : buildPOI(scene, { colliders: world.colliders, boxes: world.boxes, uTime: uForestTime });
 // 森林裡的小木屋與住民（forest-folk.js）：樵夫埃納爾、獵人希爾德、避雨小屋
 const folk = BOSS_PAGE ? null : buildForestFolk(scene, { colliders: world.colliders, boxes: world.boxes });
+if (warm) await built(0.82);
 let craftOpen = false;
 // 旅店「狼燈亭」（B1）：門、床（休息＝存檔＋回滿 HP）、寄物箱、布告板；走近出現 #actPrompt，按 E 互動
 const SAVE = BOSS_PAGE || QS.has('fresh') ? null : loadSave();
@@ -202,6 +255,7 @@ const voice = createVoice({ isMuted: () => audio.muted, tone: (o) => tone(o) });
 function stormForecast() {
   if (S.stormPhase === 'storm') return '暴風雨中。鐘響過了，今晚誰都別出城。';
   if (S.stormPhase === 'warning') return '黑旗已升，鐘在響。還在城外的人，現在就回來。';
+  if (S.world) return '黑旗升起、三聲鐘響，就回城。看旗子，不要看天。';      // 外殼：跟世界的天氣走，沒有預報
   const next = storms.find((s) => s.start > S.weatherT + 1);
   return next ? `下一場暴風雨約在 ${fmtClock((next.start - S.weatherT) / S.speed)} 後。黑旗升起、三聲鐘響，就回城。看旗子，不要看天。` : '近期無暴風雨。看旗子，不要看天。';
 }
@@ -293,8 +347,8 @@ let innShown = '';
 // ---- 洞穴：進出（淡出淡入）、手記 ----
 const caveUI = { note: false, busy: false, shown: '' };
 const caveFade = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40'; document.body.appendChild(d); return d; })();
-function caveLights(on) {   // 洞內關掉地面上的點光（城裡的燈、炭窯），省下每個像素的光源迴圈
-  scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && !isCaveObj(o)) { if (!on) o.userData.caveOff = o.visible; o.visible = on ? (o.userData.caveOff ?? true) : false; } });
+function caveLights(on) {   // 洞內關掉地面上的點光（城裡的燈、炭窯），省下每個像素的光源迴圈。代表燈（seed-lite.js）留著：它們改去照洞裡的燈
+  scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && !o.userData.stand && !isCaveObj(o)) { if (!on) o.userData.caveOff = o.visible; o.visible = on ? (o.userData.caveOff ?? true) : false; } });
 }
 const isCaveObj = (o) => { for (let p = o; p; p = p.parent) if (p === cave.root) return true; return false; };
 function caveGo(enter) {
@@ -348,7 +402,7 @@ function pellCard(msg = '') {
     ${TRADES.map((t) => { const ok = Object.entries(t.give).every(([k, n]) => (CR.inv[k] || 0) >= n); return `<div class="inn-row trade-row"><span>${matName(t.give)} → <b>${matName(t.get)}</b><br><small>${t.note}</small></span><button data-trade="${t.id}" ${ok ? '' : 'disabled'}>交換</button></div>`; }).join('')}
     <p class="note">背包：${Object.keys(CRAFT.materials).map((k) => `${CRAFT.materials[k].name} ${CR.inv[k] || 0}`).join('・')}</p>
     ${msg ? `<p><b>${msg}</b></p>` : ''}`);
-  quests.emit('talk:pell');
+  quests.emit('talk:pell'); seed?.talked();
   document.querySelectorAll('[data-trade]').forEach((b) => { b.onclick = () => pellCard(doTrade(b.dataset.trade)); });
 }
 function doTrade(id) {
@@ -383,7 +437,7 @@ function orinCard() {
   else say = '「羊都在。天黑前我會數一次，每天都數。」';
   const reward = st === 3;
   openCard(`<h2>牧羊人歐林<span class="badge">牧羊人小屋</span></h2><p>${say}</p>`);
-  quests.emit('talk:orin');
+  quests.emit('talk:orin'); seed?.talked();
   if (reward) gainMats({ hide: 2 }, player.x, heightAt(player.x, player.z), player.z);
 }
 const FOLK = {
@@ -414,7 +468,7 @@ function folkCard(k) {
   else say = f.lines[folkTalk[k] % f.lines.length];
   folkTalk[k]++;
   openCard(`<h2>${f.name}<span class="badge">${f.badge}</span></h2><p>${say}</p>`);
-  voice.say(say, f.voice);
+  voice.say(say, f.voice); seed?.talked();
 }
 function poiAct() {
   if (!player.active || P.hp <= 0 || inCave()) return false;
@@ -464,13 +518,25 @@ function innAct() {
   innShown = null;
   return true;
 }
+/** 外殼：門、布告板這些 E 做得到的事，是不是比旁邊的人近。提示寫哪個，E 就做哪個（原作一律先做這些，提示卻只寫人）。 */
+function actCloser() {
+  const hk = hq?.nearest(player.x, player.z), sk = !hk && shops?.nearest(player.x, player.z), k = !hk && !sk && inn?.nearest(player.x, player.z);
+  const p = hk ? world.town.hq.points[hk].p : sk ? sk.s.points[sk.key].p : k ? world.town.inn.points[k].p : null;
+  if (!p) return false;
+  const y = heightAt(player.x, player.z);
+  const near = Math.min(...npcs.list.filter((n) => !n.mv.hidden && Math.abs(n.n.group.position.y - y) < 2.5 && inInn(n.n.group.position.x, n.n.group.position.z) === inInn(player.x, player.z)).map((n) => Math.hypot(n.n.group.position.x - player.x, n.n.group.position.z - player.z)));
+  return Math.hypot(p.x - player.x, p.z - player.z) < near;
+}
+const talkFirst = () => !!SHELL && (!$('npcPrompt').hidden || !$('npcTalk').hidden || !!seed?.beside) && !actCloser();
 function updateInnPrompt() {
   if (caveUI.shown) return;                        // 洞口／洞內的提示優先
   const free = player.active && view.mode === 'walk' && !roomPanel() && !S.blocked;
   const hk = free && hq ? hq.nearest(player.x, player.z) : null;
   const sk = !hk && free && shops ? shops.nearest(player.x, player.z) : null;
   const k = !hk && !sk && free ? inn.nearest(player.x, player.z) : null;
-  const busy = !$('npcPrompt').hidden || !$('npcTalk').hidden;
+  const act = !!SHELL && !seed?.pocket && actCloser();
+  document.body.classList.toggle('act-first', act);
+  const busy = ((!$('npcPrompt').hidden || seed?.beside) && !seed?.pocket && !act) || !$('npcTalk').hidden || !!seed?.talking;   // 外殼的手機：沒有 E，兩個提示都要點得到
   const key = busy ? '' : hk ? 'hq' + hk + (hk === 'door' ? hq.doorOpen : '') : sk ? 'shop' + sk.s.id + sk.key + (sk.key === 'door' ? sk.s.D.want : '') : k ? k + (k === 'door' ? inn.doorOpen : '') : '';
   if (key === innShown) return;
   innShown = key;
@@ -501,7 +567,7 @@ function innRest() {
     } catch (e) { console.warn('[f028] 休息時出錯', e); }
     finally {
       S.blocked = false; f.classList.remove('show');
-      const [msg, kind] = restMessage(r);
+      const [msg, kind] = restMessage(r, Boolean(SHELL));
       toast(msg, kind);
     }
   }, 1400);
@@ -537,8 +603,8 @@ function setSwordInHand(on) {
   sw.group.position.set(0, on && sw.hand ? -0.14 : 0, 0);
 }
 scene.add(player.group);
-loadSmartGlb('player_swordsman.glb', { targetHeight: 1.74, role: 'player' }).then(async (res) => {
-  if (!res) { toast('角色模型未載入（manifest 未啟用或網路失敗）', 'warn'); return; }
+const playerReady = loadSmartGlb('player_swordsman.glb', { targetHeight: 1.74, role: 'player' }).then(async (res) => {
+  if (!res) { toast(SHELL ? '角色未顯示。可重新載入再試。' : '角色模型未載入（manifest 未啟用或網路失敗）', 'warn'); return; }
   player.rig = res;
   res.group.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
   wearGear();
@@ -562,7 +628,10 @@ loadSmartGlb('player_swordsman.glb', { targetHeight: 1.74, role: 'player' }).the
     decorateSword(sword.group, armed());
     setSwordInHand(false);
   }
-  if (!BOSS_PAGE) $('loading').classList.add('hide');
+  if (!BOSS_PAGE && !warm) $('loading').classList.add('hide');       // 外殼裡：還要等著色器編好（檔案最後）
+}).catch((err) => {                                     // 外殼裡：讀到一半失敗也說得出來；直接打開時照舊（錯誤留在主控台）
+  if (!SHELL) throw err;
+  console.warn('[f028] 角色模型讀取失敗', err); toast('角色未顯示。可重新載入再試。', 'warn');
 });
 
 // ---------------- 遊戲狀態 ----------------
@@ -573,11 +642,17 @@ const S = {
   scent: 0, idleTime: 0, trail: [], lastTrailX: 0, lastTrailZ: 0,
   surface: 'grass', moving: false, running: false, rate: 0,
   indoorK: 0,
-  stormPhase: 'clear', stormAmt: 0, surgeT: 0, windSlot: -1, wind: DESIGN.dominantWind, windSpeed: 6,
+  stormPhase: 'clear', stormAmt: 0, surgeT: 0, world: null, simmed: false, gray: 0, mist: 0, windSlot: -1, wind: DESIGN.dominantWind, windSpeed: 6,
   nextStrike: 3, strike: null, flash: 0, shake: 0,
   markers: new Set(), markerHold: 0, maxScent: 0, caught: 0, runTime: 0, won: false, level: 0,
   tracking: false, kills: 0, blocked: false, simT: 0
 };
+// 外殼裡，進門畫面還在時天氣還沒開始走：先算好離下一場雨多久，不然面板會顯示 NaN（天氣時鐘、風與狼群本來就有起始值）
+if (SHELL) { const ph = stormPhaseAt(S.weatherT, storms); S.stormUntil = ph.until; S.nextStorm = ph.next; }
+if (SHELL) {   // 外殼的暫停與這一層自己的（選單、地圖、面板）分開算：任一個還在就暫停
+  let own = false;
+  Object.defineProperty(S, 'blocked', { get: () => own || !!S.shellPause, set: (on) => { own = on; } });
+}
 // 戰鬥狀態（數值見 scent-rules.js 的 DESIGN／CHOSEN）
 const P = {
   hp: DESIGN.playerHp, maxHp: DESIGN.playerHp, lostAcc: 0, combatT: 99, hurt: 0,
@@ -611,8 +686,9 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Space') { startDodge(); return; }
   if (e.code === 'KeyO') { setView(view.mode === 'bird' ? 'walk' : 'bird'); return; }
+  if (e.code === 'KeyE' && view.mode === 'walk' && talkFirst() && talkHere()) { e.preventDefault(); return; }
   if (e.code === 'KeyE' && view.mode === 'walk' && innAct()) { e.preventDefault(); return; }
-  if (e.code === 'KeyE' && view.mode === 'walk' && npcs.tryTalk(player.x, player.z)) { e.preventDefault(); npcShown = ''; return; }
+  if (e.code === 'KeyE' && view.mode === 'walk' && talkHere()) { e.preventDefault(); return; }
   if (e.code === 'KeyE' && view.mode === 'walk' && nearTrailhead()) { e.preventDefault(); keys.clear(); $('bossBrief').classList.add('show'); return; }
   if (e.code === 'KeyE' && view.mode === 'walk' && startGather()) { e.preventDefault(); return; }
   if (e.code === 'KeyF' && view.mode === 'walk' && nearTorg()) { e.preventDefault(); openCraft(); return; }
@@ -629,6 +705,18 @@ addEventListener('keydown', (e) => {
   const alt = { KeyQ: 0, KeyE: 1, KeyF: 2 }[e.code];
   if (alt !== undefined) { e.preventDefault(); castSlot(alt); }
 });
+/** 跟旁邊的人說話：先問外殼（seed-link.js），不成就是原本的台詞、下一句。 */
+function talkHere() {
+  if (seed?.takeE()) return true;
+  if (!npcs.tryTalk(player.x, player.z)) return false;
+  npcShown = '';
+  return true;
+}
+if (SHELL) for (const id of ['npcPrompt', 'npcTalk']) $(id).addEventListener('click', () => {   // 手機沒有 E：同一個提示，同樣的順序
+  if (view.mode !== 'walk' || S.blocked || talkHere() || !nearTrailhead()) return;
+  keys.clear(); $('bossBrief').classList.add('show');
+});
+if (SHELL) for (const [id, act] of [['actPrompt', () => innAct()], ['gatherPrompt', () => startGather()]]) $(id).addEventListener('click', () => { if (view.mode === 'walk' && !S.blocked) act(); });
 /** 依技能欄第 i 格目前綁的按鍵取技能（玩家在 K 改過欄位或按鍵也一致）。 */
 function castSlot(i) {
   const b = document.querySelector(`#skill-bar button[data-slot="${i}"]`);
@@ -894,6 +982,7 @@ if ($('mapBtn')) $('mapBtn').onclick = () => toggleBigMap(true);
 const prefs = { get muted() { return audio.muted; }, get info() { return $('info').classList.contains('open'); } };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const menu = createMenu({
+  embedded: !!SHELL,
   play: uiSound,
   motion: () => !reducedMotion.matches,
   prefs,
@@ -1104,7 +1193,7 @@ function bossFlag() {
 // 廳內只留大廳自己的火盆與光柱：遠處營地／城內的點光關掉，省下每個像素的光源迴圈
 const _lv = new THREE.Vector3();
 function worldLights(on) {
-  scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && o.getWorldPosition(_lv).z > HALL.z + 100) { if (!on) o.userData.hallOff = o.visible; o.visible = on ? (o.userData.hallOff ?? true) : false; } });
+  scene.traverse((o) => { if ((o.isPointLight || o.isSpotLight) && !o.userData.stand && o.getWorldPosition(_lv).z > HALL.z + 100) { if (!on) o.userData.hallOff = o.visible; o.visible = on ? (o.userData.hallOff ?? true) : false; } });
 }
 async function enterBoss(flagKey) {
   $('bossBrief').classList.remove('show');
@@ -1125,9 +1214,9 @@ async function enterBoss(flagKey) {
   camera.position.set(player.x + Math.sin(cam.yaw) * 9, 4, player.z + Math.cos(cam.yaw) * 9);
 }
 // 離開 Boss 頁：回主頁的黑岩關（?from=boss 讓主頁跳過登入與說明卡、直接站在城內廣場）
-function exitBoss() { location.assign('./index.html?from=boss'); }
+function exitBoss() { location.assign(inShell('./index.html?from=boss')); }
 // 主頁：前往 boss.html（帶分支旗標）
-function gotoBoss(flagKey) { location.assign(flagKey === 'none' ? './boss.html' : `./boss.html?boss=${encodeURIComponent(flagKey)}`); }
+function gotoBoss(flagKey) { location.assign(inShell(flagKey === 'none' ? './boss.html' : `./boss.html?boss=${encodeURIComponent(flagKey)}`)); }
 let prepP = null;
 const prepareOnce = (cb) => (prepP ||= boss.prepare(cb));
 const TRAILHEAD_R = 3.2;
@@ -1148,7 +1237,12 @@ function questWorld() {
     caveNote: inCave() ? [cave.note.x, cave.note.z] : cave ? [cave.mouthOut.x, cave.mouthOut.z] : null, matsReady: ready, matText: matText(), crafted: !!CR.crafted
   };
 }
+// 玩家在這一層有沒有東西會隨著離頁不見（save-store.js 的 wouldLose）：外殼在他離開前提醒一次。Boss 頁看旅店存的任務
+const bossQuest = SHELL && BOSS_PAGE ? loadSave()?.quest : null;
+const holds = () => wouldLose({ craft: CR, stash: craftStash(), quest: BOSS_PAGE ? bossQuest : quests.serialize(), markers: S.markers.size });
+let holdsT = 0;
 function updateQuests(dt, W) {
+  if (seed && (holdsT -= dt) <= 0) { holdsT = 0.5; seed.carries(holds()); }
   if (BOSS_PAGE) return;
   quests.update(W);
   questT -= dt;
@@ -1393,7 +1487,7 @@ function updateCombat(dt) {
   }
 }
 function hurtPlayer(dmg, wolf, label = '') {
-  if (!player.active || P.hp <= 0) return;
+  if (!player.active || P.hp <= 0 || seed?.talking) return;       // 外殼：說話時玩家不能動，不會受傷
   if (P.iframe > 0) {                                   // 閃避無敵：不吃傷害，頭頂跳一次「閃避」
     if (!P.dodge?.shown) { fx.number(player.x, heightAt(player.x, player.z) + 2.3, player.z, '閃避', 'label'); if (P.dodge) P.dodge.shown = true; }
     return;
@@ -1437,6 +1531,13 @@ function respawn(caught, full = false) {
   cam.yaw = 0;
 }
 
+/** 這一層自己的暴風雨時程。handed：剛從外殼交還回來。 */
+function ownStorm(handed) {
+  const ph = stormPhaseAt(S.weatherT, storms);
+  if (!handed || ph.phase === 'clear') return ph;
+  S.weatherT = ph.next.end;
+  return stormPhaseAt(S.weatherT, storms);
+}
 function updateWeather(dt) {
   S.weatherT += dt * S.speed;
   // 風向：每 15 分鐘（天氣時鐘）更新一次預報
@@ -1449,8 +1550,9 @@ function updateWeather(dt) {
   const gustBase = (DESIGN.windSpeedRange[0] + DESIGN.windSpeedRange[1]) / 2;
   const gust = gustBase + Math.sin(S.weatherT * 0.013) * 1.8 + Math.sin(performance.now() * 0.0007) * 0.7;
   S.windSpeed = Math.min(14, Math.max(DESIGN.windSpeedRange[0], gust) + S.stormAmt * 5);
-  // 暴風雨相位
-  const ph = stormPhaseAt(S.weatherT, storms);
+  // 暴風雨相位。外殼裡跟世界的天氣走（seed-world.js）；交還給這一層的時程時，不從一場雨的中間開始
+  const was = S.world, ph = (S.world = seed?.weather(dt, S.simmed ? S.stormPhase : null) ?? null) ?? ownStorm(was);
+  S.simmed = true;
   if (ph.phase !== S.stormPhase) {
     const prev = S.stormPhase;
     S.stormPhase = ph.phase;
@@ -1467,7 +1569,12 @@ function updateWeather(dt) {
   }
   S.stormUntil = ph.until; S.nextStorm = ph.next;
   const targetAmt = ph.phase === 'storm' ? 1 : 0;
-  S.stormAmt += (targetAmt - S.stormAmt) * Math.min(1, dt * 0.6);
+  S.stormAmt += (targetAmt - S.stormAmt) * (S.world?.snap ? 1 : Math.min(1, dt * 0.6));
+  if (S.world || S.gray || S.mist) {              // 陰天與冷霧：只有外殼裡會有，十幾秒慢慢變
+    const k = S.world?.snap ? 1 : Math.min(1, dt * 0.15), ease = (a, b) => (Math.abs(b - a) < 0.002 ? b : a + (b - a) * k);
+    S.gray = ease(S.gray, S.world?.gray ?? 0); S.mist = ease(S.mist, S.world?.mist ?? 0);
+    if (S.world) S.speed = 1;                     // 倒數照真的秒數
+  }
   if (S.surgeT > 0) S.surgeT = Math.max(0, S.surgeT - dt);
 }
 
@@ -1540,7 +1647,7 @@ function skillPose(bones, key, p) {
 
 function updatePlayer(dt) {
   let ix = 0, iz = 0;
-  if (player.active && player.stun <= 0 && !S.won && !S.blocked) {
+  if (player.active && player.stun <= 0 && !S.won && !S.blocked && !seed?.talking) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
@@ -1728,9 +1835,11 @@ function updateHUD() {
   $('forecast').textContent = `下次預報 ${DIR_ZH[windForSlot(S.windSlot + 1)]}風・${fmtClock((nextSlotAt - S.weatherT) / S.speed)} 後（天氣時鐘 ${fmtClock(nextSlotAt - S.weatherT)}）`;
   // 暴風雨
   let st;
-  if (S.stormPhase === 'storm') st = `⛈ 暴風雨中・剩 ${fmtClock(S.stormUntil / S.speed)}（天氣時鐘 ${fmtClock(S.stormUntil)}）`;
+  if (S.world && S.stormPhase === 'storm') st = '⛈ 暴風雨中';                // 外殼：沒有預報，不寫還剩多久
+  else if (S.stormPhase === 'storm') st = `⛈ 暴風雨中・剩 ${fmtClock(S.stormUntil / S.speed)}（天氣時鐘 ${fmtClock(S.stormUntil)}）`;
   else if (S.stormPhase === 'warning') st = `🔔 雨前預警・${Math.ceil(S.stormUntil / S.speed)} 秒後下雨（黑旗已升）`;
   else if (S.surgeT > 0) st = `🐺 雨停出巢潮・剩 ${Math.ceil(S.surgeT)} 秒`;
+  else if (S.world) st = `${S.world.name}・黑旗升起後 90 秒下雨`;
   else st = `下一場暴風雨：${fmtClock(S.stormUntil / S.speed)} 後預警（天氣時鐘 ${fmtClock(S.stormUntil)}）`;
   $('storm').textContent = st;
   $('storm').className = S.stormPhase === 'clear' ? (S.surgeT > 0 ? 'danger' : '') : S.stormPhase === 'warning' ? 'warn' : 'storm';
@@ -1820,6 +1929,7 @@ function updateBirdCamera(dt) {
 }
 function updateCamera(dt) {
   if (view.mode === 'bird') return updateBirdCamera(dt);
+  if (!hallMode && seed?.talkCamera(dt)) return;   // 外殼：談話時的鏡頭（seed-screen.js）
   const py = heightAt(player.x, player.z) + 1.5;
   // 林內：相機拉近，免得卡進雲杉低垂的枝層（滾輪設定的距離不變，出林就回來）
   S.camForest = (S.camForest ?? cam.dist) + (Math.min(cam.dist, THREE.MathUtils.lerp(cam.dist, 4.2, S.forestDark || 0)) - (S.camForest ?? cam.dist)) * Math.min(1, dt * 3);
@@ -1843,11 +1953,13 @@ function updateCamera(dt) {
   else if (shops?.inside) tmpV.set(...shops.clampCamera(player.x, py, player.z, cx, cy, cz));
   else if (inCave()) tmpV.set(...cave.camClamp(player.x, py, player.z, cx, cy, cz));   // 洞內：不穿岩壁   // 炭火亭、黑鋼甲冑：同上
   else tmpV.set(cx, cy, cz);
+  if (!inCave()) seed?.clip(py, tmpV);            // 外殼：鏡頭不退進牆或樓梯裡
   camera.position.lerp(tmpV, Math.min(1, dt * 10));
   if (S.shake > 0) { S.shake -= dt; camera.position.x += (Math.random() - 0.5) * S.shake; camera.position.y += (Math.random() - 0.5) * S.shake; }
   // 注視點放在頭頂上方、略往前：角色落在畫面下三分之一，前方的路與地標佔畫面中央
-  const lift = 0.55 * (1 - Math.min(1, cam.pitch / 0.9));
-  camera.lookAt(player.x - Math.sin(cam.yaw) * 1.2 * lift, py + lift, player.z - Math.cos(cam.yaw) * 1.2 * lift);
+  const close = seed?.close(py) ?? 0, high = 0.55 * (1 - Math.min(1, cam.pitch / 0.9));
+  const lift = high - (seed?.lower() ?? 0) * (1 - close), ahead = 1.2 * high + 4 * close;        // 外殼：鏡頭被牆擠到身邊時，改成往前看（seed-screen.js 的 closeness）
+  camera.lookAt(player.x - Math.sin(cam.yaw) * ahead, py + lift, player.z - Math.cos(cam.yaw) * ahead);
 }
 /**
  * 背景音樂切曲（每幀）：
@@ -1884,6 +1996,7 @@ function wolfSightNow() {
 }
 const MOON_ICON = ['🌑', '🌒', '🌓', '🌔', '🌕', '🌖', '🌗', '🌘'];
 function towerClockLabel() {
+  if (WORLD_TIME) return seed?.timeLabel() ?? '…';
   if (!sky) return QS.get('sky') === 'legacy' || !renderer.capabilities.isWebGL2 ? '舊天穹（固定黃昏）' : '塔鐘載入中';
   const h = DAY.hours, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const part = DAY.sunEl > 12 ? '白天' : DAY.sunEl > -6 ? (h < 12 ? '黎明' : '黃昏') : '夜';
@@ -1906,8 +2019,9 @@ const NIGHT_HEMI = new THREE.Color(0x36486a), NIGHT_GROUND = new THREE.Color(0x1
 const MOON_KEY = new THREE.Color(0xa9bde6), HALL_NIGHT = new THREE.Color(0x8fa3cf);
 const _c = new THREE.Color();
 function floorColor(c, min, s) { c.r = Math.max(c.r, min.r * s); c.g = Math.max(c.g, min.g * s); c.b = Math.max(c.b, min.b * s); }
-function stormAmtForSky() { return hallMode ? 0.7 + 0.3 * boss.rainAmt : Math.max(S.stormAmt, stormBuild() * 0.55); }
+function stormAmtForSky() { return hallMode ? 0.7 + 0.3 * boss.rainAmt : Math.max(S.stormAmt, stormBuild() * 0.55, S.gray * 0.75); }
 function updateSky(t, dt) {
+  if (WORLD_TIME) seed?.tick(dt);
   const ms = skyClock.tick(dt);
   if (!sky) { legacySky.update(t, camera.position, stormAmtForSky()); return; }
   // 暴風雨橋接：共用天空只有整份換設定檔（setPreset），沒有逐步調天氣強度的介面，
@@ -1959,11 +2073,11 @@ function updateHallLighting(dt) {
 }
 function updateLighting(dt) {
   if (hallMode) return updateHallLighting(dt);
-  const k = S.stormAmt, kb = Math.max(k, stormBuild() * 0.45);   // 預警期間先暗一半
+  const k = S.stormAmt, kb = Math.max(k, stormBuild() * 0.45, S.gray * 0.3);   // 預警期間先暗一半
   const lx = view.mode === 'bird' ? view.fx : player.x, lz = view.mode === 'bird' ? view.fz : player.z;
   const ly = heightAt(lx, lz);
   // 雨中能見度 20 m（README）：指數霧在 20 m 處約 95% 遮蔽 → 密度 √3 / 20
-  const density = THREE.MathUtils.lerp(FOG_CLEAR, Math.sqrt(3) / DESIGN.stormVisibilityM, k * k);
+  const density = Math.max(THREE.MathUtils.lerp(FOG_CLEAR, Math.sqrt(3) / DESIGN.stormVisibilityM, k * k), S.mist * FOG_COLD);
   let mood;
   if (sky) {
     // 共用天空依塔鐘設定主光（太陽或月亮）、半球光與霧色；本層再疊夜間微光下限與暴風雨
@@ -2027,13 +2141,13 @@ function updateLighting(dt) {
 const clock = new THREE.Clock();
 let fpsAcc = 0, fpsN = 0;
 function frame() {
-  const dt = Math.min(0.05, clock.getDelta());
+  const real = clock.getDelta(), dt = Math.min(0.05, real), skyDt = seed?.step(real) ?? dt;      // 外殼裡：天色與天氣照真的時間走（seed-world.js 的 worldStep）
   const t = clock.elapsedTime;
   if (tour) tour.update(dt);
   if (!S.blocked && view.mode === 'walk') {        // 選單開著或鳥瞰觀測時暫停模擬（只繼續渲染）
     if (player.active && !S.won) S.runTime += dt;
     S.simT += dt;
-    if (!hallMode) updateWeather(dt);
+    if (!hallMode) updateWeather(skyDt);
     updateCombat(dt);
     updatePlayer(dt);
     updateScent(dt);
@@ -2044,7 +2158,7 @@ function frame() {
       updateLightning(dt);
       const events = packs.update({
         dt, t: S.simT, player: [player.x, player.z], scent: S.scent, wind: S.wind, trail: S.trail,
-        stormPhase: S.stormPhase, surge: S.surgeT > 0, playerActive: player.active && !S.won && !inCave(), safe: inTownSafe(player.x, player.z), camera, sightM: wolfSightNow()
+        stormPhase: S.stormPhase, surge: S.surgeT > 0, playerActive: player.active && !S.won && !inCave(), safe: inTownSafe(player.x, player.z) || !!seed?.talking, camera, sightM: wolfSightNow(), lazy: !!lite?.PHONE
       });
       handlePackEvents(events);
       updateObjectives(dt);
@@ -2074,7 +2188,7 @@ function frame() {
     updateCavePrompt();
     updateInnPrompt();
   }
-  const wctx = { dt, windFrom: windFromVector(S.wind), windSpeed: S.windSpeed, stormAmt: S.stormAmt, stormPhase: S.stormPhase, camPos: camera.position, build: stormBuild(), flash: S.flash, indoor: !!(inn?.inside || hq?.inside || shops?.inside || inCave()) };
+  const wctx = { lazy: !!lite?.PHONE, dt, windFrom: windFromVector(S.wind), windSpeed: S.windSpeed, stormAmt: S.stormAmt, stormPhase: S.stormPhase, camPos: camera.position, build: stormBuild(), flash: S.flash, indoor: !!(inn?.inside || hq?.inside || shops?.inside || inCave()) };
   world.update(t, wctx);
   scenery.update(t, wctx);
   props.update(t, wctx);
@@ -2092,17 +2206,19 @@ function frame() {
   }
   cave?.update(t, { dt, night: DAY.night, stormAmt: S.stormAmt, px: player.x, py: heightAt(player.x, player.z), pz: player.z });
   const qW = questWorld();
-  npcs.update(t, dt, { ...wctx, px: player.x, py: heightAt(player.x, player.z), pz: player.z, hour: sky ? DAY.hours : skyClock.time.hours, q: quests, inn, stormText: stormForecast(), crafted: !!CR.crafted, matsReady: qW.matsReady, matText: qW.matText });
+  npcs.update(t, dt, { ...wctx, px: player.x, py: heightAt(player.x, player.z), pz: player.z, hour: sky && !WORLD_TIME ? DAY.hours : skyClock.time.hours, q: quests, inn, stormText: stormForecast(), crafted: !!CR.crafted, matsReady: qW.matsReady, matText: qW.matText });
   updateQuests(dt, qW);
   updateCamera(dt);
-  updateSky(t, dt);
+  updateSky(t, skyDt);
   updateLighting(dt);
   updateBgm(dt);
-  if (LOW) renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;   // 低畫質：陰影隔一格更新（陰影 pass 的 draw call 減半）
+  if (HALF_SHADOW) renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0;   // 低畫質：陰影隔一格更新（陰影 pass 的 draw call 減半）
+  sweepGrass?.(camera.position); if (lamps) { const b = view.mode === 'bird', x = b ? view.fx : player.x, z = b ? view.fz : player.z; lamps.update(x, b ? heightAt(x, z) + 1.5 : camera.position.y, z, dt); }     // 鳥瞰：照鏡頭看的地方
   if (pipeline) pipeline.render(scene, camera); else renderer.render(scene, camera);
   if (!S.blocked && view.mode === 'walk' && !document.hidden) budget.sample(performance.now()); else budget.reset();   // 自動檔：連續偏慢就降解析度
   updateHUD();
-  if (!hallMode) drawMinimap();
+  seed?.frame(dt);
+  if (!hallMode && !(seed?.pocket && document.body.dataset.block !== 'map' && !bigMap.open)) drawMinimap();       // 手機的介面：地圖沒打開就不畫
   if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').className = ''; }
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 1) { $('fps').textContent = `${Math.round(fpsN / fpsAcc)} fps`; fpsAcc = 0; fpsN = 0; }
@@ -2111,7 +2227,27 @@ function frame() {
 
 
 // 測試／除錯掛鉤（只讀狀態，不改玩法）
-window.__f028 = { renderer, bridges: bridgesBuilt, inn, hq, shops, forest, animals, cave, caveGo, poi, CRAFTSHOP: SHOP, grassland, quests, voice, worldBoxes: world.boxes, bgm, BGM, get sky() { return sky; }, skyClock, DAY, S, P, CR, gathers, G, openCraft, closeCraft, refreshCraft, player, packs, storms, scene, startAttack, setView, view, camera, cam, heightAt, town: world.town, npcs, boss, enterBoss, exitBoss, get hallMode() { return hallMode; }, get stormPhase() { return S.stormPhase; } };
+if (!SHELL || QS.has('debug')) window.__f028 = { renderer, bridges: bridgesBuilt, inn, hq, shops, forest, animals, cave, caveGo, poi, CRAFTSHOP: SHOP, grassland, quests, voice, worldBoxes: world.boxes, bgm, BGM, get sky() { return sky; }, skyClock, DAY, S, P, CR, gathers, G, openCraft, closeCraft, refreshCraft, player, packs, storms, scene, startAttack, setView, view, camera, cam, heightAt, town: world.town, npcs, boss, enterBoss, exitBoss, get hallMode() { return hallMode; }, get stormPhase() { return S.stormPhase; } };
+// 選用：嵌在 The Seed 的外殼頁裡時，可以跟五位 NPC 說話（seed-link.js；直接打開時不載入）
+const seedReady = seedLink ? Promise.resolve(seedLink).then((m) => {
+  seed = m.start({ npcs, camera, voice, clock: WORLD_TIME ? skyClock : null, leadS: DESIGN.stormWarningLeadS, block: (on) => { S.shellPause = on; keys.clear(); },
+    still: () => { keys.clear(); dragId = null; clickStart = null; Object.assign(touchMove, { id: null, x: 0, y: 0 }); },      // 開口的那一刻手指可能還在拖曳
+    game: BOSS_PAGE ? null : { adopt: lamps?.adopt, scene, canvas, player, cam, boxes: world.boxes, groundAt: heightAt, view, setView, menu,
+      town: { z0: TOWN.z0, gate: [0, TOWN.z0 + 3] }, inInn, quests, world: questWorld, questText: () => questHtml + matText(),
+      cave, tower: poi.tower, houses: [world.town.inn, world.town.hq], craft: { near: nearTorg, open: openCraft }, counter: { near: (key) => player.active && npcShown.slice(1).startsWith(key), open: (key) => shops?.openFor(key) },
+      dark: () => Math.max(S.indoorK * 0.8, DAY.night * (1 - 0.4 * DAY.moonLight)),
+      moving: () => S.moving || touchMove.id !== null || dragId !== null,
+      idle: () => player.active && view.mode === 'walk' && !S.blocked && $('npcTalk').hidden,
+      free: () => player.active && view.mode === 'walk' && !S.blocked && !document.body.classList.contains('clean'),
+      /** 不看說明卡，直接開始。 */
+      begin() { player.active = true; },
+      /** 玩家碰了這一頁：可以出聲了。 */
+      sound() { initAudio(); if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume(); },
+      map: (on) => toggleBigMap(on),
+      /** 真的打起來了：打中或被咬，或狼群合圍到 30 公尺內。 */
+      fighting: () => player.active && (inCombat() || packs.packs.some((p) => p.mode === 'hunt' && Math.hypot(packs.centroid(p)[0] - player.x, packs.centroid(p)[1] - player.z) < 30)) } });
+  return seed;
+}).catch((err) => console.warn('[f028] seed-link 載入失敗，維持單機模式', err)) : null;
 
 // ---------------- 進場：LINK START → 說明卡 → 出發 ----------------
 function showBriefing() { $('brief').classList.add('show'); }
@@ -2124,7 +2260,7 @@ $('go').onclick = () => {
   else toast('從遺跡哨出發：讀風、管好自己的氣味');
 };
 // 主頁網址 ?boss=旗標 → 直接轉到 boss.html（測試用）
-if (!BOSS_PAGE && QS.has('boss')) location.replace(`./boss.html?boss=${encodeURIComponent(QS.get('boss'))}`);
+if (!BOSS_PAGE && QS.has('boss')) location.replace(inShell(`./boss.html?boss=${encodeURIComponent(QS.get('boss'))}`));
 if (BOSS_PAGE) {
   // Boss 頁：站在入口內側，先在背景蓋好大廳，說明卡按開戰後開打
   [player.x, player.z] = ENTRY.inside;
@@ -2155,9 +2291,16 @@ if (TOUR_ON) {
     if (QS.has('autoplay')) tour.start();
   });
 }
-requestAnimationFrame(frame);
+if (warm) {   // 角色到齊、著色器編好，先在載入畫面底下畫兩格，再打開
+  const wait = (p, most) => Promise.race([p, new Promise((ok) => setTimeout(ok, most))]);
+  await during(wait(playerReady, 20000)); await during(wait(lite.models(), 8000));
+  try { lamps?.gather(); warm.send(true); await lite.step(0.92); await during(warm.done()); } catch (err) { console.warn('[f028] 著色器沒有先編好', err); }
+  requestAnimationFrame(frame); await lite.step(0.98); await lite.step(1);
+  $('loading').classList.add('hide'); shellPort?.progress(1);
+} else requestAnimationFrame(frame);
 if (BOSS_PAGE || TOUR_ON || QS.get('from') === 'boss') { /* 不走 LINK START */ }
 else if (QS.has('nologin')) showBriefing();
+else if (SHELL) (seedReady ?? Promise.resolve(null)).then((s) => (s ? s.begin(showBriefing) : showBriefing()));   // 外殼裡不出現 LINK START：它有 ID 輸入框，而在外殼裡只有本站會要玩家登入。那支檔案也不放進部署包
 else {
   import(SHARED.linkStartLogin)
     .then((m) => m.launchLinkStartLogin({

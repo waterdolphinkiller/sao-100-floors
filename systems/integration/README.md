@@ -335,7 +335,7 @@ F040、059 引用 F1/town-assets.js 的 createTownPBRMaterials。檢查風場參
 
 ### S42　在 The Seed 的網站裡對話
 
-適用：樓層的單層頁要放進 The Seed 的網站，讓玩家在那裡跟 NPC 對話；不放就不需要。和 S40 是兩件事，可以並存。來源：The Seed 的 `clients/shell/kit/scene-port.js`，原樣複製（MIT）。先讀 `docs/shared/seed-port/README.md`，效果看同目錄的 `example.html`。`connectShell()` 每頁只在開頭呼叫一次；直接打開樓層時回傳 `null`，行為不變。樓層只說載入進度、玩家在誰旁邊、要跟誰說話；登入、輸入列與對話內容都在外面，樓層拿不到。隨頁面結束，不需另外清理。驗直接打開與接入前相同；在 The Seed 裡用鍵盤與觸控各開一次對話，離開後能繼續走；執行 `node --test "docs/shared/seed-port/tests/*.test.mjs"`。編號可能依其他進行中的共用項目調整。
+適用：樓層的單層頁要放進 The Seed 的網站，讓玩家在那裡跟 NPC 對話；不放就不需要。和 S40 是兩件事，可以並存。來源：The Seed 的 `clients/shell/kit/scene-port.js`（MIT）；這裡的版本多了 `onGuide`、`steps`、`did()`，接上之前呼叫的 `failed()` 也會補送，差異記在該目錄 README 的「來源與授權」。先讀 `docs/shared/seed-port/README.md`，效果看同目錄的 `example.html`。`connectShell()` 每頁只在開頭呼叫一次；直接打開樓層時回傳 `null`，行為不變。樓層只說載入進度、玩家在誰旁邊、要跟誰說話；登入、輸入列與對話內容都在外面，樓層拿不到。隨頁面結束，不需另外清理。驗直接打開與接入前相同；在 The Seed 裡用鍵盤與觸控各開一次對話，離開後能繼續走；執行 `node --test "docs/shared/seed-port/tests/*.test.mjs"`。編號可能依其他進行中的共用項目調整。
 
 ### S43　地面攻擊預警
 
