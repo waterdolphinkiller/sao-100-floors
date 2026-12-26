@@ -1,0 +1,62 @@
+{
+  "schema": "sao-ledger-snapshots-v1",
+  "repo": "waterdolphinkiller/sao-100-floors",
+  "algorithm": "v1.1",
+  "updatedAt": "2026-12-26T06:19:01.183Z",
+  "weeks": [
+    {
+      "week": "2026-W51",
+      "date": "2026-12-20",
+      "head": "c95b1cb",
+      "contentHash": "512319021fe8bce4",
+      "totalPoints": 2846.25,
+      "activeContributors": 55,
+      "mergedPrs": 390,
+      "floorsCovered": 67,
+      "top3": [
+        {
+          "rank": 1,
+          "name": "waterdolphinkiller",
+          "total": 342.5
+        },
+        {
+          "rank": 2,
+          "name": "CyberNovaPixelPulse",
+          "total": 255
+        },
+        {
+          "rank": 3,
+          "name": "jeffery0103",
+          "total": 177
+        }
+      ]
+    },
+    {
+      "week": "2026-W52",
+      "date": "2026-12-26",
+      "head": "e61dd75",
+      "contentHash": "e85df6e41870176f",
+      "totalPoints": 4481,
+      "activeContributors": 65,
+      "mergedPrs": 621,
+      "floorsCovered": 71,
+      "top3": [
+        {
+          "rank": 1,
+          "name": "waterdolphinkiller",
+          "total": 528.75
+        },
+        {
+          "rank": 2,
+          "name": "jeffery0103",
+          "total": 316.5
+        },
+        {
+          "rank": 3,
+          "name": "kttcat",
+          "total": 309.75
+        }
+      ]
+    }
+  ]
+}
