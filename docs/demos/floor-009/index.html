@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 9 層：月霧沼澤與螢火村（3D 實機）| SAO 100 Floors</title>
+<!-- AI 協作揭露：本 demo 由 AI 助理 Lunel 在帳號持有人授權下製作，持有人審校。
+     共用 BGM 引用方式（上線時啟用，勿複製 .ogg 進本目錄）：
+     ../../shared/bgm/ town/plains/combat/boss 四軌以相對路徑載入，見 sky-bgm 計畫。
+     共用天空：preset 見 floors/floor-009 規格，fog 密度 1.731/能見度m。 -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#141826;font-family:"Noto Sans TC",sans-serif}
+#hud{position:fixed;inset:0;pointer-events:none;color:#eef2e8;text-shadow:0 1px 4px #000}
+#top{position:absolute;top:14px;left:16px;background:rgba(10,16,24,.55);border:1px solid rgba(190,220,190,.35);border-radius:10px;padding:10px 14px}
+#top b{font-size:18px;letter-spacing:.08em}#top small{display:block;opacity:.85;margin-top:2px}
+#quest{position:absolute;top:14px;right:16px;background:rgba(10,16,24,.55);border:1px solid rgba(240,220,150,.4);border-radius:10px;padding:10px 14px;min-width:210px}
+#quest li{margin:3px 0}.done{color:#9fe8a8;text-decoration:line-through}
+#msg{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);background:rgba(8,12,18,.72);border:1px solid rgba(255,240,180,.5);border-radius:12px;padding:10px 18px;max-width:70%;text-align:center;display:none}
+#help{position:absolute;left:16px;bottom:14px;font-size:13px;background:rgba(10,16,24,.5);padding:8px 12px;border-radius:8px;line-height:1.7}
+#map{position:absolute;right:16px;bottom:14px;border:1px solid rgba(200,230,200,.4);border-radius:50%;background:rgba(10,20,18,.55)}
+</style></head><body>
+<div id="hud">
+ <div id="top"><b>AINCRAD FLOOR 09</b><small>月霧沼澤與螢火村 · Moonmist Marsh</small><small id="state">霧潮：中霧（能見度 25m）· 黃昏</small></div>
+ <div id="quest"><b>《霧裡的回程鈴》</b><ul style="margin:6px 0 0;padding-left:18px">
+  <li id="q1">敲響 3 座導航鈴柱（0/3）</li><li id="q2">採集月光莓（0/5）</li>
+  <li id="q3">向 Nocturnal 問霧潮預報</li><li id="q4">抵達沉水石塔入口</li></ul></div>
+ <div id="msg"></div>
+ <div id="help">WASD 移動 · 拖曳滑鼠轉視角 · Shift 疾跑<br>E 互動（鈴柱／採莓／對話／塔門）· 1/2/3 霧潮輕/中/濃<br>T 晝夜切換 · V 第一/第三人稱 · 滾輪縮放</div>
+ <canvas id="map" width="150" height="150"></canvas>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+// 世界尺度：規格半徑 4600m 以 1:10 呈現（460m），座標依 map.yaml /10，z=-y(北)
+const S=v=>v/10, P=(x,y)=>new THREE.Vector3(S(x),0,-S(y));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x2c3044);
+scene.fog=new THREE.FogExp2(0x9aa79b,0.0433); // 中霧 25m: 1.731/25≈0.069 場景縮放後視覺校準值見 REVIEW_LOG
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,1200);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+const hemi=new THREE.HemisphereLight(0xbcc8e8,0x2e3a2c,.75);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffd9a8,1.6);sun.position.set(-120,140,60);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-320;sun.shadow.camera.right=320;sun.shadow.camera.top=320;sun.shadow.camera.bottom=-320;
+scene.add(sun);
+const M=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const rand=(a,b)=>a+Math.random()*(b-a);
+// 地形：沼澤起伏，村落與塔基墊高
+function groundH(x,z){
+  let h=Math.sin(x*.018)*Math.cos(z*.015)*2.2+Math.sin(x*.05+z*.04)*.7-1.6;
+  const pad=(cx,cz,r,H)=>{const d=Math.hypot(x-cx,z-cz);if(d<r)h=h+(H-h)*(1-d/r);};
+  pad(240,240,95,2.2);pad(60,-90,70,1.2);pad(330,90,55,7);pad(210,10,60,.4);
+  return h;
+}
+const terrGeo=new THREE.PlaneGeometry(920,920,140,140);terrGeo.rotateX(-Math.PI/2);
+{const p=terrGeo.attributes.position,col=[];
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=groundH(x,z);p.setY(i,h);
+  const c=h<-.4?new THREE.Color(0x3d4a33):h<1?new THREE.Color(0x55663f):new THREE.Color(0x6d7a4e);
+  col.push(c.r,c.g,c.b);}
+ terrGeo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));terrGeo.computeVertexNormals();}
+const terrain=new THREE.Mesh(terrGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+terrain.receiveShadow=true;scene.add(terrain);
+// 水面
+const water=new THREE.Mesh(new THREE.PlaneGeometry(920,920),
+ new THREE.MeshStandardMaterial({color:0x39586b,transparent:true,opacity:.78,roughness:.25,metalness:.1}));
+water.rotation.x=-Math.PI/2;water.position.y=-.55;scene.add(water);
+// 鋼鐵之城錨點：外緣護欄 + 上層底盤陰影環
+const rail=new THREE.Mesh(new THREE.TorusGeometry(455,1.6,8,90),M(0x5a6068,.5));
+rail.rotation.x=Math.PI/2;rail.position.y=9;scene.add(rail);
+for(let i=0;i<48;i++){const a=i/48*Math.PI*2;
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,10),M(0x4c525a,.5));
+ post.position.set(Math.cos(a)*455,4,Math.sin(a)*455);scene.add(post);}
+const disc=new THREE.Mesh(new THREE.TorusGeometry(448,14,6,64),
+ new THREE.MeshStandardMaterial({color:0x22262e,transparent:true,opacity:.35}));
+disc.rotation.x=Math.PI/2;disc.position.y=190;scene.add(disc); // 第10層底盤（半透明示意，不遮光）
+// 木棧道：村→濕地→塔、村→觀測台（分段木板）
+const plankM=M(0x6b4f33),postM=M(0x4e3a26);
+function boardwalk(a,b){const A=P(...a),B=P(...b),n=Math.floor(A.distanceTo(B)/3);
+ for(let i=0;i<=n;i++){const t=i/n,x=A.x+(B.x-A.x)*t,z=A.z+(B.z-B.z)*t,y=Math.max(groundH(x,z),-.2)+.55;
+  const pl=new THREE.Mesh(new THREE.BoxGeometry(4.4,.28,2.6),plankM);
+  pl.position.set(x,y,z);pl.rotation.y=Math.atan2(B.x-A.x,B.z-A.z)+Math.PI/2;
+  pl.receiveShadow=true;scene.add(pl);
+  if(i%4===0)for(const s of[-1.9,1.9]){const po=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,2.4),postM);
+   po.position.set(x+Math.cos(pl.rotation.y)*s,y-1.1,z-Math.sin(pl.rotation.y)*s);scene.add(po);}}}
+boardwalk([2400,-2400],[2100,-100]);boardwalk([2100,-100],[900,500]);boardwalk([900,500],[600,900]);
+boardwalk([2400,-2400],[3300,-900]);boardwalk([2400,-2400],[1200,-1200]);
+// 螢火村建築：石基+木牆+蘆葦屋頂+簷下銅鈴+窗光
+const lampLights=[];
+function house(x,z,ry,w=14,d=11,h=7){
+ const g=new THREE.Group(),y=groundH(x,z);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(w,1.6,d),M(0x7a7d78));base.position.y=.8;g.add(base);
+ const wall=new THREE.Mesh(new THREE.BoxGeometry(w*.92,h,d*.92),M(0x5d4630));wall.position.y=1.6+h/2;wall.castShadow=true;g.add(wall);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.78,h*.75,4),M(0x8a7a4d));
+ roof.position.y=1.6+h+h*.36;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);
+ const winM=new THREE.MeshStandardMaterial({color:0xffca7a,emissive:0xff9d3c,emissiveIntensity:1.6});
+ for(const s of[-1,1]){const win=new THREE.Mesh(new THREE.PlaneGeometry(2,2.4),winM);
+  win.position.set(s*w*.24,1.6+h*.55,d*.465);g.add(win);}
+ const bell=new THREE.Mesh(new THREE.ConeGeometry(.55,.9,10),
+  new THREE.MeshStandardMaterial({color:0xb08d4f,metalness:.8,roughness:.35}));
+ bell.position.set(w*.42,1.6+h-.6,d*.5);g.add(bell);
+ const pl=new THREE.PointLight(0xffb45e,14,42,1.8);pl.position.set(0,4,d*.7);g.add(pl);lampLights.push(pl);
+ g.position.set(x,y,z);g.rotation.y=ry;scene.add(g);return g;}
+const V=P(2400,-2400);
+[[0,-26,.2],[-30,-8,.9],[30,-6,-.7],[-26,22,2.4],[28,24,-2.2],[2,38,3.1],[-44,8,1.5],[46,10,-1.4]]
+ .forEach(([dx,dz,r],i)=>house(V.x+dx,V.z+dz,r,12+((i*7)%6),10+((i*5)%5),6+((i*3)%4)));
+// 老柳樹+回程鈴
+{const y=groundH(V.x,V.z+4);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(1.6,2.6,13,8),M(0x4a3826));
+ trunk.position.set(V.x,y+6.5,V.z+4);trunk.castShadow=true;scene.add(trunk);
+ for(let i=0;i<26;i++){const a=i/26*Math.PI*2;
+  const br=new THREE.Mesh(new THREE.CylinderGeometry(.09,.2,11,5),M(0x5d7a45));
+  br.position.set(V.x+Math.cos(a)*4.5,y+11,V.z+4+Math.sin(a)*4.5);
+  br.rotation.set(Math.sin(a)*.55,0,Math.cos(a)*.55);scene.add(br);}
+ const bell=new THREE.Mesh(new THREE.ConeGeometry(1.1,1.8,12),
+  new THREE.MeshStandardMaterial({color:0xc09a55,metalness:.85,roughness:.3}));
+ bell.position.set(V.x+3.4,y+8.6,V.z+4);scene.add(bell);}
+// 蘆葦（instanced）與沉木
+{const reed=new THREE.InstancedMesh(new THREE.CylinderGeometry(.05,.09,4.6,5),M(0x7d8f57),2600);
+ const tip=new THREE.InstancedMesh(new THREE.CylinderGeometry(.14,.14,1.1,5),M(0x6e5636),2600);
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=new THREE.Vector3(1,1,1);
+ let placed=0,guard=0;
+ while(placed<2600&&guard++<30000){const x=rand(-440,440),z=rand(-440,440),h=groundH(x,z);
+  if(h>1.4||h<-2.2)continue;e.set(rand(-.08,.08),rand(0,6.28),rand(-.08,.08));q.setFromEuler(e);
+  const s=rand(.7,1.35);sc.set(s,s,s);
+  m4.compose(new THREE.Vector3(x,h+2.1*s,z),q,sc);reed.setMatrixAt(placed,m4);
+  m4.compose(new THREE.Vector3(x,h+4.4*s,z),q,sc);tip.setMatrixAt(placed,m4);placed++;}
+ reed.count=tip.count=placed;scene.add(reed,tip);
+ for(let i=0;i<26;i++){const x=rand(-160,300),z=rand(-260,120),h=groundH(x,z);
+  const log=new THREE.Mesh(new THREE.CylinderGeometry(rand(.5,1),rand(.7,1.3),rand(9,18),7),M(0x55432e));
+  log.position.set(x,Math.max(h,-.4)+.4,z);log.rotation.set(Math.PI/2,0,rand(0,6.28));
+  log.castShadow=true;scene.add(log);}}
+// 螢火燈柱（導航光帶節點）
+const lampPosts=[];
+function lampPost(x,z){const y=Math.max(groundH(x,z),-.2);
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,5.6),postM);
+ post.position.set(x,y+2.8,z);post.castShadow=true;scene.add(post);
+ const orb=new THREE.Mesh(new THREE.SphereGeometry(.62,12,10),
+  new THREE.MeshStandardMaterial({color:0xd8ffb0,emissive:0x9fe870,emissiveIntensity:.35}));
+ orb.position.set(x,y+5.9,z);scene.add(orb);
+ const pl=new THREE.PointLight(0xaee88a,0,30,1.8);pl.position.copy(orb.position);scene.add(pl);
+ lampPosts.push({orb,pl,lit:0});}
+[[228,-190],[216,-120],[210,-40],[190,8],[150,32],[112,48],[84,66],[66,80],[282,168],[306,124],[322,100]]
+ .forEach(([x,z])=>lampPost(x,z));
+// 導航鈴柱 ×3（可互動）
+const bells=[];
+function bellPillar(x,z,name){const y=Math.max(groundH(x,z),-.2),g=new THREE.Group();
+ for(const s of[-2.2,2.2]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.45,.55,9),M(0x6a6e66));
+  p.position.set(s,4.5,0);p.castShadow=true;g.add(p);}
+ const beam=new THREE.Mesh(new THREE.BoxGeometry(6.4,.7,.9),plankM);beam.position.y=9.2;g.add(beam);
+ const bell=new THREE.Mesh(new THREE.ConeGeometry(1.7,2.8,14),
+  new THREE.MeshStandardMaterial({color:0xc09a55,metalness:.7,roughness:.35,emissive:0x332200}));
+ bell.position.y=7.2;bell.castShadow=true;g.add(bell);
+ g.position.set(x,y,z);scene.add(g);
+ bells.push({pos:new THREE.Vector3(x,y+7,z),bell,name,rung:false,swing:0});}
+bellPillar(210,2,'濕地鈴柱');bellPillar(118,44,'蘆原鈴柱');bellPillar(72,76,'塔前鈴柱');
+// 月光莓灌木（可採集）
+const berries=[];
+{const W=P(2100,-100);
+ for(let i=0;i<9;i++){const x=W.x+rand(-34,34),z=W.z+rand(-30,30),y=groundH(x,z);
+  const bush=new THREE.Mesh(new THREE.IcosahedronGeometry(rand(1.6,2.4),1),M(0x3f6038));
+  bush.position.set(x,y+1.3,z);bush.castShadow=true;scene.add(bush);
+  const dots=new THREE.Group();
+  for(let j=0;j<9;j++){const d=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),
+   new THREE.MeshStandardMaterial({color:0xe8ecf5,emissive:0xbfc8ff,emissiveIntensity:1.2}));
+   d.position.set(x+rand(-1.7,1.7),y+rand(.7,2.6),z+rand(-1.7,1.7));dots.add(d);}
+  scene.add(dots);berries.push({pos:new THREE.Vector3(x,y+1.5,z),dots,taken:false});}}
+// 沉水石塔：灰石塔身+青銅鉚釘+鋼柱+入口
+const T=P(600,900);let towerDoor;
+{const y=groundH(T.x,T.z);
+ const tower=new THREE.Mesh(new THREE.CylinderGeometry(17,23,86,18),M(0x6d7069,.95));
+ tower.position.set(T.x,y+38,T.z);tower.castShadow=true;scene.add(tower);
+ const crown=new THREE.Mesh(new THREE.CylinderGeometry(20,17,7,18),M(0x5d6059));
+ crown.position.set(T.x,y+84,T.z);scene.add(crown);
+ for(let i=0;i<14;i++){const a=i/14*Math.PI*2;
+  const rivet=new THREE.Mesh(new THREE.SphereGeometry(.8,8,6),
+   new THREE.MeshStandardMaterial({color:0x8a6f42,metalness:.8,roughness:.4}));
+  rivet.position.set(T.x+Math.cos(a)*20.6,y+18,T.z+Math.sin(a)*20.6);scene.add(rivet);
+  const rib=new THREE.Mesh(new THREE.BoxGeometry(1.1,80,1.1),M(0x4c525a,.5));
+  rib.position.set(T.x+Math.cos(a)*21.4,y+38,T.z+Math.sin(a)*21.4);scene.add(rib);}
+ towerDoor=new THREE.Mesh(new THREE.BoxGeometry(7,12,1.2),M(0x2e2a24));
+ towerDoor.position.set(T.x,y+6,T.z+22.4);scene.add(towerDoor);
+ const arch=new THREE.Mesh(new THREE.TorusGeometry(4.6,.8,8,18,Math.PI),M(0x7d7f76));
+ arch.position.set(T.x,y+12,T.z+22.6);scene.add(arch);
+ const pl=new THREE.PointLight(0xffc98a,20,55,1.8);pl.position.set(T.x,y+10,T.z+30);scene.add(pl);}
+// 月牙丘觀測台 + Nocturnal（程序化夜梟：煙黑身/銀白眉羽/琥珀眼不發光/左腳銅鈴）
+const O=P(3300,-900);let owl,owlHead;
+{const y=groundH(O.x,O.z);
+ const deck=new THREE.Mesh(new THREE.CylinderGeometry(13,15,3,10),M(0x7a7d78));
+ deck.position.set(O.x,y+1.5,O.z);deck.receiveShadow=true;scene.add(deck);
+ for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.4,.5,10),postM);
+  p.position.set(O.x+s*6,y+8,O.z-4);scene.add(p);}
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(11,4.5,4),M(0x8a7a4d));
+ roof.position.set(O.x,y+15,O.z-4);roof.rotation.y=Math.PI/4;roof.castShadow=true;scene.add(roof);
+ const scope=new THREE.Mesh(new THREE.CylinderGeometry(.5,.8,6,10),
+  new THREE.MeshStandardMaterial({color:0x8a6f42,metalness:.7,roughness:.4}));
+ scope.position.set(O.x+5,y+6.4,O.z+5);scope.rotation.z=1;scene.add(scope);
+ owl=new THREE.Group();
+ const bodyM=M(0x33383f),chestM=M(0x9aa0a4);
+ const body=new THREE.Mesh(new THREE.SphereGeometry(1.5,18,14),bodyM);
+ body.scale.set(1,1.25,.92);body.position.y=1.9;body.castShadow=true;owl.add(body);
+ const chest=new THREE.Mesh(new THREE.SphereGeometry(1.12,16,12),chestM);
+ chest.scale.set(.85,1.15,.6);chest.position.set(0,1.65,.78);owl.add(chest);
+ owlHead=new THREE.Group();owlHead.position.y=3.9;
+ const head=new THREE.Mesh(new THREE.SphereGeometry(1.28,18,14),bodyM);
+ head.scale.set(1.08,.92,.95);head.castShadow=true;owlHead.add(head);
+ for(const s of[-1,1]){
+  const brow=new THREE.Mesh(new THREE.TorusGeometry(.52,.13,6,12,Math.PI*.85),M(0xd8dce0));
+  brow.position.set(s*.52,.34,1.05);brow.rotation.set(0,s*.25,Math.PI*.08+(s<0?Math.PI*.75:0));owlHead.add(brow);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),
+   new THREE.MeshStandardMaterial({color:0x8a5a1e,roughness:.25})); // 琥珀眼不發光
+  eye.position.set(s*.52,.02,1.12);owlHead.add(eye);
+  const tuft=new THREE.Mesh(new THREE.ConeGeometry(.34,1.1,6),bodyM);
+  tuft.position.set(s*.85,1.15,0);tuft.rotation.z=-s*.35;owlHead.add(tuft);
+  const wing=new THREE.Mesh(new THREE.SphereGeometry(1.05,14,10),M(0x3d434c));
+  wing.scale.set(.42,1.25,.8);wing.position.set(s*1.42,1.9,-.1);wing.rotation.z=s*.18;owl.add(wing);}
+ const beak=new THREE.Mesh(new THREE.ConeGeometry(.3,.7,8),M(0x2a2a2a));
+ beak.position.set(0,-.32,1.2);beak.rotation.x=Math.PI/2.3;owlHead.add(beak);
+ owl.add(owlHead);
+ const tail=new THREE.Mesh(new THREE.BoxGeometry(1.5,2.4,.35),M(0x3d434c));
+ tail.position.set(0,.7,-1.15);tail.rotation.x=.5;owl.add(tail);
+ const perch=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,7),postM);
+ perch.rotation.z=Math.PI/2;perch.position.y=.15;owl.add(perch);
+ const ankleBell=new THREE.Mesh(new THREE.SphereGeometry(.34,10,8),
+  new THREE.MeshStandardMaterial({color:0xb08d4f,metalness:.85,roughness:.3}));
+ ankleBell.position.set(-.62,.32,.55);owl.add(ankleBell); // 左腳銅鈴
+ owl.position.set(O.x-2,y+3.4,O.z-3);window.__owlBaseY=y+3.4;owl.rotation.y=-.6;scene.add(owl);}
+// 螢火粒子（驚擾+趨光：敲鈴後聚集燈柱）
+const FLY=900,flyPos=new Float32Array(FLY*3),flyHome=[],flySeed=[];
+for(let i=0;i<FLY;i++){const x=rand(-80,360),z=rand(-120,320);
+ flyHome.push([x,rand(.6,5),z]);flySeed.push(rand(0,6.28));
+ flyPos.set([x,2,z],i*3);}
+const flyGeo=new THREE.BufferGeometry();
+flyGeo.setAttribute('position',new THREE.BufferAttribute(flyPos,3));
+const flies=new THREE.Points(flyGeo,new THREE.PointsMaterial({color:0xd6ffb2,size:.85,
+ transparent:true,opacity:.95,depthWrite:false}));
+scene.add(flies);
+let flyGather=0; // >0 時蟲群趨光聚集最近燈柱
+// 星空（夜間）
+const starGeo=new THREE.BufferGeometry(),sp=[];
+for(let i=0;i<1400;i++){const a=rand(0,6.28),e=rand(.12,1.4),r=760;
+ sp.push(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(a)*Math.cos(e)*r);}
+starGeo.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xe8ecf5,size:1.6,
+ transparent:true,opacity:.85,fog:false}));scene.add(stars);
+const moon=new THREE.Mesh(new THREE.SphereGeometry(26,20,16),
+ new THREE.MeshBasicMaterial({color:0xe8ecf5,fog:false}));
+moon.position.set(-420,330,-560);scene.add(moon);
+// 玩家化身（斗篷旅人，第三人稱可見）
+const avatar=new THREE.Group();
+{const cloak=new THREE.Mesh(new THREE.ConeGeometry(1.15,3.6,12),M(0x3b3e66));
+ cloak.position.y=1.9;cloak.castShadow=true;avatar.add(cloak);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.62,14,12),M(0xe8c9a8));
+ head.position.y=4.05;avatar.add(head);
+ const hood=new THREE.Mesh(new THREE.ConeGeometry(.85,1.5,12),M(0x2f3355));
+ hood.position.y=4.5;avatar.add(hood);
+ const lamp=new THREE.Mesh(new THREE.SphereGeometry(.34,10,8),
+  new THREE.MeshStandardMaterial({color:0xffd9a0,emissive:0xffa63c,emissiveIntensity:2}));
+ lamp.position.set(.95,2.6,.5);avatar.add(lamp);
+ const pl=new THREE.PointLight(0xffbe78,16,34,1.8);pl.position.set(.95,2.8,.5);avatar.add(pl);}
+scene.add(avatar);
+// 狀態與互動
+const state={bells:0,berries:0,owl:false,tower:false,mist:2,night:true,fp:false};
+const player={pos:new THREE.Vector3(V.x-14,0,V.z+34),yaw:.42,pitch:.3,dist:34};
+const keys={};let msgTimer=0;
+const $=id=>document.getElementById(id);
+function say(t,sec=4){$('msg').textContent=t;$('msg').style.display='block';msgTimer=sec;}
+function questUI(){$('q1').textContent=`敲響 3 座導航鈴柱（${state.bells}/3）`;
+ $('q2').textContent=`採集月光莓（${state.berries}/5）`;
+ $('q1').className=state.bells>=3?'done':'';$('q2').className=state.berries>=5?'done':'';
+ $('q3').className=state.owl?'done':'';$('q4').className=state.tower?'done':'';
+ if(state.bells>=3&&state.berries>=5&&state.owl&&state.tower)
+  say('《霧裡的回程鈴》完成：鈴聲驚起螢火、燈柱標出歸路——攻略組可以進塔了。',9);}
+const MIST={1:[.008,'輕霧（能見度 40m）'],2:[.018,'中霧（能見度 25m）'],3:[.038,'濃霧潮（能見度 15m）']};
+function setMist(n){state.mist=n;scene.fog.density=MIST[n][0]*(state.night?1:.55);updState();}
+function updState(){$('state').textContent=`霧潮：${MIST[state.mist][1]} · ${state.night?'夜':'晝'}`;}
+function setNight(n){state.night=n;
+ scene.background.set(n?0x141826:0x8fa3b5);scene.fog.color.set(n?0x39423e:0xb9c2b4);
+ hemi.intensity=n?.55:1.05;sun.intensity=n?.5:2.1;sun.color.set(n?0xafc4e8:0xffe3b0);
+ stars.visible=moon.visible=n;flies.material.opacity=n?.95:.35;
+ lampLights.forEach(l=>l.intensity=n?14:3);updState();}
+addEventListener('keydown',e=>{keys[e.code]=true;
+ if(e.code==='Digit1')setMist(1);if(e.code==='Digit2')setMist(2);if(e.code==='Digit3')setMist(3);
+ if(e.code==='KeyT')setNight(!state.night);
+ if(e.code==='KeyV'){state.fp=!state.fp;avatar.visible=!state.fp;
+  say(state.fp?'第一人稱':'第三人稱',1.6);}
+ if(e.code==='KeyE')interact();});
+addEventListener('keyup',e=>keys[e.code]=false);
+let drag=null;
+addEventListener('pointerdown',e=>drag=[e.clientX,e.clientY]);
+addEventListener('pointerup',()=>drag=null);
+addEventListener('pointermove',e=>{if(!drag)return;
+ player.yaw-=(e.clientX-drag[0])*.005;player.pitch=Math.max(-.15,Math.min(1.1,player.pitch+(e.clientY-drag[1])*.004));
+ drag=[e.clientX,e.clientY];});
+addEventListener('wheel',e=>player.dist=Math.max(9,Math.min(60,player.dist+e.deltaY*.03)));
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);});
+function near(p,r){return Math.hypot(player.pos.x-p.x,player.pos.z-p.z)<r;}
+function interact(){
+ for(const b of bells)if(!b.rung&&near(b.pos,17)){b.rung=true;b.swing=1;state.bells++;
+  flyGather=14;lampPosts.forEach(l=>l.lit=14);
+  say(`敲響${b.name}：低音震動棧道驚起螢火，蟲群趨光聚集燈柱，安全路徑亮起。（${state.bells}/3）`);questUI();return;}
+ for(const b of berries)if(!b.taken&&near(b.pos,9)){b.taken=true;b.dots.visible=false;state.berries++;
+  say(`採到月光莓（${state.berries}/5）。酸甜帶涼，可做旅人乾糧。`);questUI();return;}
+ if(near(owl.position,16)&&!state.owl){state.owl=true;
+  say('Nocturnal：「黃昏霧潮中級，水位漲半掌。莓夠了就回村，別在塔前逞強。」（霧潮預報已記錄）',7);questUI();return;}
+ if(near(towerDoor.position,17)){if(!state.tower){state.tower=true;
+   say(state.bells>=3?'沉水石塔入口：導航鈴齊鳴，塔門開啟，通往 Boss 房與第 10 層。':'沉水石塔入口：霧太濃，先敲齊 3 座導航鈴柱再進塔。',7);
+   questUI();}return;}
+ say('附近沒有可互動的東西。找鈴柱、月光莓、Nocturnal 或塔門按 E。',2.4);}
+// 小地圖
+const mm=$('map').getContext('2d');
+function drawMap(){mm.clearRect(0,0,150,150);mm.save();mm.beginPath();mm.arc(75,75,72,0,6.29);mm.clip();
+ mm.fillStyle='rgba(40,60,45,.9)';mm.fillRect(0,0,150,150);
+ const dot=(x,z,c,r=3)=>{mm.fillStyle=c;mm.beginPath();
+  mm.arc(75+x/460*72,75+z/460*72,r,0,6.29);mm.fill();};
+ dot(V.x,V.z,'#ffd98a',4);dot(T.x,T.z,'#c8ccd4',4);dot(O.x,O.z,'#b8a8e8',3);
+ bells.forEach(b=>dot(b.pos.x,b.pos.z,b.rung?'#9fe8a8':'#e8c86a',2.6));
+ dot(player.pos.x,player.pos.z,'#ffffff',3.4);mm.restore();}
+// 主迴圈
+const owlBaseY=window.__owlBaseY||0;const clock=new THREE.Clock();let t=0;
+function animate(){requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);t+=dt;
+ const sp=(keys.ShiftLeft||keys.ShiftRight)?30:15;
+ const f=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+ const r=new THREE.Vector3(-f.z,0,f.x),mv=new THREE.Vector3();
+ if(keys.KeyW)mv.add(f);if(keys.KeyS)mv.sub(f);if(keys.KeyD)mv.add(r);if(keys.KeyA)mv.sub(r);
+ if(mv.lengthSq()){mv.normalize().multiplyScalar(sp*dt);
+  player.pos.add(mv);const d=Math.hypot(player.pos.x,player.pos.z);
+  if(d>448)player.pos.multiplyScalar(448/d);}
+ const gy=Math.max(groundH(player.pos.x,player.pos.z),-.1);
+ player.pos.y=gy;avatar.position.copy(player.pos);avatar.rotation.y=player.yaw+Math.PI;
+ if(state.fp){camera.position.set(player.pos.x,gy+4.4,player.pos.z);
+  camera.lookAt(player.pos.x+f.x*20,gy+4.4-player.pitch*12,player.pos.z+f.z*20);}
+ else{camera.position.set(player.pos.x-f.x*player.dist*Math.cos(player.pitch),
+   gy+4+player.dist*Math.sin(player.pitch),player.pos.z-f.z*player.dist*Math.cos(player.pitch));
+  camera.lookAt(player.pos.x,gy+3.4,player.pos.z);}
+ // 螢火：平時游移，敲鈴後趨光聚集燈柱
+ if(flyGather>0)flyGather-=dt;
+ const p=flyGeo.attributes.position;
+ for(let i=0;i<FLY;i++){const h=flyHome[i],s=flySeed[i];
+  let x=h[0]+Math.sin(t*.7+s)*3.2,y=h[1]+Math.sin(t*1.3+s*2)*.8,z=h[2]+Math.cos(t*.6+s)*3.2;
+  if(flyGather>0){let best=null,bd=1e9;
+   for(const l of lampPosts){const d=(l.orb.position.x-h[0])**2+(l.orb.position.z-h[2])**2;
+    if(d<bd){bd=d;best=l.orb.position;}}
+   const k=Math.min(1,(14-flyGather)/3)*.82;
+   x+=(best.x+Math.sin(s*7+t*2)*2.4-x)*k;y+=(best.y+Math.cos(s*5+t*1.7)*1.6-y)*k;
+   z+=(best.z+Math.cos(s*7+t*2)*2.4-z)*k;}
+  p.setXYZ(i,x,Math.max(y,groundH(x,z)+.5),z);}
+ p.needsUpdate=true;
+ lampPosts.forEach(l=>{if(l.lit>0)l.lit-=dt;
+  const on=l.lit>0?1:.18;l.pl.intensity=on*13;l.orb.material.emissiveIntensity=.3+on*1.7;});
+ bells.forEach(b=>{if(b.swing>0){b.swing=Math.max(0,b.swing-dt*.25);
+  b.bell.rotation.z=Math.sin(t*7)*.4*b.swing;}});
+ owlHead.rotation.y=Math.sin(t*.45)*.55;owl.position.y=owlBaseY+Math.sin(t*2.1)*.06;
+ water.position.y=-.55+Math.sin(t*.5)*.07; // 霧潮水位緩漲落
+ if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)$('msg').style.display='none';}
+ drawMap();renderer.render(scene,camera);}
+setMist(2);setNight(true);questUI();
+say('轉移門的光散去，霧與鈴聲迎面而來。先敲響 3 座導航鈴柱。',6);
+animate();
+// 供自動化驗證讀取（不影響遊玩）
+window.__floor009={state,player,interact,setMist,setNight,
+ teleport:(x,z)=>{player.pos.set(x,0,z);},scene,renderer};
+</script></body></html>
