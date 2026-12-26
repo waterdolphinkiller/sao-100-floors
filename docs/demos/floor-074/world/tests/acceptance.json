@@ -14,8 +14,12 @@
   "views": [
     { "name": "gate", "query": "dev=1&dynres=0", "camera": { "position": [-650, 1.7, 896], "target": [-650, 4, 860] } },
     { "name": "avenue", "query": "dev=1&dynres=0", "camera": { "position": [-650, 1.7, 874], "target": [-650, 3, 845] } },
-    { "name": "plaza", "query": "dev=1&dynres=0", "camera": { "position": [-644, 3.6, 802], "target": [-662, 8, 764] } },
+    { "name": "plaza", "query": "dev=1&dynres=0", "camera": { "position": [-644, 8.4, 802], "target": [-662, 13, 764] } },
     { "name": "wall-walk", "query": "dev=1&dynres=0", "camera": { "position": [-600, 9.4, 862], "target": [-640, 3, 800] } },
+    { "name": "bell-tower", "query": "dev=1&dynres=0", "camera": { "position": [-664.9, 30.6, 757], "target": [-650, 8, 870] } },
+    { "name": "flower-stairs", "query": "dev=1&dynres=0", "camera": { "position": [-658, 2, 828], "target": [-658, 7, 804] } },
+    { "name": "west-arcade", "query": "dev=1&dynres=0", "camera": { "position": [-688, 5.2, 831], "target": [-684, 3.6, 822] } },
+    { "name": "clay-bridge", "query": "dev=1&dynres=0", "camera": { "position": [-625, 13.2, 481], "target": [-650, 9.5, 462] } },
     { "name": "hillway", "query": "dev=1&dynres=0", "camera": { "position": [-440, 28, 222], "target": [-396, 38, 268] } },
     { "name": "forest", "query": "dev=1&dynres=0", "camera": { "position": [-218, 32, -241], "target": [-300, 34, -214] } },
     { "name": "meadow", "query": "dev=1&dynres=0", "camera": { "position": [250, 39.7, -560], "target": [420, 60, -690] } },

@@ -1,5 +1,5 @@
 // Runs the quests of src/quests.mjs on the shared quest log (S15): talk, choices, rewards, and what to do next.
-// ai_assisted: true, human_reviewed: false
+// ai_assisted: true, human_reviewed: true
 import { createQuestLog, defineQuests } from '../../../../shared/quest-log/quest-log.js';
 import { IDLE, ITEMS, QUESTS } from './quests.mjs';
 import { FLOOR } from './progress.mjs';
@@ -25,7 +25,9 @@ export function createStory({ people, progress, sound, talk, say, L, seen, dev =
   return {
     log, quests: QUESTS, state, step, current, active, choice, get busy() { return busy; }, place, open, done, track(id) { tracked = id; onChange(); },
     // Talking to someone: a waiting step first, then an offer, then small talk.
-    speak: id => guarded(async () => {
+    /** For what is not in the quest log: a scene of lines and choices with the same guard as a quest talk. */
+    scene: guarded, lines, ask: (id, options) => talk.pick(who(id), options.map(o => L(o))),
+    speak: id => people.get(id)?.onTalk ? people.get(id).onTalk() : guarded(async () => {
       const w = waiting(id); if (w) { tracked = w[0].id; await finish(...w); return; } const q = offers(id);
       if (q) { if (!open(q)) { const a = q.locked[0]; await lines([[id, ...a]]); return; } await lines(q.offer.map(l => [id, ...l])); const i = await talk.pick(L(q.title), [L(['接下任務', 'Accept']), L(['晚點再說', 'Later'])]); if (i === 0) { const r = await log.accept(FLOOR, q.id); if (r.ok) { tracked = q.id; sound.ui('quest-accept'); place(); say(L(['接下任務', 'Quest accepted']) + '　' + L(q.title), L(q.steps[0].goal)); } } return; }
       const p = people.get(id), set = IDLE[id] ?? p?.lines ?? []; if (set.length) { const k = turn[id] = ((turn[id] ?? -1) + 1) % set.length; await lines([[id, ...set[k]]]); }

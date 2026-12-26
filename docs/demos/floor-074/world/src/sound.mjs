@@ -1,13 +1,14 @@
 // Music through the shared crossfader (S09), effects from floor 24's combat recordings and synth descriptions, zone beds and footsteps.
-// ai_assisted: true, human_reviewed: false. Nobody has judged the mix by ear yet.
+// ai_assisted: true, human_reviewed: true. Nobody has judged the mix by ear yet.
 import { BgmCrossfader } from '../../../../shared/audio/bgm-player.js';
 import { bankOf, play as strike } from '../../../floor-024/combat-sfx.js';
 import { createSfx, voice } from '../../../floor-024/sfx.js';
+import { OWN } from './own-sfx.mjs';
 
 const F1 = new URL('../../../floor-001/audio/', import.meta.url).href, F85 = new URL('../../../floor-085/audio/', import.meta.url).href, SFX = new URL('../../../floor-024/sfx/', import.meta.url);
 export const TRACKS = { town: F85 + 'niedelat-town.ogg', plaza: F1 + 'bgm-teleport-plaza.ogg', plains: F1 + 'floor-001-emerald-plains.ogg', forest: F85 + 'forest.ogg', lake: F85 + 'lantern-lake-night.ogg', cave: F85 + 'stone-cave.ogg', combat: F1 + 'floor-001-field-combat.ogg', requiem: F1 + 'bgm-requiem.ogg' };
 const VOLUME = { town: .42, plaza: .34, plains: .4, forest: .42, lake: .4, cave: .42, combat: .44, requiem: .34 };
-const UI = ['level-up', 'xp-gain', 'drop', 'pickup-common', 'pickup-rare', 'quest-accept', 'quest-complete', 'quest-page', 'dialogue-start', 'dialogue-type', 'col-credit', ...['wood', 'stone', 'mud', 'water'].flatMap(m => [1, 2, 3].map(n => `footstep-${m}-${n}`)), 'amb-lake-wave', 'amb-reeds', 'amb-sunken-drips', 'amb-plaza-crowd', 'amb-distant-bell'];
+const UI = ['level-up', 'xp-gain', 'drop', 'pickup-common', 'pickup-rare', 'quest-accept', 'quest-complete', 'quest-page', 'dialogue-start', 'dialogue-type', 'col-credit', ...['wood', 'stone', 'mud', 'water'].flatMap(m => [1, 2, 3].map(n => `footstep-${m}-${n}`)), 'amb-lake-wave', 'amb-reeds', 'amb-sunken-drips', 'amb-plaza-crowd', 'amb-distant-bell', 'event-reward-bell', 'ferry-whistle'];
 const STRIKES = /^(hit-(flesh|armor|wood)|crit|whiff|hurt|parry|block|kill|swing-|thrust|skill-charge|burst-)/;
 // Which music and which bed belong to a zone.
 const MUSIC = { 'kamdet-plaza': 'town', 'mirror-lake': 'lake', 'woodland-way': 'forest', 'sunken-colonnade': 'forest', 'colonnade-stair': 'cave', 'colonnade-hall': 'cave', 'labyrinth-entrance': 'cave', 'labyrinth-passage': 'cave', 'labyrinth-hall': 'cave', 'labyrinth-refuge': 'cave', 'floor-encounter': 'cave' };
@@ -16,7 +17,7 @@ const BED = { 'kamdet-plaza': 'amb-plaza-crowd', 'mirror-lake': 'amb-lake-wave',
 export function createSound({ music = .7, sfx = .8, muted = false } = {}) {
   const bgm = new BgmCrossfader({ tracks: TRACKS, baseVolumes: VOLUME }); let ctx = null, out = null, line = null, fx = null, level = sfx, mute = muted, zone = null, fight = 0, override = null, walk = 0, bed = { id: null, bus: null, next: 0 }; bgm.setMasterVolume(music); bgm.setMuted(muted);
   async function unlock() { bgm.unlock(); if (ctx) { ctx.resume?.(); return; } const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (!AC) return; ctx = new AC(); out = ctx.createGain(); out.gain.value = mute ? 0 : level; out.connect(ctx.destination); // Floor 24's players write to context.destination, so they get a context whose destination is our volume knob.
-    line = new Proxy(ctx, { get(t, k) { if (k === 'destination') return out; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; } }); bankOf(ctx, u => { const n = String(u).split('/').pop(); return STRIKES.test(n) ? fetch(u) : Promise.reject(Error('unused')); }); const specs = {}; await Promise.all(UI.map(async n => { try { const r = await fetch(new URL(n + '.json', SFX)); if (r.ok) specs[n] = await r.json(); } catch { /* that sound stays silent */ } })); fx = createSfx(() => line, specs); }
+    line = new Proxy(ctx, { get(t, k) { if (k === 'destination') return out; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; } }); bankOf(ctx, u => { const n = String(u).split('/').pop(); return STRIKES.test(n) ? fetch(u) : Promise.reject(Error('unused')); }); const specs = { ...OWN }; await Promise.all(UI.map(async n => { try { const r = await fetch(new URL(n + '.json', SFX)); if (r.ok) specs[n] = await r.json(); } catch { /* that sound stays silent */ } })); fx = createSfx(() => line, specs); }
   const vol = () => { if (out) out.gain.setTargetAtTime(mute ? 0 : level, ctx.currentTime, .05); };
   function choose() { bgm.play(override ?? (fight > 0 ? 'combat' : MUSIC[zone] ?? 'plains'), fight > 0 ? { fadeInMs: 900, fadeOutMs: 900 } : { fadeInMs: 2200, fadeOutMs: 1800 }); }
   return {

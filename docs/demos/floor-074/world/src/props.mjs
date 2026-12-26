@@ -1,5 +1,5 @@
 // Small things the quests point at: the army's worn gear, empty bottles, keepsakes, and the flag and supply box the player sets down.
-// All shapes are built here, one mesh per group with vertex colours. ai_assisted: true, human_reviewed: false
+// All shapes are built here, one mesh per group with vertex colours. ai_assisted: true, human_reviewed: true
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
