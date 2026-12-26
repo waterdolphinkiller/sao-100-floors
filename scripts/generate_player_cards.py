@@ -150,11 +150,24 @@ def fit_handle(text: str, size: float = 21) -> float:
     return size if width <= LEFT_COL_W else round(size * LEFT_COL_W / width, 1)
 
 
+def _truncate_line(text: str, size: float) -> str:
+    """Truncate a single line with an ellipsis only when it exceeds LEFT_COL_W."""
+    if est_text_w(text, size) <= LEFT_COL_W:
+        return text
+    out = text
+    while out and est_text_w(out + "…", size) > LEFT_COL_W:
+        out = out[:-1]
+    return out.rstrip(" ·") + "…"
+
+
 def fit_titles(titles_list: list[str]) -> tuple[list[str], float]:
     """Wrap titles into <=2 lines inside the left column, shrinking font if needed."""
+    cleaned = [str(t) for t in titles_list if str(t).strip()]
+    if not cleaned:
+        return ["Pioneer"], 10.2
     for size in (10.2, 9.6, 9.0, 8.4):
         lines, cur = [], ""
-        for t in titles_list:
+        for t in cleaned:
             cand = f"{cur}  ·  {t}" if cur else t
             if est_text_w(cand, size) <= LEFT_COL_W:
                 cur = cand
@@ -166,11 +179,12 @@ def fit_titles(titles_list: list[str]) -> tuple[list[str], float]:
             lines.append(cur)
         if len(lines) <= 2 and all(est_text_w(l, size) <= LEFT_COL_W for l in lines):
             return lines, size
-    # last resort: truncate second line with ellipsis
-    lines = [titles_list[0], "  ·  ".join(titles_list[1:])]
-    while lines[1] and est_text_w(lines[1] + "…", 8.4) > LEFT_COL_W:
-        lines[1] = lines[1][:-1]
-    return [lines[0], lines[1] + "…"], 8.4
+    # Last resort at 8.4pt: clamp each line to LEFT_COL_W without producing an orphan ellipsis line.
+    if len(cleaned) == 1:
+        return [_truncate_line(cleaned[0], 8.4)], 8.4
+    first = _truncate_line(cleaned[0], 8.4)
+    second = _truncate_line("  ·  ".join(cleaned[1:]), 8.4)
+    return [first, second], 8.4
 
 
 def render_bar(label: str, value: int, x: int, y: int, theme: dict, width: int = 162) -> str:
