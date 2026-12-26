@@ -13,7 +13,7 @@
 - SAO Wiki〈Weathercock Pavilion〉：https://swordartonline.fandom.com/wiki/Weathercock_Pavilion
 - 二層旅店、起司蛋糕、旁邊是道具店；Ruby Ichor 提升敏捷；幻影球說明第 47 層；有人竊聽對話。
 - SAO Wiki〈Nicholas The Renegade〉：https://swordartonline.fandom.com/wiki/Nicholas_The_Renegade
-- 聖誕夜在巨樅下出現；扭曲聖誕老人、蒼白藍臉、黃白頭髮；還魂聖晶石僅能復活死亡約十秒內玩家。
+- 聖誕夜在巨樅下出現；扭曲聖誕老人、蒼白藍臉、淺黃頭髮與長鬍鬚（動畫第 3 話）；還魂聖晶石僅能復活死亡約十秒內玩家。
 - SAO Wiki〈Divine Stone of Returning Soul〉：https://swordartonline.fandom.com/wiki/Divine_Stone_of_Returning_Soul
 - 還魂聖晶石取得方式、十秒規則、桐人交給克萊因；克萊因是否使用正典未明。
 - SAO Wiki〈Titan's Hand〉：https://swordartonline.fandom.com/wiki/Titan%27s_Hand

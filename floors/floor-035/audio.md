@@ -62,7 +62,7 @@ human_curator: "@roblox01011"
 - **情緒關鍵詞**：雪夜、扭曲的聖誕、希望只有十秒
 - **BPM / 拍號 / 調性**：72 BPM · 3/4 拍 · C 小調，扭曲的聖誕華爾滋
 - **核心配器**：走音的音樂盒、遠處鈴聲、低音銅管；斧刃拖雪聲混入打擊組
-- **動態變奏**：Boss 出現前只有音樂盒與雪聲；戰鬥中華爾滋節奏逐漸崩壞；擊敗後音樂盒獨奏十秒，然後停下——那十秒的沉默就是還魂聖晶石的真相。不播放勝利旋律。
+- **動態變奏**：Boss 出現前只有音樂盒與雪聲，接著響起聖誕鐘聲作為登場提示（動畫第 3 話），Boss 隨後從天而降；戰鬥中華爾滋節奏逐漸崩壞；擊敗後音樂盒獨奏十秒，然後停下——那十秒的沉默就是還魂聖晶石的真相。不播放勝利旋律。
 - **AI / 編曲參考 Prompt**：`Twisted Christmas waltz in a snowy forest, detuned music box, distant bells, low brass, giant axe dragging through snow, melody collapses during battle, ten seconds of solo music box then silence after victory, 72 BPM, C minor`
 
 ## 6. 引擎聲景規格（Engine Audio Spec）【本計畫原創深化】
