@@ -27,7 +27,62 @@ human_reviewed: false
 - **別人在資產倉的 `main` 改檔、刪檔，也不影響已上線的樓層**，因為讀的是舊 commit。會影響的是清掉歷史，見[絕對不要做](#絕對不要做)。
 - **以主倉的清單為準**。要查哪個檔案是誰的、用哪一版，看清單，不看資產倉的最新版。
 
-搬出去是因為 GitHub Pages 的網站上限是 [1 GB](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)，而且二進位檔每改一次，舊版就永久留在 Git 歷史裡。移除原檔會縮小網站，但**不會縮小 Git 歷史**，所以新素材最好一開始就不要加入 Git。
+搬出去是因為 GitHub Pages 只部署 `docs/`，網站上限是 [1 GB](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)，而且二進位檔每改一次，舊版就永久留在 Git 歷史裡。移除原檔會縮小網站，但**不會縮小 Git 歷史**，所以新素材最好一開始就不要加入 Git。
+
+### 三個系統怎麼配合
+
+- **網站部署（[`pages.yml`](../../../.github/workflows/pages.yml)）**：只打包 `docs/`（另在建置時複製 `.github/sao-100-floors-trailer.{mp4,webp}` 到 `docs/media/`、產生 `docs/leaderboard/` 與全塔素材索引 `docs/shared/assets/index.json`）。`floors/`、`assets/`、`scripts/`、`.github/` 等不會進 Pages。
+- **路徑對應（[`scripts/asset_manifest.mjs`](../../../scripts/asset_manifest.mjs) 的 `prefixOf`）**：只支援 `docs/demos/`、`docs/shared/`、`docs/creature-library/` 三個前綴，對應到資產倉去掉 `docs/demos/` 或 `docs/` 後的路徑（例如 `docs/demos/floor-015/` → `floor-015/`、`docs/shared/models/` → `shared/models/`）。`hf-readme-sync.yml` 首頁樓層表目前只掃描 `docs/demos/floor-*/asset-manifest.json` 與資產倉 `floor-001/`～`floor-100/`。
+- **載入與回退（[`assets.js`](assets.js)）**：本機預覽（`localhost` / 區網）一定是磁碟檔案優先；線上先查瀏覽器快取（以 SHA-256 為鍵），再依 `asset-manifest.json` 鎖定的 40 位 `revision` 到資產倉下載並核對大小與 SHA-256，全部失敗才退回主倉同路徑。
+- **CI 與備份（[`validate.yml`](../../../.github/workflows/validate.yml)、[`asset-backup.yml`](../../../.github/workflows/asset-backup.yml)）**：PR 時會跑 `asset_manifest.mjs --check`（驗證清單格式、HF `main` 歷史與 SHA-256；**兩邊都有的檔案必須內容一致**）、`asset_manifest.mjs --changes`（列出變更摘要）與 `asset_index.mjs --check-deleted`（跨層借用警示，不阻擋合併）。備份排程只拉取 `scripts/`、`docs/shared/assets/` 與 `asset-manifest.json`，從資產倉抓尚未備份的內容存進 GitHub Releases。
+
+## 哪些要搬、哪些不要搬
+
+原則：**只搬 `docs/demos/`、`docs/shared/`、`docs/creature-library/` 底下、作者與授權明確、程式已改走 `createAssets` 且沒有別層直接寫死路徑引用的靜態重資產。**
+
+### ✅ 要搬出去的
+
+**1. 上傳工具會自動掃描的類型**（依 [`scripts/asset_index.mjs`](../../../scripts/asset_index.mjs) 的 `EXTENSIONS`，不列檔名時 `asset_upload.mjs` 會自動納入）
+
+| 類別 | 副檔名 | 實務與資產倉注意 |
+|---|---|---|
+| 3D 模型 | `.glb`（優先）、`.gltf`、`.vrm`、`.fbx`、`.obj` | 避免引用外部貼圖的 `.gltf`，請打包成 `.glb`。目前資產倉 `.gitattributes` 只對 `.glb` 設 LFS 追蹤 |
+| 貼圖與圖片 | `.webp`、`.png`、`.jpg`、`.jpeg`、`.hdr`、`.ktx2`、`.gif`、`.avif`、`.exr` | 資產倉 `.gitattributes` 已設 LFS 追蹤 `.webp` / `.png` / `.jpg` / `.jpeg` / `.gif` / `.hdr` / `.ktx2`；`.avif` / `.exr` 未列 |
+| 音訊 | `.ogg`、`.mp3`、`.wav`、`.opus`、`.m4a` | 在 The Seed（S42）場景頁框內，**音檔必須用 `assets.bytes()` 讀進 `AudioContext`，不要用 `blobUrl()`**。資產倉 `.gitattributes` 已設 LFS 追蹤 `.ogg` / `.mp3` / `.wav` |
+| 短片與字型 | `.mp4`、`.webm`、`.woff2`、`.woff`、`.ttf`、`.otf` | 只放**短片**（載入器要整個檔案下載完才能播放）。資產倉 `.gitattributes` 已設 LFS 追蹤 `.mp4` / `.webm`；字型未列 |
+
+**2. 自動掃描不到、但可手動指定搬移的大型二進位資料檔**
+
+`asset_upload.mjs` 不會自動抓取以下格式，**第一次上傳必須在指令後面手動列出檔案或資料夾**。若和 `.json` 等檔案成對使用，應在同一次上傳登記以鎖定同一個 `revision`：
+
+- **`.bin`**：資產倉 `.gitattributes` 已設 LFS 追蹤。實例：第 15 層的 `disc/data/{control,height,people}.bin` 與 `models/scene/{gorge_height,walk_mask}.bin`（已搬移）。
+- **`.v32`**：資產倉 `.gitattributes` 已設 LFS 追蹤。實例：`docs/demos/floor-032/market.v32`（目前仍在主倉）。
+- **`.bin.gz` / `.gz`**：資產倉 `.gitattributes` 已設 LFS 追蹤。實例：`docs/demos/floor-043/light/*.bin.gz`（目前仍在主倉）。
+- 其他自訂二進位資料（例如 `docs/demos/floor-068/lod/*.idx`）：未列在 `EXTENSIONS` 與資產倉 `.gitattributes`，搬移前須確認載入程式支援 `bytes()` 並手動指定檔名。
+
+### ❌ 留在主倉（不要搬進資產倉）
+
+- **所有程式碼、網頁與文字設定**（`asset_index.mjs` 的 `NOT_ASSET`）：`.js` / `.mjs` / `.cjs` / `.ts` / `.html` / `.css` / `.json` / `.md` / `.txt` / `.yaml` / `.csv` / `.svg` / `.map` / `.py` / `.sh` / `.glsl` / `.wgsl` / `.frag` / `.vert` / `.webmanifest`，例如 `docs/demos/floor-015/models/disc/packs.json`、`docs/demos/floor-*/vendor/` 內的 loader 與 Three.js JS、授權檔，以及 `docs/shared/assets/` 下的共用模組。
+- **`asset-manifest.json` 清單檔**：必須留在 Git 主倉，鎖定每個外置檔案的 40 位 HF `revision`、`bytes`、`sha256`、`author`、`license`（以及選填的中文說明 `note`）。載入器、CI 與備份都以它為準。
+- **「別的樓層正在引用」的檔案**：移出主倉前，必須先讓所有借用樓層改用 `createAssets({ base: new URL('../floor-NNN/', import.meta.url), manifest: './asset-manifest.json' })`（見 [NAMING.md](NAMING.md)）；否則第二個 PR 必須把這些原檔**暫時留在主倉**，避免別層 404。兩邊同時存在時，更新必須一起改，否則 `--check` 會報錯。
+- **來源不明或授權未確認的檔案**：資產倉歷史無法隨意清理，確認授權前不要上傳。
+- **不會進入 GitHub Pages 部署的目錄**：`floors/` 底下的設計文檔、概念圖與參考音檔（`pages.yml` 只部署 `docs/`，`prefixOf()` 也不接受 `floors/`），以及根目錄的 `assets/`、`scripts/`、`.github/` 等。
+- **不適合放資產倉的檔案**（見 [NAMING.md](NAMING.md#不適合放進來的)）：
+  - **製作原始檔**（`.blend`、`.psd`）：放 GitHub Releases，並在樓層文件附連結。
+  - **長影片**與**還會大改的半成品**：舊版會永久佔用資產倉容量。
+  - **解碼器／執行檔**：隨 `vendor/` 程式留在主倉（例如 `docs/demos/floor-068/vendor/basis/basis_transcoder.wasm`）。
+
+### 目前實際狀態（2026-12-27 快照）
+
+| 資產倉目錄 | 已登記於清單 | 主倉現況 |
+|---|---|---|
+| `floor-000/` | 1 檔（`monster_perch_low.glb`） | 載入器檢查檔，不是樓層，**不可刪除** |
+| `floor-015/` | 260 檔 / 177.2 MiB（`.glb` 93、`.webp` 162、`.bin` 5） | 260 檔已全數移出主倉；`models/disc/packs.json` 與其他未外置檔案仍在主倉 |
+| `floor-043/` | 36 檔 / 25.8 MiB（`.glb` 18、`.webp` 18） | 36 檔已全數移出主倉；`light/*.bin.gz` 等未外置檔案仍在主倉 |
+| `floor-069/` | 34 檔 / 42.7 MiB（`.glb` 34） | 34 檔已全數移出主倉；`ground/*.webp` / `.png` 等仍在主倉 |
+| `floor-090/` | 458 檔 / 139.3 MiB（`.glb` 178、`.ogg` 224、`.webp` 56） | 421 檔已移出主倉；**37 檔（29 `.glb` + 8 `.webp`）仍雙邊保留**供第 68 層直接引用；另 `textures/pbr_2k/fortress_plaster_diff.webp`（第 68 層借用、未登記清單）與 3 首 `audio/bgm/*.ogg` 僅留在主倉 |
+
+> 目前主倉 `docs/` 仍約 582.5 MiB；`docs/shared/`（例如 `models/` 93.7 MiB、`winter-christmas-pack/` 19.8 MiB）與 `docs/creature-library/`（4.5 MiB）雖已受 `prefixOf()` 支援，但尚未開始外置。
 
 ## 搬一層的流程
 
