@@ -3,6 +3,10 @@
   "profiles": {
     "billcheng749": {
       "display_name": "SmileBear"
+    },
+    "waterdolphinkiller": {
+      "display_name": "Aincrad Architect Test",
+      "quote": "自動化表單端對端驗證測試。"
     }
   }
 }
