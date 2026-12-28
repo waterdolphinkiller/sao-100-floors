@@ -1,4 +1,8 @@
 {
   "schema_version": 1,
-  "profiles": {}
+  "profiles": {
+    "billcheng749": {
+      "display_name": "SmileBear"
+    }
+  }
 }

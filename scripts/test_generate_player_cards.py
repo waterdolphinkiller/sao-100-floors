@@ -64,10 +64,56 @@ class PlayerCardTests(unittest.TestCase):
         self.assertEqual(lines, ["Pioneer"])
         self.assertEqual(size, 10.2)
 
+    def test_generate_card_custom_display_name_renders_two_lines_with_handle_anchor(self):
+        for custom_name in ("SmileBear", "星塵劍士 Alice"):
+            builder = {
+                "handle": "billcheng749",
+                "display_name": custom_name,
+                "level": 7,
+                "exp_percent": 65,
+                "titles": ["Beater", "Floor 051 Keeper"],
+                "floors": [51],
+                "la_bonuses": [],
+                "stats": {"lore": 78, "boss": 82, "map_env": 88, "audio": 76, "code": 35},
+                "quote": "第 51 層開拓層主 — 共同築起鋼鐵之城。",
+            }
+            svg = gpc.generate_card(builder)
+            self.assertIn(f'aria-label="SAO 100 Floors KEEPER Player Card for {custom_name} (@billcheng749)"', svg)
+            self.assertIn(f'y="63"', svg)
+            self.assertIn(f'>{custom_name}</text>', svg)
+            self.assertIn(gpc.CJK_FONT, svg)
+            self.assertIn('y="77" fill="#8E939E" font-family="Consolas, monospace"', svg)
+            self.assertIn('>@billcheng749</text>', svg)
+            self.assertNotIn('y="72"', svg)
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+
+    def test_generate_card_default_or_same_case_display_name_stays_single_line(self):
+        for dn in (None, "", "   ", "billcheng749", "BillCheng749"):
+            builder = {
+                "handle": "billcheng749",
+                "level": 7,
+                "exp_percent": 65,
+                "titles": ["Beater", "Floor 051 Keeper"],
+                "floors": [51],
+                "la_bonuses": [],
+                "stats": {"lore": 78, "boss": 82, "map_env": 88, "audio": 76, "code": 35},
+            }
+            if dn is not None:
+                builder["display_name"] = dn
+            svg = gpc.generate_card(builder)
+            self.assertIn('aria-label="SAO 100 Floors KEEPER Player Card for billcheng749"', svg)
+            self.assertIn('y="72"', svg)
+            self.assertIn('>@billcheng749</text>', svg)
+            self.assertNotIn('y="63"', svg)
+            self.assertNotIn('y="77"', svg)
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+
     def test_generate_card_produces_valid_svg_and_escapes_html(self):
         builder = {
             "handle": 'evil<script>"&',
-            "display_name": 'evil<script>"&',
+            "display_name": '<b>Smile</b> & "Bear"',
             "level": 9,
             "exp_percent": 150,
             "titles": ["<b>Bold</b>", "A & B"],
@@ -80,6 +126,7 @@ class PlayerCardTests(unittest.TestCase):
         self.assertNotIn("<script>", svg)
         self.assertNotIn("<b>", svg)
         self.assertIn("&lt;script&gt;", svg)
+        self.assertIn("&lt;b&gt;Smile&lt;/b&gt;", svg)
         self.assertIn("&amp;", svg)
         root = ET.fromstring(svg)
         self.assertTrue(root.tag.endswith("svg"))
