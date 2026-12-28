@@ -44,5 +44,6 @@
   "docs/demos/floor-076/models/F076_Xiaoman.glb": ["Six Trillion Years at the Slightest Disagreement", "97e440f81b797493071139237a7c4b752d877e4e", "2026-12-17", "292da3f005f090b64980b6d3a404295630c87fe40b2cbdde5e1508ac68272fe9"],
   "docs/demos/floor-076/models/F076_Zero.glb": ["Six Trillion Years at the Slightest Disagreement", "97e440f81b797493071139237a7c4b752d877e4e", "2026-12-17", "9907f755b0c797650ec3ecca73673a41ea146cef6ea9d381d410e4f3fd767997"],
   "docs/demos/floor-028/models/boss-sakuga-rigged.glb": ["clktease", "e0d7188ae99aafb46e56530b732667922e89cec6", "2026-12-17", "674979b37461686a874d6fae1bdd850d855085b48760b302b1be9d2d8159d593"],
-  "docs/shared/avatar/kirito-anims.glb": ["waterdolphin", "6fc9de09cff6d8c1c9460f1d01af798252ea8709", "2026-12-18", "5abe41cfc20469ee74a2faeab07d34a6db1c499a3763c8d3f99e26b97a529e32"]
+  "docs/shared/avatar/kirito-anims.glb": ["waterdolphin", "6fc9de09cff6d8c1c9460f1d01af798252ea8709", "2026-12-18", "5abe41cfc20469ee74a2faeab07d34a6db1c499a3763c8d3f99e26b97a529e32"],
+  "docs/shared/hcs-editor/assets/leader.glb": ["rg147258", "e8b4f6f3df2cf4b6d6982d8567d435c33f0828d0", "2026-12-28", "1e1271543a93bf2c9212f09441b7017a8664d69aabb819e3b7370ac9bca76ad1"]
 }

@@ -1,0 +1,140 @@
+<!doctype html>
+<!-- AI-assisted · human_reviewed: false · see README.md for credits -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-H5Ji657bXDjYbUCuT5BEAsjaA+R4AtgHIhnz+XsoH70='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+  <title>HCS 人物編輯器 · 雲帆商隊領隊｜機制原型</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="editor.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../demos/floor-061/vendor/three.module.js",
+      "three/addons/loaders/GLTFLoader.js": "../../demos/floor-010/vendor/loaders/GLTFLoader.js",
+      "three/addons/libs/meshopt_decoder.module.js": "../../demos/floor-010/vendor/libs/meshopt_decoder.module.js"
+    }
+  }
+  </script>
+  <script type="module" src="start.js"></script>
+</head>
+<body>
+  <main id="studio" inert>
+    <header>
+      <button id="back" aria-label="返回角色">‹ 角色</button>
+      <strong>外觀編輯</strong>
+      <span id="who">雲帆商隊領隊</span>
+      <small class="badge">機制原型</small>
+      <span id="status" role="status">讀取中</span>
+      <button id="help" aria-haspopup="dialog">試用說明</button>
+      <button id="switch" aria-haspopup="dialog">分區　穿搭 ▾</button>
+    </header>
+    <nav id="areas" aria-label="編輯分區">
+      <h2>編輯分區</h2>
+    </nav>
+    <article>
+      <section aria-label="雲帆商隊領隊三維預覽">
+        <div id="brand">築夢之城<small>FLOOR 060　/　HCS</small></div>
+        <span id="overlay" hidden>原造型</span>
+        <div id="zoom">
+          <button id="closer" aria-label="放大">＋</button>
+          <button id="farther" aria-label="縮小">－</button>
+          <button id="center">回正</button>
+        </div>
+      </section>
+      <div id="views">
+        <button data-view="正面">正面</button>
+        <button data-view="側面">側面</button>
+        <button data-view="背面">背面</button>
+        <button id="motion" title="切換走路與待機">動作</button>
+        <button id="resetView">回正</button>
+      </div>
+    </article>
+    <aside>
+      <div class="row title">
+        <h1 tabindex="-1">穿搭</h1>
+        <span id="num">04 ／ 06</span>
+        <button id="fold">收合</button>
+      </div>
+      <div id="panels">
+        <div data-pane="起點" hidden>
+          <h2>第 056 層 · 角色樣本</h2>
+          <h3>雲帆商隊領隊</h3>
+          <p>替領隊挑一套旅行裝束。拖曳旋轉視角，滾輪或雙指縮放，也可以直接點選頭部和衣服。</p>
+          <button data-go="穿搭">開始試穿</button>
+          <p>這個獨立試衣間只用一位領隊，造型不會帶回遊戲。</p>
+        </div>
+        <div data-pane="臉髮" hidden>
+          <h2>髮髻與頭飾</h2>
+          <p>點選頭部可以近看。試穿旅帽會收起髮簪，換回時自動恢復。</p>
+          <button data-go="穿搭">選擇頭飾</button>
+          <p>領隊的臉型和髮髻固定，本版暫無捏臉。</p>
+        </div>
+        <div data-pane="身形" hidden>
+          <h2>領隊的身高</h2>
+          <h3>169.2 公分</h3>
+          <p>以頭頂為準，不含頭飾。此試樣保留領隊比例與 52 骨架構，身形固定。</p>
+          <button data-view="正面">看全身</button>
+        </div>
+        <div data-pane="穿搭">
+          <div class="row subhead">
+            <h2>選擇衣裝</h2>
+            <button id="lock" aria-pressed="false">鎖定衣裝</button>
+          </div>
+          <div id="wear" class="row">
+            <button data-w="底裝"><span><img alt="" src="assets/market.jpg"></span>底裝</button>
+            <button data-w="長衣"><span><img alt="" src="assets/coat.jpg"></span>長衣</button>
+            <button data-w="披風"><span><img alt="" src="assets/cape.jpg"></span>披風</button>
+          </div>
+          <div id="hint" aria-live="polite"></div>
+          <h2>頭飾</h2>
+          <div class="row">
+            <button data-h="0">髮簪</button>
+            <button data-h="1">旅帽</button>
+          </div>
+          <p>戴帽時收起髮簪，取下後恢復。</p>
+        </div>
+        <div data-pane="表現" hidden>
+          <h2>預覽動作</h2>
+          <div id="moves"></div>
+          <p>試著一邊走一邊換裝，看看衣襬怎麼動。動作與鏡位只供預覽。</p>
+          <button id="freeze">暫停動作</button>
+          <button data-go="穿搭">回到穿搭</button>
+        </div>
+        <div data-pane="造型庫" hidden>
+          <h2>已確認的造型</h2>
+          <h3 id="stored"></h3>
+          <p>試用頁只保留一套造型。使用同一個瀏覽器和網址即可重開，清除網站資料會刪除紀錄。</p>
+          <button id="recall">帶回草稿</button>
+        </div>
+      </div>
+      <div id="tabs" class="row" aria-label="穿搭捷徑">
+        <button data-go="臉髮">近看頭飾</button>
+        <button data-go="表現">預覽動作</button>
+        <button data-go="造型庫">造型庫</button>
+      </div>
+    </aside>
+    <footer>
+      <button id="compare">按住比較</button>
+      <button id="undo">復原</button>
+      <button id="reset">重設本區</button>
+      <button id="discardWear">取消試穿</button>
+      <button id="cancel">取消編輯</button>
+      <button id="confirm" class="primary">確認套用</button>
+    </footer>
+  </main>
+  <div id="err" role="status">
+    <strong id="loading">正在準備領隊與衣裝…</strong>
+    <p>請從百層專案的本機 HTTP 伺服器開啟，直接開啟 HTML 檔無法載入 3D 模組。</p>
+    <a id="retry" href="./">重新載入</a>
+  </div>
+  <dialog id="popup" aria-labelledby="dialogHeading" aria-describedby="message">
+    <h2 id="dialogHeading"></h2>
+    <p id="message"></p>
+    <div id="buttons"></div>
+  </dialog>
+  <div id="portrait">請將手機轉回橫向<small>保留目前的試穿進度</small></div>
+</body>
+</html>
