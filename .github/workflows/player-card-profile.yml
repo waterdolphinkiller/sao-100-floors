@@ -36,14 +36,37 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Check whether author has at least one merged PR
+        id: contributor-check
+        uses: actions/github-script@v7
+        env:
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        with:
+          script: |
+            const author = (process.env.ISSUE_AUTHOR || '').trim();
+            let hasMergedPr = false;
+            if (author && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(author)) {
+              try {
+                const { data } = await github.rest.search.issuesAndPullRequests({
+                  q: `repo:${context.repo.owner}/${context.repo.repo} is:pr is:merged author:${author}`,
+                  per_page: 1,
+                });
+                hasMergedPr = (data.total_count || 0) > 0;
+              } catch (err) {
+                core.warning(`Merged-PR lookup failed (${err.message || err}); falling back to builders.json and floors/ check.`);
+              }
+            }
+            core.setOutput('has_merged_pr', String(hasMergedPr));
+
       - name: Parse and validate profile request
         id: apply
         continue-on-error: true
         env:
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           ISSUE_BODY: ${{ github.event.issue.body }}
+          HAS_MERGED_PR: ${{ steps.contributor-check.outputs.has_merged_pr }}
         run: |
-          python scripts/apply_profile_issue.py --write --output-json "$RUNNER_TEMP/profile-result.json"
+          python scripts/apply_profile_issue.py --require-contributor --write --output-json "$RUNNER_TEMP/profile-result.json"
 
       - name: Run full builder-profile and player-card verification
         id: verify
@@ -141,6 +164,18 @@ jobs:
                 bullets,
                 '',
                 '你可以**直接點右上角編輯此 Issue** 修正欄位，儲存後機器人會自動重新檢查！',
+              ].join('\n'));
+              return;
+            }
+
+            if (result.status === 'not_eligible') {
+              await upsertComment([
+                `### 👋 @${author} 目前尚未查到你的已合併 PR 或層主紀錄`,
+                '',
+                result.message || '為防止自動開 PR 被濫用，目前自助表單僅開放給已有合併過 PR 或已認領樓層的建造者使用。',
+                '',
+                '- 🏰 歡迎先透過任意 PR（樓層設定、翻譯、修正錯字、程式或音樂皆可）加入艾恩葛朗特共創！',
+                '- 🪪 第一支 PR 合併並領到專屬狀態卡後，直接回來編輯此 Issue（或重新提交），機器人就會自動幫你建立自訂卡面 PR。',
               ].join('\n'));
               return;
             }

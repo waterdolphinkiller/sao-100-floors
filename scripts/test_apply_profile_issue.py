@@ -225,7 +225,43 @@ class ApplyProfileIssueTests(unittest.TestCase):
             saved = json.loads(profiles_file.read_text(encoding="utf-8"))
             self.assertEqual(saved["profiles"], {"billcheng749": {"display_name": "SmileBear"}})
 
-    def test_unknown_future_contributor_is_allowed_and_flagged(self):
+    def test_require_contributor_blocks_non_contributors_and_allows_merged_pr_authors(self):
+        with tempfile.TemporaryDirectory() as td:
+            profiles_file, builders_file, floors_dir = self._setup_fixture(Path(td))
+            before = profiles_file.read_text(encoding="utf-8")
+
+            # Unknown account blocked when require_contributor=True (no file mutation).
+            res_blocked = api.apply_profile_request(
+                author="random-spammer",
+                body=make_issue_body(display_name="Spammer"),
+                profiles_file=profiles_file,
+                builders_file=builders_file,
+                floors_dir=floors_dir,
+                write=True,
+                require_contributor=True,
+                has_merged_pr=False,
+            )
+            self.assertEqual(res_blocked["status"], "not_eligible")
+            self.assertFalse(res_blocked["is_known_builder"])
+            self.assertEqual(profiles_file.read_text(encoding="utf-8"), before)
+
+            # Non-floor contributor with a verified merged PR is allowed.
+            res_merged = api.apply_profile_request(
+                author="pr-contributor-42",
+                body=make_issue_body(display_name="翻譯拓荒者"),
+                profiles_file=profiles_file,
+                builders_file=builders_file,
+                floors_dir=floors_dir,
+                write=True,
+                require_contributor=True,
+                has_merged_pr=True,
+            )
+            self.assertEqual(res_merged["status"], "updated")
+            self.assertTrue(res_merged["is_known_builder"])
+            saved = json.loads(profiles_file.read_text(encoding="utf-8"))
+            self.assertEqual(saved["profiles"]["pr-contributor-42"]["display_name"], "翻譯拓荒者")
+
+    def test_unknown_future_contributor_is_allowed_when_gate_disabled(self):
         with tempfile.TemporaryDirectory() as td:
             profiles_file, builders_file, floors_dir = self._setup_fixture(Path(td))
             res = api.apply_profile_request(
@@ -235,6 +271,7 @@ class ApplyProfileIssueTests(unittest.TestCase):
                 builders_file=builders_file,
                 floors_dir=floors_dir,
                 write=True,
+                require_contributor=False,
             )
             self.assertEqual(res["status"], "updated")
             self.assertFalse(res["is_known_builder"])

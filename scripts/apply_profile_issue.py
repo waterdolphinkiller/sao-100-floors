@@ -166,12 +166,40 @@ def apply_profile_request(
     builders_file: Path = sb.BUILDERS_FILE,
     floors_dir: Path = sb.FLOORS_DIR,
     write: bool = False,
+    require_contributor: bool = False,
+    has_merged_pr: bool = False,
 ) -> dict[str, Any]:
     """Process a profile update Issue request and return a structured result dict."""
     try:
         clean_author = validate_author(author)
     except ValueError as err:
         return {"status": "error", "author": author, "errors": [str(err)]}
+
+    if profiles_file.exists():
+        raw_data = json.loads(profiles_file.read_text(encoding="utf-8"))
+        # Ensure existing file itself is valid before mutating.
+        sb.validate_builder_profiles(raw_data)
+    else:
+        raw_data = {"schema_version": sb.PROFILE_SCHEMA_VERSION, "profiles": {}}
+
+    author_key = clean_author.lower()
+    known_builders = collect_known_builders(
+        builders_file=builders_file,
+        floors_dir=floors_dir,
+        profiles_data=raw_data,
+    )
+    is_known_builder = author_key in known_builders or bool(has_merged_pr)
+
+    if require_contributor and not is_known_builder:
+        return {
+            "status": "not_eligible",
+            "author": clean_author,
+            "is_known_builder": False,
+            "message": (
+                "為防止自動開 PR 被濫用，目前自助表單僅開放給已有合併過 PR 或已認領樓層的建造者使用。"
+                "等你合併第一支 PR 領到專屬狀態卡後，隨時回來編輯此 Issue（或重新填表），系統就會自動幫你建立設定 PR！"
+            ),
+        }
 
     parsed = parse_profile_issue_body(body)
     errors: list[str] = []
@@ -187,15 +215,7 @@ def apply_profile_request(
     if errors:
         return {"status": "error", "author": clean_author, "errors": errors}
 
-    if profiles_file.exists():
-        raw_data = json.loads(profiles_file.read_text(encoding="utf-8"))
-        # Ensure existing file itself is valid before mutating.
-        sb.validate_builder_profiles(raw_data)
-    else:
-        raw_data = {"schema_version": sb.PROFILE_SCHEMA_VERSION, "profiles": {}}
-
     existing_profiles: dict[str, dict[str, str]] = raw_data["profiles"]
-    author_key = clean_author.lower()
 
     # Locate existing entry case-insensitively (never create case duplicates).
     existing_handle_key = next(
@@ -242,13 +262,7 @@ def apply_profile_request(
     # Validate using the exact single-source-of-truth guardrails in sync_builders.py.
     try:
         validated = sb.validate_builder_profiles(updated_data)
-        known_builders = collect_known_builders(
-            builders_file=builders_file,
-            floors_dir=floors_dir,
-            profiles_data=raw_data,
-        )
         # Ensure cross-handle impersonation check runs even if requester isn't in builders.json yet.
-        is_known_builder = author_key in known_builders
         check_map = dict(known_builders)
         check_map.setdefault(author_key, {"handle": clean_author, "display_name": clean_author})
         sb.apply_builder_profiles(check_map, validated)
@@ -302,6 +316,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--builders", type=Path, default=sb.BUILDERS_FILE, help="Path to builders.json.")
     parser.add_argument("--floors-dir", type=Path, default=sb.FLOORS_DIR, help="Path to floors/ directory.")
     parser.add_argument("--write", action="store_true", help="Write changes to builder-profiles.json when valid.")
+    parser.add_argument(
+        "--require-contributor",
+        action="store_true",
+        help="Reject accounts with no merged PR, floor claim, or existing builder entry (anti-spam).",
+    )
+    parser.add_argument(
+        "--has-merged-pr",
+        action="store_true",
+        default=os.environ.get("HAS_MERGED_PR", "").strip().lower() in ("1", "true", "yes"),
+        help="Mark author as having at least one merged PR in the repository.",
+    )
     parser.add_argument("--output-json", type=Path, default=None, help="Write structured JSON result to this file.")
     args = parser.parse_args(argv)
 
@@ -319,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
         builders_file=args.builders,
         floors_dir=args.floors_dir,
         write=args.write,
+        require_contributor=args.require_contributor,
+        has_merged_pr=args.has_merged_pr,
     )
 
     encoded = json.dumps(result, ensure_ascii=False, indent=2)
@@ -326,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output_json.parent.mkdir(parents=True, exist_ok=True)
         args.output_json.write_text(encoded + "\n", encoding="utf-8")
     print(encoded)
-    return 0 if result["status"] in ("updated", "no_change") else 2
+    return 0 if result["status"] in ("updated", "no_change", "not_eligible") else 2
 
 
 if __name__ == "__main__":
