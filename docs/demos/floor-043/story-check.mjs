@@ -1,6 +1,6 @@
 // 人物、對話和第一個任務的檢查。無需瀏覽器，任務紀錄用記憶體裡的替身。
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { memoryAdapter, openSave } from '../../shared/aincrad-save/save.js';
 import { createQuestLog } from '../../shared/quest-log/quest-log.js';
 import { createInteractTargets } from '../../shared/interact/target.js';
@@ -35,7 +35,9 @@ for (const p of ashore) {
   if (p.id === 'telescope') continue;
   assert(ground.free(p.x + 1.8 * sin(p.yaw), p.z + 1.8 * cos(p.yaw)), p.id + ' 面前站不下人');
 }
-for (const p of people) assert(existsSync(new URL(p.model, import.meta.url)), p.model);
+// 共用模型在站上，本層專屬的登記在資產清單。
+const stored = JSON.parse(readFileSync(new URL('./asset-manifest.json', import.meta.url), 'utf8')).files;
+for (const p of people) assert(p.model.startsWith('../') ? existsSync(new URL(p.model, import.meta.url)) : stored[p.model], p.model);
 
 // 不用傳送，從廣場沿街走得到每一處互動距離以內。
 function travel(p, to, stop) {

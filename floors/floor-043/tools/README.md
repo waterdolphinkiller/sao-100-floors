@@ -1,6 +1,6 @@
 # 第 43 層模型工具
 
-`build_elders.py` 產生榛婆和阿爾登的模型，`build_rowan.py` 產生洛安的，都輸出到 `docs/demos/floor-043/models/`，由 `docs/demos/floor-043/folk.js` 載入。
+`build_elders.py` 產生榛婆和阿爾登的模型，`build_rowan.py` 產生洛安的，都輸出到 `docs/demos/floor-043/models/`，由 `docs/demos/floor-043/folk.js` 載入。三個模型都已登記在[資產倉](https://huggingface.co/datasets/sao-100-floors/sao-100-floors-assets/tree/main/floor-043/models)，重產後要用 `node scripts/asset_upload.mjs docs/demos/floor-043 models/檔名` 再上傳一次，新的 GLB 不要加入 Git。
 
 需要 Blender（本次以 5.3.0 產生）。在專案根目錄執行：
 

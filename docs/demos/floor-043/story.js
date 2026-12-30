@@ -39,11 +39,11 @@ const hazel = along(1, 119, -3.7),
   // 金門內側的貨車停靠坪。
   rowan = along(0, gate - 17, 8.6);
 export const people = [
-  { id: 'hazel', name: ['榛婆', 'Granny Hazel'], role: ['蜜餅攤主', 'Honey-Cake Seller'], model: './models/npc-hazel-honeycake.glb', height: 1.53, tune: 'npc_female', ...hazel, yaw: facing(hazel, along(1, 108, 0)) },
+  { id: 'hazel', name: ['榛婆', 'Granny Hazel'], role: ['蜜餅攤主', 'Honey-Cake Seller'], model: 'models/npc-hazel-honeycake.glb', height: 1.53, tune: 'npc_female', ...hazel, yaw: facing(hazel, along(1, 108, 0)) },
   { id: 'corin', name: ['柯林', 'Corin'], role: ['攻略組副指揮', 'Vanguard Deputy'], model: models + 'npc_swordsman_corin.glb', height: 1.68, tune: 'npc_male', ...corin, yaw: facing(corin, along(1, 104, 2)) },
   // 平時背對大街望著湖，走近就看得到背上的盾。
   { id: 'val', name: ['瓦爾', 'Val'], role: ['銀梭旅團重盾先鋒', 'Silver Shuttle Shieldguard'], model: models + 'npc_kob_shield_guard.glb', height: 1.8, tune: 'npc_male', shield: true, ...val, yaw: facing(val, spire) },
-  { id: 'alden', name: ['阿爾登', 'Alden'], role: ['製輪院老工匠長', 'Master Wheelwright'], model: './models/npc-alden-wheelwright.glb', height: 1.72, tune: 'npc_male', ...alden, yaw: facing(alden, along(2, gate - 42, 2)) },
+  { id: 'alden', name: ['阿爾登', 'Alden'], role: ['製輪院老工匠長', 'Master Wheelwright'], model: 'models/npc-alden-wheelwright.glb', height: 1.72, tune: 'npc_male', ...alden, yaw: facing(alden, along(2, gate - 42, 2)) },
   { id: 'marla', name: ['瑪拉', 'Marla'], role: ['火街鍛造師', 'Forge Street Smith'], model: models + 'npc_blacksmith_marla.glb', height: 1.59, tune: 'npc_female', x: marla.x, z: marla.z, yaw: marla.yaw },
   { id: 'luna', name: ['露娜', 'Luna'], role: ['香藥與結晶商', 'Herb and Crystal Seller'], model: models + 'npc_potion_crystal_merchant.glb', height: 1.7, tune: 'npc_female', x: luna.x, z: luna.z, yaw: luna.yaw },
   { id: 'selena', name: ['賽琳娜', 'Selena'], role: ['星芒旅店掌櫃', 'Starbloom Innkeeper'], model: models + 'npc_female_blacksmith_classic.glb', height: 1.64, tune: 'npc_female', ...selena, yaw: 0.68 },
@@ -54,7 +54,7 @@ export const people = [
     { id: 'wren', name: ['灰雀', 'Wren'], role: ['情報游俠', 'Information Broker'], model: models + 'npc_intel_ranger.glb', height: 1.7, tune: 'npc_male', spot: aloft.wren },
     { id: 'barton', name: ['巴頓', 'Barton'], role: ['攻略組二隊盾手', 'Vanguard Shieldman'], model: models + 'npc_kob_shield_guard.glb', height: 1.84, tune: 'npc_male', spot: aloft.tank },
   ].map(({ spot, ...o }) => ({ ...o, x: spot.x, y: spot.y, z: spot.z, yaw: facing(spot, aloft.spot) })),
-  { id: 'rowan', name: ['洛安', 'Rowan'], role: ['五路送貨人', 'Five-Road Carter'], model: './models/npc-rowan-carter.glb', height: 1.74, tune: 'npc_male', ...rowan, yaw: facing(rowan, along(0, gate - 24, 2)) },
+  { id: 'rowan', name: ['洛安', 'Rowan'], role: ['五路送貨人', 'Five-Road Carter'], model: 'models/npc-rowan-carter.glb', height: 1.74, tune: 'npc_male', ...rowan, yaw: facing(rowan, along(0, gate - 24, 2)) },
 ];
 const scope = along(1, gate - 9, 6.2),
   desk = along(2, gate - 41, 8.6),

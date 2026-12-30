@@ -1,5 +1,6 @@
 // 城裡的人和任務用的物件，只在步行時出現。模型用共用 NPC，走近才下載，走遠就不畫。
 import { loadModelFromUrl } from '../../shared/models/rig-loader.js';
+import { createAssets } from '../../shared/assets/assets.js';
 import { T, Batch, ball, canvas, group, matte, metal, ring, round, wood } from './kit.js';
 import { bronze, brass } from './artisan.js';
 import { forged } from './crew.js';
@@ -397,6 +398,7 @@ export function createFolk({ scene, sun, ground, admit }) {
   // 小劇場的道具，和人畫在同一層。
   const extras = new Set();
 
+  const store = createAssets({ base: import.meta.url, manifest: './asset-manifest.json' });
   async function summon(c) {
     c.state = 'coming';
     const root = new T.Group(),
@@ -404,7 +406,11 @@ export function createFolk({ scene, sun, ground, admit }) {
     root.name = 'floor43_' + spec.id;
     try {
       if (spec.model) {
-        const made = await loadModelFromUrl(new URL(spec.model, import.meta.url).href, { targetHeight: spec.height, role: spec.tune, frustumCulled: false });
+        // 本層專屬的模型放在資產倉，全塔共用的就在站上。
+        const own = !spec.model.startsWith('../'),
+          url = own ? await store.blobUrl(spec.model) : new URL(spec.model, import.meta.url).href;
+        const made = await loadModelFromUrl(url, { targetHeight: spec.height, role: spec.tune, frustumCulled: false });
+        if (own) store.release(url);
         if (!made) throw Error('model unavailable');
         root.add(made.group);
         if (spec.shield && made.backSocket) shield(made.backSocket);
