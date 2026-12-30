@@ -131,6 +131,8 @@ export function studio(renderer, world, footY) {
     halo: { value: null },
     skyline: { value: 1 },
     haze: { value: 0 },
+    // 停下時多做一次細部銳化。走動時省下來，最後一道會補。
+    fine: { value: 1 },
     nightfall: dusk,
     // 光束與石面倒影。air 為零時整段略過。
     aether: { value: null },
@@ -147,7 +149,7 @@ export function studio(renderer, world, footY) {
     fragmentShader: `
  ${glaze}
  uniform sampler2D beauty,surface;uniform float streetPass,horizonY,focusBloom;
- uniform vec2 pixel,clip,viewSlope,coarse;uniform sampler2D ambient,halo,aether;uniform float nightfall,air,haze;uniform vec3 sunward,sunTint;
+ uniform vec2 pixel,clip,viewSlope,coarse;uniform sampler2D ambient,halo,aether;uniform float nightfall,air,haze,fine;uniform vec3 sunward,sunTint;
  ${probeShader}
  varying vec2 p;
  ${reading}
@@ -177,18 +179,21 @@ export function studio(renderer, world, footY) {
   float clear=exp(-haze*haze*d*d);
   col=mix(col,diffuseField(col,p),clear);
   col=reflectFloor(col,p,texture2D(surface,p).r);
-  vec3 localMean=vec3(0.);
-  for(int i=0;i<6;i++){
-    float angle=float(i)*1.0472;
-    vec2 u=vec2(cos(angle),sin(angle))*pixel;
-    localMean+=radiance(p+u*1.22)/6.;
+  if(fine>.5){
+    vec3 localMean=vec3(0.);
+    for(int i=0;i<6;i++){
+      float angle=float(i)*1.0472;
+      vec2 u=vec2(cos(angle),sin(angle))*pixel;
+      localMean+=radiance(p+u*1.22)/6.;
+    }
+    col+=clamp((col-localMean)*.241,vec3(-.047),vec3(.13));
   }
-  col+=clamp((col-localMean)*.241,vec3(-.047),vec3(.13));
   vec3 bounce=.36*clear*around.rgb;
   col+=bounce*(.12+sqrt(max(vec3(0.),col)))*vec3(1.07,.97,.86);
   col*=exp(-ao*.169*clear);
   if(air>0.){
-    col+=drift.rgb;
+    // 濕地扣掉的顏色會滲到前面深色的人身上，最多只讓它暗到三成多。
+    col=max(col+drift.rgb,.36*col);
     // 向著太陽看時光束最亮，背光處只留一層薄霧。
     vec3 eyeRay=normalize(vec3((p*2.-1.)*viewSlope,-1.));
     float toward=.5+.5*dot(eyeRay,sunward);
@@ -353,7 +358,10 @@ export function studio(renderer, world, footY) {
     warmup.prime(scene, camera, meshes);
     finishing((s, c) => void renderer.compile(s, c), id);
   };
-  let fresh = false,
+  // 雨疊在完成的畫面上，不經過疊合，雨絲才不會被抹掉。
+  let veil = null,
+    soaking = null,
+    fresh = false,
     restless = false,
     picture = null;
   // 後製成品。先留在這裡與前幾幀疊合，再送上螢幕。
@@ -387,7 +395,10 @@ export function studio(renderer, world, footY) {
       1 / camera.projectionMatrix.elements[5],
     );
     uniforms.clip.value.set(camera.near, camera.far);
-    const [w, h] = [Math.ceil(size.x / 2), Math.ceil(size.y / 2)];
+    uniforms.fine.value = +(share === 1);
+    // 遮蔽、回光、光束和石面倒影。走動時每幀都在換，少算一半的點也看不出來，停下再補細。
+    const part = share < 1 ? 0.36 : 0.5,
+      [w, h] = [Math.ceil(size.x * part), Math.ceil(size.y * part)];
     if (ambient.width !== w || ambient.height !== h) {
       ambient.setSize(w, h);
       halo.resize(size);
@@ -406,6 +417,7 @@ export function studio(renderer, world, footY) {
       }
       blendIn.forget();
       renderer.render(scene, camera);
+      veil?.(null);
       return;
     }
     target ??= canvasOf(0);
@@ -426,12 +438,13 @@ export function studio(renderer, world, footY) {
       halo.draw(target.texture, size);
       renderer.setRenderTarget(plate(size.x, size.y));
       renderer.render(screen, ortho);
-      blendIn.blend(camera, picture.texture, target.depthTexture, size.x, size.y, frameSize.x, frameSize.y);
+      blendIn.blend(camera, picture.texture, target.depthTexture, size.x, size.y, frameSize.x, frameSize.y, share < 1);
     } finally {
       blendIn.straighten(camera);
       renderer.setRenderTarget(null);
     }
     blendIn.present();
+    veil?.(target.depthTexture);
   };
   // 鏡頭不動、只有小動物在動的時候，留住不含動物的畫面和深度，每次只把動物畫上去。
   // 沒有動物的底圖同時繼續疊合，疊夠就不再重畫。
@@ -573,7 +586,7 @@ export function studio(renderer, world, footY) {
       renderer.setRenderTarget(null);
     }
     blendIn.present();
-    if (!patches.length) return;
+    if (!patches.length) return veil?.(target.depthTexture);
     differ.uniforms.now.value = picture.texture;
     const ratio = renderer.getPixelRatio();
     renderer.autoClear = false;
@@ -589,6 +602,14 @@ export function studio(renderer, world, footY) {
       renderer.setScissorTest(false);
       renderer.autoClear = true;
     }
+    veil?.(target.depthTexture);
+  };
+  // 景物沒有動，只有雨在下：把疊好的畫面再送一次，換上新的雨絲，不重畫場景。
+  const replay = () => {
+    if (!target || !veil) return false;
+    blendIn.present();
+    veil(target.depthTexture);
+    return true;
   };
   const baked = (active, id) => (composed(active) ? gi.baked(id) : Promise.resolve(false));
   // 鏡頭停下後補畫幾幀，把邊緣和細節疊細。補完回傳 false。
@@ -601,6 +622,14 @@ export function studio(renderer, world, footY) {
   // 有 get 和 set 的不能用 Object.assign 掛上，那只會留下當時的值。
   const extras = {
     stir,
+    replay,
+    // 下雨時石板要映水光，等不到平常的背景編譯，先把這道工序備好。
+    soak() {
+      soaking ??= Promise.all(into(() => drift.each((s, c) => renderer.compileAsync(s, c)))).then(drift.prepared, () => {});
+    },
+    set veil(fn) {
+      veil = fn;
+    },
     // 下一次整張重畫時，哪些範圍有人或怪物。brisk 表示正在交手，動作又快又大。
     movers: (list, brisk) => blendIn.follow(list, brisk),
     warm,
@@ -610,6 +639,7 @@ export function studio(renderer, world, footY) {
       if (!composed(active)) return;
       for (const since = performance.now(); alive() && !calm() && performance.now() - since < 2000; ) await new Promise((next) => setTimeout(next, 250));
       await Promise.all(into(() => drift.each((s, c) => renderer.compileAsync(s, c))));
+      drift.prepared();
       await warmup.afar(scene, camera, true, alive, calm, extras);
     },
     light,

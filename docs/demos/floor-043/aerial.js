@@ -1,6 +1,8 @@
 import { T } from './kit.js';
-import { dusk } from './sky.js';
+import { dusk, pitDay } from './sky.js';
 import { umbraGLSL, umbraUniforms } from './umbra.js';
+import { openGLSL, wet } from './rain.js';
+import { paved } from './rain-plan.js';
 
 // 空氣與石面。半解析度一次算好兩件事：
 // 陽光穿過枝葉和屋簷的光束，沿視線查陰影圖得來。
@@ -10,6 +12,8 @@ const LIT = {
   shop: [1, 62, 1],
   F03: [1.5, 46, 0],
   W03: [1.25, 40, 0],
+  // 塔頂的天坑：底盤裂開以後，日光斜切進來的那一道。濃度由 crater-scene.js 給。
+  T02: pitDay.air,
 };
 export function aerial(renderer, scene, shared, full, reading) {
   const [raw, target] = [0, 1].map(
@@ -36,6 +40,9 @@ export function aerial(renderer, scene, shared, full, reading) {
     toSun: { value: new T.Vector3() },
     sheen: { value: new T.Color() },
     nightfall: dusk,
+    ...wet,
+    // 平常就帶水光的路面是一，下雨才濕的是零。
+    always: { value: 1 },
   };
   const material = new T.ShaderMaterial({
     name: 'aerial',
@@ -44,8 +51,9 @@ export function aerial(renderer, scene, shared, full, reading) {
     depthWrite: false,
     vertexShader: full,
     fragmentShader: `#include <packing>
- uniform sampler2D beauty,surface,shade;uniform float streetPass,horizonY,beam,span,gloss,nightfall;
+ uniform sampler2D beauty,surface,shade;uniform float streetPass,horizonY,beam,span,gloss,nightfall,soak,always;
  uniform vec2 pixel,clip,viewSlope;uniform mat4 toShade,eyeToWorld,projection;uniform vec3 toSun,sheen;
+ ${openGLSL}
  varying vec2 p;
  ${reading}
  ${umbraGLSL}
@@ -73,7 +81,7 @@ export function aerial(renderer, scene, shared, full, reading) {
        vec3 q;
        int k=umbraRing(s.xyz/s.w,.01,q);
        // 陰影圖以外當作一半受光，邊界不會切出一條線。
-       sum+=w*(k<0?.62:step(q.z-umbraTrait[k].x-umbraTrait[k].y,unpackRGBAToDepth(texelFetch(shade,umbraCorner(k)+ivec2(q.xy*umbraGrid.x),0))));
+       sum+=w*(k<0?.62:step(q.z-umbraTrait[k].x-umbraTrait[k].y,unpackRGBAToDepth(texelFetch(shade,umbraCorner(k)+ivec2(q.xy*umbraGrid.x),0))))*(1.-umbraVeil(s.xyz/s.w));
        weight+=w;
      }
      result.a=sum/weight*(1.-exp(-len*.021));
@@ -85,7 +93,9 @@ export function aerial(renderer, scene, shared, full, reading) {
      vec3 up=normalize(vec3(eyeToWorld[0].y,eyeToWorld[1].y,eyeToWorld[2].y));
      if(world.y>-.12&&world.y<.13&&abs(dot(n,up))>.93){
        // 每塊石板的起伏把倒影拉長。低處積著一層薄水，倒影較清楚。
-       float puddle=smoothstep(.42,.70,grit(world.xz*.23)*.62+grit(world.xz*.71+9.)*.38);
+       // 淋到雨的地方積水更寬，簷下還是乾的。
+       float rainy=soak>0.?soak*openSky(world,.012):0.,damp=max(nightfall*always,rainy);
+       float puddle=smoothstep(.42-.09*rainy,.70-.09*rainy,grit(world.xz*.23)*.62+grit(world.xz*.71+9.)*.38);
        vec2 rough=(vec2(grit(world.xz*6.1),grit(world.xz*6.7+31.))-.5)*mix(.055,.014,puddle);
        // 遠處一塊石板不到一個像素，細起伏只會變成雜點，改成平順的面。
        rough*=1.-smoothstep(5.,17.,d);
@@ -117,12 +127,14 @@ export function aerial(renderer, scene, shared, full, reading) {
        vec3 found=hit>.5?mix(sheen,min(radiance(uv),vec3(1.7)),rim.x*rim.y):sheen;
        float facing=clamp(-dot(v,up),0.,1.);
        float fresnel=.045+.955*pow(1.-facing,5.);
-       float wet=mix(mix(.16,.34,puddle),mix(.52,.92,puddle),nightfall)*gloss;
+       float wet=mix(mix(.16,.34,puddle),mix(.52,.92,puddle),damp)*gloss*mix(rainy,1.,always);
        wet*=1.-smoothstep(60.,118.,d);
        vec3 dry=radiance(p);
        result.rgb=(found-dry*.72)*fresnel*wet;
        // 濕石板吸光，顏色比乾的深，倒影才襯得出來。
-       result.rgb-=dry*nightfall*mix(.10,.42,puddle)*gloss*(1.-smoothstep(60.,118.,d));
+       result.rgb-=dry*max(nightfall*always*mix(.10,.42,puddle),rainy*mix(.26,.46,puddle)*(1.-.45*nightfall))*gloss*(1.-smoothstep(60.,118.,d));
+       // 深色的東西映在濕地上，也不會把石板扣成全黑。
+       if(rainy>0.)result.rgb=max(result.rgb,-.62*dry);
        if(any(isnan(result.rgb))||any(isinf(result.rgb)))result.rgb=vec3(0.);
      }
    }
@@ -136,14 +148,14 @@ export function aerial(renderer, scene, shared, full, reading) {
     depthTest: false,
     depthWrite: false,
     vertexShader: full,
-    fragmentShader: `uniform sampler2D beauty,surface,raw;uniform float streetPass,horizonY;uniform vec2 pixel,clip;varying vec2 p;
+    fragmentShader: `uniform sampler2D beauty,surface,raw;uniform float streetPass,horizonY;uniform vec2 pixel,clip,coarse;varying vec2 p;
  ${reading}
  void main(){
    ivec2 at=ivec2(gl_FragCoord.xy),far=textureSize(raw,0)-1;
    float d=depth(p),total=0.;vec4 sum=vec4(0.);
    for(int i=0;i<9;i++){
      ivec2 o=ivec2(i%3-1,i/3-1);
-     float w=float((2-abs(o.x))*(2-abs(o.y)))/(.04+abs(depth(p+vec2(o)*pixel*2.)-d)/d);
+     float w=float((2-abs(o.x))*(2-abs(o.y)))/(.04+abs(depth(p+vec2(o)/coarse)-d)/d);
      sum+=w*texelFetch(raw,clamp(at+o,ivec2(0),far),0);total+=w;
    }
    gl_FragColor=sum/total;
@@ -157,20 +169,32 @@ export function aerial(renderer, scene, shared, full, reading) {
       return run(screen, lens);
     });
   const sun = scene.children.find((o) => o.isDirectionalLight);
+  // 廣場平常是乾的，下雨才需要這道工序。著色器在背景編好以後，水光花兩秒浮上來。
+  const street = [0.001, 62, 1];
+  let ready = 0;
   return {
+    get ready() {
+      return ready > 0;
+    },
+    prepared() {
+      ready ||= performance.now();
+    },
     texture: target.texture,
     each,
-    used: (id) => !!LIT[id],
+    used: (id) => !!LIT[id]?.[0],
     // 回傳光束顏色的濃度。這個機位用不到時整道工序跳過。
     draw(camera, id, w, h) {
-      const row = LIT[id];
-      if (!row || !sun.shadow.map) return 0;
+      const lent = !LIT[id]?.[0] && ready && wet.soak.value > 0.01 && paved(id),
+        row = lent ? street : LIT[id];
+      if (!row?.[0] || !sun.shadow.map) return 0;
       if (target.width !== w || target.height !== h) for (const t of [raw, target]) t.setSize(w, h);
       uniforms.shade.value = sun.shadow.map.texture;
       uniforms.toShade.value.copy(sun.shadow.matrix);
       uniforms.eyeToWorld.value.copy(camera.matrixWorld);
       uniforms.projection.value.copy(camera.projectionMatrix);
       [uniforms.beam.value, uniforms.span.value, uniforms.gloss.value] = row;
+      uniforms.always.value = +!lent;
+      if (lent) uniforms.gloss.value *= Math.min(1, (performance.now() - ready) / 2000);
       uniforms.toSun.value.copy(sun.position).sub(sun.target.position).normalize();
       // 反射不到畫面內的東西時映出霧色。換了天空也會跟著變。
       if (scene.fog) uniforms.sheen.value.copy(scene.fog.color);
@@ -180,7 +204,8 @@ export function aerial(renderer, scene, shared, full, reading) {
       quad.material = smooth;
       renderer.setRenderTarget(target);
       renderer.render(screen, lens);
-      return row[0];
+      // 雲厚了就沒有光束。
+      return row[0] * (LIT[id] === pitDay.air ? 1 : 1 - 0.9 * wet.cloud.value);
     },
     sun: uniforms.toSun.value,
     tint: sun.color,

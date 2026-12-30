@@ -15,17 +15,48 @@ const RINGS = [
 const matrices = new Float32Array(16 * RINGS.length),
   // 每圈一組：深度退讓、一格寬度換算成深度、是否畫過。
   traits = new Float32Array(4 * RINGS.length),
-  grid = new Float32Array([2048, 0.5]);
+  grid = new Float32Array([2048, 0.5]),
+  // 天上一道長而直的邊投下來的影子，例如破掉的底盤。只給一個平面，不必畫進陰影圖。
+  // 平面的一側是暗處。jag 是沿著這道邊走多遠，用來讓邊參差。
+  cut = new Float32Array([0, 0, 0, -1]),
+  jag = new Float32Array(4);
 export const umbraUniforms = {
   umbra: { value: matrices },
   umbraTrait: { value: traits },
   umbraGrid: { value: grid },
+  umbraCut: { value: cut },
+  umbraJag: { value: jag },
 };
+const nearest = new T.Matrix4(),
+  cutter = { plane: new T.Vector4(0, 0, 0, -1), along: new T.Vector4(), used: false };
+// 世界座標的平面換到第零圈的陰影座標。
+function carve() {
+  const back = nearest.clone().invert().transpose();
+  cutter.plane.clone().applyMatrix4(back).toArray(cut);
+  cutter.along.clone().applyMatrix4(back).toArray(jag);
+}
+// n 指向暗處，n·p + d 是離那道邊幾公尺。t 沿著邊走。給 null 就拿掉。
+export function eclipse(n, d, t) {
+  if (!n && !cutter.used) return;
+  cutter.used = !!n;
+  if (n) (cutter.plane.set(n.x, n.y, n.z, d), cutter.along.set(t.x, t.y, t.z, 0));
+  else cutter.plane.set(0, 0, 0, -1);
+  carve();
+}
 // q 是第零圈的陰影座標。任何一圈都由它換算，頂點著色器不必多傳資料。
 export const umbraGLSL = `
 uniform mat4 umbra[4];
 uniform vec4 umbraTrait[4];
 uniform vec2 umbraGrid;
+uniform vec4 umbraCut,umbraJag;
+// 斷口參差不齊，離地越遠越糊。
+float umbraVeil(vec3 q){
+  if(umbraCut.w==-1.)return 0.;
+  float s=dot(umbraJag.xyz,q)+umbraJag.w,d=dot(umbraCut.xyz,q)+umbraCut.w;
+  s=s*.13;float i=floor(s),f=s-i;
+  vec2 h=fract(sin(vec2(i,i+1.)*91.7)*4375.85);
+  return smoothstep(-.8,.8,d+2.6*(mix(h.x,h.y,smoothstep(.36,.64,f))-.5));
+}
 int umbraRing(vec3 q0,float spare,out vec3 q){
   for(int k=0;k<4;k++){
     q=(umbra[k]*vec4(q0,1.)).xyz;
@@ -40,9 +71,10 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
   vec3 q0=shadowCoord.xyz/shadowCoord.w,q;
   vec3 gx=dFdx(q0),gy=dFdy(q0);
   // 兩圈相接處用雜點交錯，看不出一條界線。
-  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),lit=1.-umbraVeil(q0);
+  if(lit<.004)return 1.-shadowIntensity;
   int k=umbraRing(q0,.006+.05*grain,q);
-  if(k<0)return 1.;
+  if(k<0)return mix(1.,lit,shadowIntensity);
   gx=mat3(umbra[k])*gx;gy=mat3(umbra[k])*gy;
   // 順著受光面的斜率修正取樣深度，斜照的地面和牆不會出現條紋。
   float det=gx.x*gy.y-gx.y*gy.x;
@@ -76,7 +108,7 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
   float shade=sum/9.;
   // 最外圈的邊緣漸漸淡出。
   if(k==3){vec2 e=abs(q.xy-.5);shade=mix(shade,1.,smoothstep(.40,.45,max(e.x,e.y)));}
-  return mix(1.,shade,shadowIntensity);
+  return mix(1.,shade*lit,shadowIntensity);
 }
 `;
 {
@@ -149,6 +181,8 @@ export function umbra(renderer, world, light, casters) {
       traits.set([(0.012 + cell * 0.55) / range, cell / range, +(ring.age > 0), 0], ring.k * 4);
     }
     shadow.matrix.copy(rings[0].view);
+    nearest.copy(rings[0].view);
+    if (cutter.used) carve();
   };
   function paint(ring) {
     drawing = ring;

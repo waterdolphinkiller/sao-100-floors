@@ -1,5 +1,6 @@
 import { Front } from './front.js';
-import { T, thrift } from './kit.js';
+import { T, thrift, box } from './kit.js';
+import { MOST, shadowOf, extent, hidden, sift, heap } from './screen.js';
 import { sparse, ladder, laddered } from './sparse.js';
 import { proxies } from './proxy.js';
 
@@ -10,6 +11,9 @@ import { proxies } from './proxy.js';
 const TURN = Math.cos((6 * Math.PI) / 180),
   STRIDE = 1.5,
   PIXELS = 0.3,
+  // 分攤清點時每幀最多用幾毫秒。
+  SLICE = 3.5,
+  EARLY = 0.6,
   // 多一次繪製大約等於多算這麼多頂點。
   CALL = 6000;
 
@@ -60,8 +64,27 @@ export function instanceCulling(scene) {
     STEP = STRIDE,
     serial = 0,
     round = 0;
-  const sides = new Float64Array(24);
+  const sides = new Float64Array(24),
+    whole = [],
+    partly = [];
 
+  // 每一堆的外框和其中最大的半徑。
+  function heapsOf(s, hull, big) {
+    const { order, cells } = heap(s);
+    if (cells.length < 2) return { order, cells: [{ from: 0, to: s.length / 4, box: hull, big }] };
+    return {
+      order,
+      cells: cells.map(([from, to]) => {
+        const part = new Float32Array((to - from) * 4);
+        let most = 0;
+        for (let j = from; j < to; j++) {
+          for (let k = 0; k < 4; k++) part[(j - from) * 4 + k] = s[order[j] * 4 + k];
+          most = Math.max(most, s[order[j] * 4 + 3]);
+        }
+        return { from, to, box: hullOf(part), big: most };
+      }),
+    };
+  }
   function hullOf(s) {
     const lo = [Infinity, Infinity, Infinity],
       hi = [-Infinity, -Infinity, -Infinity];
@@ -77,6 +100,44 @@ export function instanceCulling(scene) {
   const idOf = (o) => ids.get(o) ?? (ids.set(o, ++serial), serial);
   const shapeOf = (geo) => idOf(geo.attributes.position) + '.' + (geo.index ? idOf(geo.index) : 0);
 
+  // 大塊的實心方塊記下來，走在街上時拿來擋視線。至少五公尺寬、四公尺高。
+  function wallsOf(geo, material, world, total) {
+    if (geo.attributes.position !== box.attributes.position || material.transparent || material.alphaTest > 0 || material.depthWrite === false) return null;
+    const list = [];
+    for (let i = 0, k = 0; i < total; i++, k += 16) {
+      const [u, v, w] = [0, 4, 8].map((j) => Math.hypot(world[k + j], world[k + j + 1], world[k + j + 2])),
+        broad = Math.max(u, w);
+      if (v >= 4 && broad >= 5) list.push(i, v * broad);
+    }
+    return list.length ? { list, top: list.reduce((most, v, i) => (i % 2 && v > most ? v : most), 0) } : null;
+  }
+  // 這一趟用來擋視線的牆。真正會畫出來的才算數。
+  function pickWalls() {
+    const best = [],
+      from = [at.x, at.y, at.z];
+    for (const mesh of roster()) {
+      const b = books.get(mesh);
+      if (!b?.walls || mesh.userData.lively === true || mesh.material.visible === false || b.walls.top < 0.02 * b.hull.distanceToPoint(at) ** 2 || !touches(b.hull, 0)) continue;
+      const { list } = b.walls,
+        { absent, facade, span } = mesh.userData;
+      for (let n = 0; n < list.length; n += 2) {
+        const i = list[n],
+          k = i * 4,
+          x = b.spheres[k],
+          y = b.spheres[k + 1],
+          z = b.spheres[k + 2],
+          worth = extent(list[n + 1], x, y, z, from);
+        if (worth < 0.02 || (best.length === MOST && worth <= best[MOST - 1][0])) continue;
+        if (absent?.[i] || !within(x, y, z, b.spheres[k + 3]) || (facade && veiled(ball.center.set(x, y, z), facade, scenery.veil))) continue;
+        const off = Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2);
+        if (span && (off + STEP > (span.near ?? Infinity) || off - STEP <= (span.far ?? 0))) continue;
+        best.push([worth, b.world.subarray(i * 16, i * 16 + 16)]);
+        best.sort((p, q) => q[0] - p[0]);
+        best.length = Math.min(MOST, best.length);
+      }
+    }
+    return best.map(([, m]) => shadowOf(m, from, STEP)).filter(Boolean);
+  }
   function book(mesh) {
     if (books.has(mesh)) return books.get(mesh);
     const { geometry: geo, material } = mesh,
@@ -127,7 +188,9 @@ export function instanceCulling(scene) {
       pool: null,
       levels: [],
       cast: null,
+      walls: wallsOf(geo, material, world, total),
     };
+    Object.assign(b, heapsOf(spheres, b.hull, b.big));
     // 間接光取樣用寬鬆的外殼先排除遠處的整批。
     mesh.userData.hull = b.hull.clone().expandByScalar(b.big * 2.1 + 0.1);
     // 編號連續排下去，名單只存編號就能比對有沒有變。
@@ -203,8 +266,9 @@ export function instanceCulling(scene) {
     // 間接光只認原件。
     mesh.userData.live = mesh.userData.lively = true;
     mesh.layers.mask = 0;
-    if (source.children[0] instanceof Front) {
-      const depth = new Front(mesh);
+    const wide = merge && source.material.userData.wide && !source.material.transparent;
+    if (wide || source.children[0] instanceof Front) {
+      const depth = new Front(mesh, wide);
       depth.matrixAutoUpdate = depth.matrixWorldAutoUpdate = false;
       depth.matrixWorld.copy(mesh.matrixWorld);
       mesh.add(depth);
@@ -426,6 +490,15 @@ export function instanceCulling(scene) {
       from.echo = false;
     }
   }
+  // 街上看得見的擺設有好幾萬件，一口氣清點要十幾毫秒，轉頭時會頓一下。
+  // 清點的範圍本來就比畫面寬一圈，所以走到或轉到六成就先開始，每幀做一點，全部數完才一起換上。
+  // 轉得太快、來不及分攤，或場景有變動時，仍然當場做完。
+  let run = null,
+    spare = 0;
+  const finish = (until) => {
+    while (!run.next(until).done) if (performance.now() > until) return;
+    run = null;
+  };
   // mirrorY 為反射面高度，沒有倒影時傳 null。
   // above 是俯瞰。鏡頭每次移動很遠，容許的誤差隨高度放大。
   function update(camera, height, mirrorY, above = false) {
@@ -433,12 +506,21 @@ export function instanceCulling(scene) {
     const optic = [camera.fov, camera.aspect, camera.zoom, camera.far, height, mirrorY, above].join();
     calls++;
     const stamp = scenery.revision + '/' + scenery.detail;
-    const settled =
-      lens === optic &&
-      revision === stamp &&
-      at.distanceTo(camera.position) < STEP &&
-      way.dot(look) > TURN;
-    if (settled) return false;
+    const same = lens === optic && revision === stamp,
+      // 離上次清點的位置和方向有多遠。一是清點結果還能用的極限。
+      drift = Math.max(at.distanceTo(camera.position) / STEP, Math.acos(Math.min(1, way.dot(look))) / Math.acos(TURN));
+    if (run) {
+      // 還在用上一份名單，只能再走 spare 這麼遠。
+      const calm = same && drift < spare;
+      finish(calm ? performance.now() + SLICE : Infinity);
+      if (calm) return;
+    } else if (same && drift < EARLY) return;
+    const calm = same && drift < 1;
+    spare = Math.min(1, STEP / STRIDE) * (1 - drift);
+    run = count(camera, height, mirrorY, above, optic, stamp);
+    finish(calm ? performance.now() + SLICE : Infinity);
+  }
+  function* count(camera, height, mirrorY, above, optic, stamp) {
     round++;
     lens = optic;
     if (revision !== stamp) weld();
@@ -469,8 +551,15 @@ export function instanceCulling(scene) {
     const pixel = Math.tan(half) / (height / 2),
       smallest = PIXELS * pixel;
 
+    // 俯瞰時牆擋不住什麼，不必多算。
+    const walls = above ? [] : pickWalls(),
+      from = [at.x, at.y, at.z];
+    // 附近沒有大牆時，不能沿用上一個地方剩下的名單。
+    whole.length = 0;
     open(pools);
+    let pause = 0;
     for (const mesh of roster()) {
+      if (++pause % 24 === 0) yield;
       // 白天不亮的燈光不清點。
       if (mesh.userData.lively === true && !mesh.userData.span || mesh.material.visible === false) continue;
       let b = book(mesh);
@@ -488,38 +577,52 @@ export function instanceCulling(scene) {
       pool.mask = pool.mask & 4 ? pool.mask : b.mask & ~4;
       for (const { pool: far } of levels) far.mask = far.mask & 4 ? far.mask : b.mask & ~4;
       if (!mirrored && (!touches(b.hull, STEP) || b.big < (b.hull.distanceToPoint(at) - STEP) * smallest)) continue;
-      const all = !mirrored && contains(view, b.hull);
-      const facade = mesh.userData.facade;
-      for (let i = 0, k = 0; i < b.total; i++, k += 4) {
-        if (absent?.[i]) continue;
-        const x = s[k],
-          y = s[k + 1],
-          z = s[k + 2],
-          r = s[k + 3],
-          off = Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2),
-          d = off - r - STEP;
-        // 遠近各畫一份，不重複也不遺漏。
-        if (off > near || off <= far || r < d * smallest) continue;
-        let seen = false;
-        if (mirrored) {
-          ray.set(x, y, z).sub(apex);
-          const gap = ray.length();
-          seen = gap <= r + STEP || Math.acos(ray.dot(axis) / gap) < wide + Math.asin((r + STEP) / gap);
+      if (!mirrored && walls.length && sift(walls, b.hull, from, whole)) continue;
+      const facade = mesh.userData.facade,
+        single = b.cells.length < 2,
+        every = !mirrored && contains(view, b.hull);
+      for (const cell of b.cells) {
+        if (!mirrored && !single) {
+          if ((!every && !touches(cell.box, STEP)) || cell.big < (cell.box.distanceToPoint(at) - STEP) * smallest) continue;
+          if (whole.length && sift(whole, cell.box, from, partly)) continue;
         }
-        if (!all && !within(x, y, z, r + STEP)) {
-          if (!seen || !within(x, 2 * mirrorY - y, z, r + STEP)) continue;
-        }
-        if (facade && veiled(ball.center.set(x, y, z), facade, scenery.veil)) continue;
-        let to = pool;
-        for (const level of levels)
-          if ((level.thin ? b.girth[i] : r) < d * pixel * level.px) {
-            to = level.pool;
-            break;
+        const screens = mirrored || !walls.length ? [] : single ? whole : whole.length ? partly : whole,
+          all = every || (!mirrored && !single && contains(view, cell.box));
+        for (let j = cell.from; j < cell.to; j++) {
+          const i = b.order[j],
+            k = i * 4;
+          if (absent?.[i]) continue;
+          const x = s[k],
+            y = s[k + 1],
+            z = s[k + 2],
+            r = s[k + 3],
+            off = Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2),
+            d = off - r - STEP;
+          // 遠近各畫一份，不重複也不遺漏。
+          if (off > near || off <= far || r < d * smallest) continue;
+          let seen = false;
+          if (mirrored) {
+            ray.set(x, y, z).sub(apex);
+            const gap = ray.length();
+            seen = gap <= r + STEP || Math.acos(ray.dot(axis) / gap) < wide + Math.asin((r + STEP) / gap);
           }
-        to.echo ||= seen;
-        enter(to, b, b.id + i);
+          if (!all && !within(x, y, z, r + STEP)) {
+            if (!seen || !within(x, 2 * mirrorY - y, z, r + STEP)) continue;
+          }
+          if (facade && veiled(ball.center.set(x, y, z), facade, scenery.veil)) continue;
+          if (screens.length && hidden(screens, x, y, z, r, off)) continue;
+          let to = pool;
+          for (const level of levels)
+            if ((level.thin ? b.girth[i] : r) < d * pixel * level.px) {
+              to = level.pool;
+              break;
+            }
+          to.echo ||= seen;
+          enter(to, b, b.id + i);
+        }
       }
     }
+    yield;
     for (const { kin } of pools.values()) if (kin) gather(kin);
     for (const pool of pools.values()) {
       pool.mask = pool.echo ? pool.mask | 4 : (pool.mask ?? 1) & ~4;
@@ -530,7 +633,6 @@ export function instanceCulling(scene) {
       sweep(pools);
       sweep(shadePools);
     }
-    return true;
   }
   // 換上這一圈陰影照得到的名單。least 是一格陰影的大小，更小的東西投不出影子。
   // 近處兩圈用原件，遠處兩圈用輕量網格。
@@ -549,13 +651,17 @@ export function instanceCulling(scene) {
         facade = mesh.userData.facade,
         pool = castFor(b, mesh),
         all = contains(frustum, b.hull);
-      for (let i = 0; i < b.total; i++) {
-        const r = s[i * 4 + 3];
-        if (r < least || absent?.[i]) continue;
-        ball.center.set(s[i * 4], s[i * 4 + 1], s[i * 4 + 2]);
-        if (facade && veiled(ball.center, facade, scenery.veil)) continue;
-        ball.radius = r;
-        if (all || frustum.intersectsSphere(ball)) enter(pool, b, b.id + i);
+      for (const cell of b.cells) {
+        if (cell.big < least || (!all && b.cells.length > 1 && !frustum.intersectsBox(cell.box))) continue;
+        for (let j = cell.from; j < cell.to; j++) {
+          const i = b.order[j],
+            r = s[i * 4 + 3];
+          if (r < least || absent?.[i]) continue;
+          ball.center.set(s[i * 4], s[i * 4 + 1], s[i * 4 + 2]);
+          if (facade && veiled(ball.center, facade, scenery.veil)) continue;
+          ball.radius = r;
+          if (all || frustum.intersectsSphere(ball)) enter(pool, b, b.id + i);
+        }
       }
     }
     for (const pool of shadePools.values()) write(pool);

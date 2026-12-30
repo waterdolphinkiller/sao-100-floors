@@ -64,6 +64,8 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
       aged = metallic || ['masonry', 'quay', 'hallTravertine'].includes(type),
       paved = type === 'paving' || type === 'marquetry';
     mat.userData.framed = true;
+    // 牆和地面擋得住大片畫面，著色又重。先寫深度再上色，被擋住的不必白算。
+    mat.userData.wide = ['masonry', 'quay', 'paving', 'marquetry'].includes(type);
     mat.onBeforeCompile = (s) => {
       s.uniforms.tileSpan = { value: scale };
       s.uniforms.courses = { value: new T.Vector2(nx || 1, ny || 1) };
@@ -94,9 +96,10 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
           s.fragmentShader.replace(
             '#include <map_fragment>',
             `
+        vec3 laid=diffuseColor.rgb;
         #include <map_fragment>
         {vec3 wallP=agedPosition;
-        float alt=wallP.y>330.?wallP.y-339.:wallP.y;
+        float alt=wallP.y>282.?wallP.y-284.:wallP.y;
         vec2 wallDrip=vec2(dot(wallP.xz,vec2(.726,.467)),alt);
         float stain=texture2D(bumpMap,wallDrip*vec2(.074,.009)).r;
         float damp=texture2D(bumpMap,wallP.xz*.027+wallDrip*.006).r;
@@ -104,7 +107,10 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
         float leak=smoothstep(.33,.66,stain)*(.38+.62*salts);
         float splash=1.-smoothstep(.21,1.44,alt+.72*(damp-.5));
         vec3 patina=${metallic ? 'vec3(.17,.43,.34)' : 'vec3(.285,.237,.142)'};
-        float mask=clamp(.32*leak+splash*(.25+.44*damp)+.17*smoothstep(.53,.74,salts),0.,.72);
+        // 塔樓以外的石作保養得勤，水漬、裂紋和青苔都淡一些。
+        float grime=wallP.y>282.?1.:.34;
+        ${metallic ? '' : 'diffuseColor.rgb=mix(laid*vec3(.74,.7,.63),diffuseColor.rgb,wallP.y>282.?1.:.55);'}
+        float mask=grime*clamp(.32*leak+splash*(.25+.44*damp)+.17*smoothstep(.53,.74,salts),0.,.72);
         diffuseColor.rgb*=mix(vec3(1.12,1.075,1.03),patina,mask);
         diffuseColor.rgb+=.055*smoothstep(.53,.69,salts)*splash;
         // 細裂紋與溶蝕沿接縫沉積。依螢幕覆蓋率衰減，避免遠景閃爍。
@@ -126,6 +132,7 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
             : `
         float rotted=rim*(1.-chip)*.46+streak*.27;
         float algae=smoothstep(.47,.83,chip*.37+stain*.58+run*.18)*splash;
+        rotted*=grime;algae*=grime;
         diffuseColor.rgb*=1.-range*rotted;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.064,.083,.019)*(.68+grain),algae*range*.76);
         diffuseColor.rgb+=vec3(.082,.063,.041)*rim*chip*range;`
@@ -135,12 +142,17 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
           );
       }
       if (paved) {
+        s.vertexShader = 'varying float aloft;\n' + s.vertexShader.replace('vec2 uvM=', 'aloft=step(270.,stand.y);vec2 uvM=');
+        s.fragmentShader = 'varying float aloft;\n' + s.fragmentShader;
         // 依鋪石實際分格調整顏色與粗糙度，投影不足一像素的接縫退至平均值。
         s.fragmentShader = s.fragmentShader
           .replace(
             '#include <map_fragment>',
             `
+        vec3 laid=diffuseColor.rgb;
         #include <map_fragment>
+        // 街上的石面常年刷洗，原圖的深色斑只留六成。塔樓裡照舊。
+        diffuseColor.rgb=mix(laid*vec3(.7,.66,.6),diffuseColor.rgb,mix(.58,1.,aloft));
         vec2 course=vec2(vMapUv.x,1.-vMapUv.y)*vec2(${nx}.0,${ny}.0);
         vec2 footprint=max(fwidth(course),vec2(.00001));
         course.x+=.5*mod(floor(course.y),2.);
@@ -154,7 +166,7 @@ export function paint(type, scale, rough = 0.78, metalness = 0.02, options = {})
         float wear=texture2D(bumpMap,vMapUv*.367+vec2(.73,.252)).r;
         float intensity=${type === 'paving' ? '1.0' : '.38'};
         vec3 tint=mix(vec3(.84,.86,.91),vec3(1.12,1.01,.91),grey);
-        diffuseColor.rgb*=mix(vec3(1.),tint*(.77+.57*seed)*(1.-.318*joint),closeRange*intensity);
+        diffuseColor.rgb*=mix(vec3(1.),tint*mix(.84+.38*seed,.77+.57*seed,aloft)*(1.-mix(.3,.318,aloft)*joint),closeRange*intensity);
         diffuseColor.rgb*=mix(.84,1.13,wear);
         `,
           )

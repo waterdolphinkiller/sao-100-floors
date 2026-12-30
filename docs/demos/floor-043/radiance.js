@@ -1,7 +1,7 @@
 import { T } from './kit.js';
 import { bounce } from './crew.js';
 import { ready, shelf, single, fetchLight } from './light.js';
-import { moonlit } from './sky.js';
+import { moonlit, gloom } from './sky.js';
 import { NX, NY, NZ, W, H, D } from './bounce.js';
 import { step, tower, gate as waterGate } from './layout.js';
 import { views } from './views.js';
@@ -203,6 +203,7 @@ export function probes(scene, footY = () => 0) {
       probeSize: { value: new T.Vector3() },
       probeTransform: { value: new T.Matrix4() },
       worldInverse: { value: new T.Matrix4() },
+      gloom,
       probeGain: { value: 1 },
       // 跟著鏡頭走的第二份。probeMix 從 0 到 1 時由前一份換成這一份。
       radianceNext: { value: null },
@@ -231,6 +232,8 @@ export function probes(scene, footY = () => 0) {
     };
   // 夜裡的光偏藍，仍歸入點燈的那一套。預先算好的只有日暮版，取用時調暗；其餘當場照月光算。
   const lampTime = () => !!moonlit.value || keyLight.color.b < 0.24;
+  // 塔裡和天坑不取樣，直接用天光。天坑的地形會動，算好的也不準。
+  const bare = (id) => ['T02', 'T03', 'T04'].includes(id);
   const regionKey = (id) => id + '-' + lampTime() + scene.userData.lightRegion + (moonlit.value ? '-night' : '');
   // 取出局部體素和光源。之後的追蹤不再讀取場景，可以交給背景執行緒。
   // 走到沒有專屬範圍的地方時，以鏡頭為中心取樣。站得越高，範圍越大。
@@ -270,9 +273,7 @@ export function probes(scene, footY = () => 0) {
               : 48;
     const span = free
       ? [range, range * 0.62, range]
-      : ['T02', 'T03'].includes(id)
-        ? [54, 27, 56]
-        : id === 'T01'
+      : id === 'T01'
           ? [96, 114, 88]
           : id === 'S06'
             ? [64, 29, 118]
@@ -292,9 +293,7 @@ export function probes(scene, footY = () => 0) {
       .addScaledVector(camera.getWorldDirection(new T.Vector3()), range * 0.233);
     const start = free
       ? [anchor.x - range / 2, anchor.y - range * 0.23, anchor.z - range / 2]
-      : ['T02', 'T03'].includes(id)
-        ? [-27, 337, -tower - 28]
-        : id === 'T01'
+      : id === 'T01'
           ? [-48, -4, -tower - 44]
           : id === 'S06'
             ? [-32, -2, -waterGate]
@@ -431,7 +430,7 @@ export function probes(scene, footY = () => 0) {
       uniforms.worldInverse.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
       const key = regionKey(id);
       // 停在入口時切換日暮或夜晚，這個機位的那一份在背景算好再換上。
-      if (!roamed && !cache.has(key) && !adopt(key, camera, id) && !solving.has(key) && !failed.has(key))
+      if (!roamed && !bare(id) && !cache.has(key) && !adopt(key, camera, id) && !solving.has(key) && !failed.has(key))
         solving.set(
           key,
           gain(key, camera, id, () => regionKey(id) === key)
@@ -444,14 +443,14 @@ export function probes(scene, footY = () => 0) {
               wake();
             }),
         );
-      const own = roamed ? null : cache.get(key);
+      const own = roamed || bare(id) ? null : cache.get(key);
       let next = null;
       if (own) own.seat ??= camera.position.clone();
       if (own && (inBox(own, camera.position) || own.seat.distanceTo(camera.position) < 12)) {
         // 進場的地方有現成的一份，優先採用。
         next = own.field ??= { tex: own.tex, unit: own.unit, span: own.span };
         own.field.gain = moonlit.value && shelf(id, true) ? 0.3 : 1;
-      } else if (id !== 'T04' && (roamed || own || failed.has(key)) && camera.position.y - footY(camera.position) < 90) stream(camera, lampTime() + '-' + moonlit.value + '-' + aspect());
+      } else if (!bare(id) && (roamed || own || failed.has(key)) && camera.position.y - footY(camera.position) < 90) stream(camera, lampTime() + '-' + moonlit.value + '-' + aspect());
       if (next && next !== active && next !== coming) {
         // 剛進場直接換上，途中走回來才漸變。
         if (!active || !roaming) [active, coming] = [next, null];
@@ -467,8 +466,7 @@ export function probes(scene, footY = () => 0) {
         drop(active);
         [active, coming] = [coming, null];
       }
-      // 塔裡走動時不取樣，直接用天光。
-      load(id === 'T04' ? null : active, '');
+      load(bare(id) ? null : active, '');
       load(coming, 'Next');
       uniforms.probeMix.value = coming ? mix : 0;
       return !!coming;
@@ -491,7 +489,7 @@ export function probes(scene, footY = () => 0) {
 export const probeShader = `
 uniform highp sampler3D radianceVolume,directionVolume,skyVolume,radianceNext,directionNext,skyNext;
 uniform vec3 probeSize,probeSizeNext;
-uniform float probeGain,probeGainNext,probeMix;
+uniform float probeGain,probeGainNext,probeMix,gloom;
 uniform mat4 probeTransform,probeTransformNext,worldInverse;
 vec3 diffuseField(vec3 color,vec2 uv){
  vec4 seat=worldInverse*vec4(uv*2.-1.,texture2D(surface,uv).r*2.-1.,1.);
@@ -513,7 +511,8 @@ vec3 diffuseField(vec3 color,vec2 uv){
  vec3 farther=samplePos+n*vec3(.022,.046,.02);
  vec4 light=mix(FIELD(radianceVolume,radianceNext,farther),FIELD(radianceVolume,radianceNext,samplePos),moment.w);
  vec3 axis=(moment.xyz*255.-128.)/127.;
- vec3 indirectDiffuse=light.rgb*.5*gain*clamp(1.+1.52*dot(axis,n),.28,1.88);
+ // 陰天沒有曬熱的牆和地，回光弱一些。
+ vec3 indirectDiffuse=light.rgb*.5*gain*(1.-.32*gloom)*clamp(1.+1.52*dot(axis,n),.28,1.88);
  vec3 approxAlbedo=sqrt(clamp(color*1.35,0.,1.));
  float luma=dot(color,vec3(.2126,.7152,.0722));
  vec4 sky=FIELD(skyVolume,skyNext,samplePos);
