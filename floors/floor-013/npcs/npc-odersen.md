@@ -8,6 +8,7 @@ faction_or_guild: "灰窯鎮鍛造鋪（位置待與層主確認）"
 is_ai_npc: true
 ai_assisted: true
 ai_role: "人類作者定角色設定；AI 協助整理成模板格式，待作者逐字審校"
+human_reviewed: false
 ---
 
 # 🧑‍🎨 人物檔案：鐵匠・歐德森【本計畫原創】

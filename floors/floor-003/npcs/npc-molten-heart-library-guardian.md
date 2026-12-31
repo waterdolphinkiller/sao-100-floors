@@ -6,8 +6,11 @@ role: "中立精靈圖書館的主看守者 / 木劍試煉主持者（本計畫�
 home_floor: 3
 faction_or_guild: "不屬於任何陣營的中立精靈；不加入精靈戰爭"
 is_ai_npc: true
+appears_when:
+  requires_flags: ["flag_f003_molten_heart_library_emerged"]
 ai_assisted: true
 ai_role: "人類作者定角色設定；AI 協助整理成第 3 層 NPC 卡格式，待作者逐字審校"
+human_reviewed: false
 ---
 
 # 🧑‍🎨 人物檔案：厄爾維爾（Eldvel）【本計畫原創】
@@ -40,10 +43,10 @@ ai_role: "人類作者定角色設定；AI 協助整理成第 3 層 NPC 卡格�
 ## 4. 在《熔心龍騎》中的作用
 - **出場**：隨圖書館出現。圖書館在第 13 層開放、且玩家完成第 3 層精靈戰役（`flag_f003_elfwar_side_dark` 或 `flag_f003_elfwar_side_forest`）後才出現。
 - **木劍試煉**：由厄爾維爾主持，與手持木劍的守看者對打，單手直劍熟練度須達到 350；若開始時已超過 350，則須再提升 100。
-- **攻擊守看者**：攻擊者個人評價崩盤，並寫入 `flag_molten_heart_guardian_attacked`，該存檔之後的木劍試煉變難。
+- **攻擊守看者**：攻擊者個人評價崩盤，並寫入 `flag_f003_molten_heart_guardian_attacked`，該存檔之後的木劍試煉變難。
 
-## 5. 出現條件的格式限制
-`systems/cardinal/CONVERSION.md` 的結構化 `appears_when: {requires_flags: [...]}` 只接受本層任務宣告過的旗標，所列旗標須全部成立。「第 13 層開放」是存檔的 `progression.unlocked_floors`，不是旗標；兩個精靈戰役旗標是二選一，同時列入會變成永遠無法成立。因此本卡暫不寫 `appears_when`，出現條件先以上方文字寫明，結構化寫法待維護者與第 3 層層主確認。
+## 5. 出現條件的格式
+本卡以 `appears_when` 要求 `flag_f003_molten_heart_library_emerged`，厄爾維爾只在圖書館出現後登場。圖書館出現所需的「第 13 層開放」及「完成精靈戰役任一方」，由第一幕任務檔的觸發條件說明，交由敘事者判斷。
 
 ## 6. AI NPC 人格卡（供未來對話/模擬引擎使用）
 ```yaml
