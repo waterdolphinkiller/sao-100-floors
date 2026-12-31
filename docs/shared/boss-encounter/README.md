@@ -14,7 +14,7 @@ python -m http.server 8000 --directory docs
 node --test "docs/shared/boss-encounter/tests/*.test.mjs" docs/demos/floor-015/boss-settlement.test.mjs docs/demos/floor-061/tests/n02-rewards.test.mjs
 ```
 
-- `/demos/floor-061/` 沿原路前往迷宮區、進入王房並開始戰鬥。全息投影為預設，使用 `?bossSkin=white` 切換白色浮列。
+- `/demos/floor-061/` 從右下選單的「系統外觀」切換並記住本層的 S54 皮膚，再前往迷宮區、進入王房並開始戰鬥。全息投影為預設，`?skin=white` 可暫時預覽白色浮列，舊網址 `?bossSkin=white` 仍可使用。
 - `/demos/floor-015/boss.html` 開啟第 15 層原 Boss 廳。白色浮列與全息投影跟隨 S54，可用 `?skin=white` 或 `?skin=holo` 預覽。
 - `/shared/boss-encounter/test-gym.html` 可以演練受擊、破格、轉階、擊破、寫入失敗及重複提交結算。它使用隔離的記憶體存檔，測試獎勵只做交易驗證。
 
@@ -23,13 +23,15 @@ node --test "docs/shared/boss-encounter/tests/*.test.mjs" docs/demos/floor-015/b
 - 當前血條顯示單段生命，`×N` 是剩餘段數，底下索引同時表示剩餘與已破的段。用文字和數量保留色弱／減少動態時的讀法。
 - 受擊時血量先下切，差值殘影停約 150 ms，再收至當前值。破格只放一次六片 HUD 碎片，空軌在擊破後仍可辨認。轉階更新標籤並做一次短淡入；無連續閃光。HUD 的減少動態模式關閉殘影、位移和碎片。
 - `createBossEncounter({ max, bars, phases })` 消費戰鬥端的生命與階段，不重新裁定傷害。第 61 層普通／困難的轉階界線由原戰鬥邏輯送入。重開用 `reset()`，換場時隱藏既有標題區。掛載後用 `mountBossHud(parent, { name, locale })` 顯示狀態快照，卸載時用 `dispose()`。
-- 顏色沿用 S54 的 `--us-*` 介面變數，文字為深色。第 61 層使用湖青作為識別色，血量危急由暖紅、剩餘段數和文字共同表示。
+- 顏色與全息外框沿用 S54 的 `--us-*` 介面變數，在設定切換後跟著頁面更新。第 61 層使用湖青作為識別色，血量危急由暖紅、剩餘段數和文字共同表示。血槽採 45° 切角。啟用系統減少動態或在 `body` 設定 `class="still"` 時，HUD 快照仍即時更新，播放中的殘影、階段動效及碎片會取消。
 
 ## 共用結算窗與換皮
 
 結算窗使用原生 `<dialog>`，開啟時鎖住背景焦點，關閉時瀏覽器還原焦點。每層提供實際參戰成員、需要的統計、可用操作與存檔回執。名單可空、單人或多人。沒有資料的區塊會收起，有首通紀錄但沒有新增物品時只顯示文字回執。
 
 在樓層頁面載入 `ui-skin/skin.css`、`ui-skin/holo.css` 和 `boss-encounter/boss-results.css`，再準備 `<dialog id="boss-result"></dialog>`。S54 設定頁已接好的樓層沿用原有皮膚選擇。以下把顯示、交易與操作接到樓層既有程式。
+
+全息款進場先展開光線與標題，接著顯示統計和隊伍。白色款短淡入。回執在確定發放且有資料可顯示時展開一次細線，等待、失敗和已領取使用靜態文字。系統減少動態與 `body.still` 都會略過入場及回執動效，內容和操作會立即顯示。第 61 層的彩窗保留自己的進場與隊伍排版，同樣遵守減少動態偏好。
 
 ```js
 import { createBossResults } from '../../shared/boss-encounter/boss-results.mjs';
@@ -56,7 +58,7 @@ results.receipt({ status: 'committed', items: [{ name: '碎潮曲刃', qty: 1 }]
 
 回執可為 `pending`、`committed`、`claimed`、`failed`、`unavailable`、`replaced` 或 `practice`，也可省略整個區塊。交易可以安全重試時才傳 `{ status: 'failed', retry: true }`。`createBossResults` 顯示回執和發出按鍵事件，寫入權仍在原本的存檔模組。為防場景重開後遲到的回執覆蓋新結果，呼叫方按本次戰鬥識別更新。
 
-層主僅需改配色時，可在自己的對話框上設定 `--boss-result-accent`、`--boss-result-paper`、`--boss-result-ink`、`--boss-result-muted`、`--boss-result-line` 或 `--boss-result-radius`。自訂排版可傳 `theme: { render(dialog, view) }`，接收同一份姓名、統計與獎勵資料，標題用 `h2`，按鈕用 `data-boss-action`，首個焦點用 `data-boss-primary`。回執放在 `data-boss-receipt` 裡，提供 `data-boss-receipt-status`、`data-boss-receipt-items` 和選用的重試按鈕。第 61 層的 `fightend.js` 是保留原圖框、角色窗與入場動畫的完整換皮範例。
+層主僅需改配色時，可在自己的對話框上設定 `--boss-result-accent`、`--boss-result-paper`、`--boss-result-ink`、`--boss-result-muted`、`--boss-result-line` 或 `--boss-result-radius`。自訂排版可傳 `theme: { render(dialog, view) }`，接收同一份姓名、統計與獎勵資料，標題用 `h2`，按鈕用 `data-boss-action`，首個焦點用 `data-boss-primary`。回執放在 `data-boss-receipt` 裡，提供 `data-boss-receipt-status`、`data-boss-receipt-items` 和選用的重試按鈕。共用渲染器更新回執容器的 `data-state`，主題可用此屬性顯示不同狀態。第 61 層的 `fightend.js` 是保留原圖框、角色窗與入場動畫的完整換皮範例。
 
 ## 戰鬥接入
 

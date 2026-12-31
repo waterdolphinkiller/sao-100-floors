@@ -60,6 +60,7 @@ export function paintBossReceipt(dialog, view) {
   const root = dialog.querySelector('[data-boss-receipt]');
   if (!root) return;
   root.hidden = !view.receipt.visible;
+  root.dataset.state = view.receipt.state ?? '';
   const status = root.querySelector('[data-boss-receipt-status]');
   const title = root.querySelector('[data-boss-receipt-title]');
   const items = root.querySelector('[data-boss-receipt-items]');

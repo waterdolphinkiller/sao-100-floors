@@ -1,7 +1,6 @@
 /* ai_assisted: true · human_reviewed: false */
 #king.n02-king {
   top: max(1rem, calc(env(safe-area-inset-top, 0px) + .65rem));
-  --us-accent: #477f71;
 }
 #king.n02-king .n02-track { margin: 0; }
 #king.n02-king .n02-difficulty { display: none; }
@@ -33,3 +32,4 @@
 @media (prefers-reduced-motion: reduce) {
   #king.n02-king { transition: none !important; }
 }
+body.still #king.n02-king { transition: none !important; }

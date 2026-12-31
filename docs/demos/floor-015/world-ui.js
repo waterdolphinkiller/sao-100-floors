@@ -16,7 +16,7 @@ import {
 import { phoneReady } from './phone-ready.js';
 import { HEROES } from './hero-cast.js';
 import { glyph, paintGlyphs } from '../../shared/ui-skin/glyphs.js';
-import { floorSkin } from './floor-skin.js';
+import { floorSkin, readUiPrefs, UI_PREFS_KEY } from './floor-skin.js';
 import { createCraftDialog, enhanceLevel, enhanceMult, yieldOf, HAND_BONUS, MAX_ENHANCE } from './world-crafts.js';
 import { launchLinkStartLogin } from '../../shared/link-start-login.js';
 import { initSaoVfx } from '../../sao-vfx.js';
@@ -100,9 +100,7 @@ const radarCtx = $('radar-canvas').getContext('2d');
 const damageLayer = $('damage-layer');
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const PREFS_KEY = 'f015.ui.prefs.v1';
-let savedPrefs = {};
-try { savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch {}
+const savedPrefs = readUiPrefs();
 
 const prefs = {
   quality: Object.hasOwn(quality, savedPrefs.quality) ? savedPrefs.quality : 'auto',
@@ -117,7 +115,7 @@ const prefs = {
 };
 
 function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+  try { localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs)); } catch {}
 }
 
 let playerName = 'KIRITO';

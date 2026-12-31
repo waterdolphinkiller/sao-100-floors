@@ -59,6 +59,10 @@ body.fighting:has(#fight.over) #king { opacity: 0 !important; transition: opacit
 @media (prefers-reduced-motion: no-preference) {
   #fight .end.on .fe { animation: feUp .55s cubic-bezier(.2, .8, .25, 1) both; } #fight .end.on .feHd { animation: feIn .45s ease-out .22s both; } #fight .end.on .fePl li { animation: feIn .42s ease-out calc(.36s + var(--i) * .09s) both; } #fight .end.on .feBr s u { animation: feGrow .7s cubic-bezier(.2, .75, .25, 1) calc(.62s + var(--i) * .09s) both; } #fight .end.on .feCw { animation: feDrop .4s cubic-bezier(.3, 1.5, .5, 1) 1.02s both; } #fight .end.on .feMd { animation: feIn .42s ease-out .62s both; } #fight .end.on .feLA { animation: feIn .45s ease-out .84s both; } #fight .end.on .feBt { animation: feIn .38s ease-out .6s both; }
   #fight .end.on .feRay { animation: feIn0 1.2s ease-out .5s both, feSpin 120s linear infinite; } }
+@media (prefers-reduced-motion: reduce) {
+  #fight .end, #fight .end.on { transition: none; }
+}
+body.still #fight .end, body.still #fight .end * { animation: none !important; transition: none !important; }
 @keyframes feUp { from { opacity: 0; transform: translateY(2.2em) scale(.975); } to { opacity: 1; transform: none; } } @keyframes feIn { from { opacity: 0; transform: translateY(.7em); } to { opacity: 1; transform: none; } } @keyframes feIn0 { from { opacity: 0; } to { opacity: 1; } } @keyframes feGrow { from { transform: scaleX(0); } to { transform: none; } } @keyframes feDrop { from { opacity: 0; transform: translateY(-1em) scale(1.2); } to { opacity: 1; transform: none; } } @keyframes feSpin { to { transform: rotate(360deg); } }`;
 
 const TINT = { kirito: ['#2C5C8E', '#0A1A36'], asuna: ['#9A4A3E', '#2A1018'], yuuki: ['#6A48A8', '#1A1038'] };   // 三扇小窗的玻璃颜色
@@ -136,12 +140,14 @@ export function buildEnd({ who, lang = 'zh', end, fmt, onEnd }) {
 
   // 数字往上跑，减少动态模式直接显示最终值。
   function count(root) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const quiet = () => reduced.matches || root.ownerDocument.body.classList.contains('still');
+    if (quiet()) return;
     const nums = [...root.querySelectorAll('[data-n]')].map(s => ({ s, v: +s.dataset.n, f: s.dataset.f, d: s.closest('li') ? 0.45 : 0.66, w: 0.75, old: s.textContent }));
     const t0 = performance.now();
     const put = (q, x) => { if (x !== q.old) q.s.textContent = q.old = x; };
     const go = () => {
-      const t = (performance.now() - t0) / 1000;
+      const t = quiet() ? Infinity : (performance.now() - t0) / 1000;
       let running = false;
       for (const q of nums) {
         const k = Math.min(1, Math.max(0, (t - q.d) / q.w)), z = 1 - (1 - k) ** 3, v = q.v * z;

@@ -7,9 +7,9 @@ const PHASES = {
   en: ['Skimming the lake', 'Petals over the lake', 'Stained-wing frenzy'],
 };
 
-export function buildN02Bar({ renderer, root, name, lang, skin }) {
+export function buildN02Bar({ renderer, root, name, lang }) {
   const doc = root.ownerDocument;
-  for (const file of ['../../shared/ui-skin/skin.css', '../../shared/ui-skin/holo.css', '../../shared/boss-encounter/boss-hud.css', './n02-bar.css']) {
+  for (const file of ['../../shared/boss-encounter/boss-hud.css', './n02-bar.css']) {
     const url = new URL(file, import.meta.url).href;
     if ([...doc.styleSheets].some(sheet => sheet.href === url)
         || [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => link.href === url)) continue;
@@ -18,7 +18,6 @@ export function buildN02Bar({ renderer, root, name, lang, skin }) {
     link.href = url;
     doc.head.append(link);
   }
-  root.dataset.uiSkin = skin === 'white' ? 'white' : 'holo';
   root.classList.add('n02-king');
   const english = lang === 'en';
   const phases = english ? PHASES.en : PHASES.zh;

@@ -131,8 +131,7 @@ export function buildBossRoom({ renderer, camera, who, lang = 'zh', lo = false, 
     el.id = 'king';
     el.setAttribute('aria-hidden', 'true');
     D.body.appendChild(el);
-    const params = new URLSearchParams(location.search);
-    bar = buildN02Bar({ renderer, root: el, name: KING_NAME, lang, skin: params.get('bossSkin') });
+    bar = buildN02Bar({ renderer, root: el, name: KING_NAME, lang });
   }
 
   const arc = hud ? buildHpArc({ renderer, name: KING_NAME, lang, tick: (k) => (typeof k === 'number' ? say('hpbar', k) : say('hp' + k)) }) : null;   // 出场最后：头顶的菱形、名字，七条血弯弯地绕在王右边，再飞到上面变成平常的血条（kingbar.js）

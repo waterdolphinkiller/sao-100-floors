@@ -264,7 +264,7 @@
     import { enhanceLevel } from './world-crafts.js';
     import { HEROES, savedHero } from './hero-cast.js';
     import { paintGlyphs } from '../../shared/ui-skin/glyphs.js';
-    import { floorSkin } from './floor-skin.js';
+    import { floorSkin, readUiPrefs, UI_PREFS_KEY } from './floor-skin.js';
     import { FALCHION } from './boss-settlement.js?v=1';
     import { createBossResults } from '../../shared/boss-encounter/boss-results.mjs';
     import { phoneReady } from './phone-ready.js';
@@ -377,6 +377,11 @@
     const urlLang = new URLSearchParams(location.search).get('lang');
     let lang = urlLang === 'en' ? 'en' : (urlLang === 'zh' ? 'zh' : (localStorage.getItem('sao_f015_lang') === 'en' ? 'en' : 'zh'));
     const skin = floorSkin({ lang });
+    const syncQuietUi = () => document.body.classList.toggle('still', readUiPrefs().quiet === true);
+    syncQuietUi();
+    window.addEventListener('storage', (event) => {
+      if (event.key === UI_PREFS_KEY || event.key === null) syncQuietUi();
+    });
     const BOSS_I18N = {
       zh: {
         title: 'Floor 015 Boss 3D 實機試玩：斷潮重螯・克萊斯 | SAO 100 Floors',

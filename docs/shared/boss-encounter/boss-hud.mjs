@@ -10,7 +10,9 @@ const visualPct = ratio => ratio > 0 ? Math.max(1, Math.round(ratio * 100)) : 0;
 export function mountBossHud(parent, { name, locale = 'zh' }) {
   const doc = parent.ownerDocument;
   const wording = labels[locale] ?? labels.zh;
-  const slow = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const browser = doc.defaultView;
+  const slow = browser?.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const quiet = () => Boolean(slow?.matches || doc.body?.classList.contains('still'));
   const root = doc.createElement('section');
   root.className = 'n02-boss';
   root.setAttribute('aria-label', name);
@@ -48,6 +50,13 @@ export function mountBossHud(parent, { name, locale = 'zh' }) {
     trail.getAnimations?.().forEach(motion => motion.cancel());
     fracture.replaceChildren();
   }
+
+  function syncMotion() {
+    if (quiet()) clearMotion();
+  }
+  slow?.addEventListener('change', syncMotion);
+  const observer = browser?.MutationObserver && new browser.MutationObserver(syncMotion);
+  if (doc.body) observer?.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
 
   function shatter() {
     for (const motion of spark.splice(0)) motion.cancel();
@@ -94,10 +103,10 @@ export function mountBossHud(parent, { name, locale = 'zh' }) {
       live.textContent = '';
     }
     if (view.phaseChanged || view.defeated) live.textContent = view.defeated ? wording.end : label;
-    if (!shown || slow?.matches || view.reset) return;
+    if (!shown || quiet() || view.reset) return;
     if (view.breakCount) shatter();
     else if (view.previousShare > view.share && trail.animate) {
-      const from = new doc.defaultView.DOMMatrixReadOnly(doc.defaultView.getComputedStyle(trail).transform).a;
+      const from = new browser.DOMMatrixReadOnly(browser.getComputedStyle(trail).transform).a;
       trail.getAnimations().forEach(motion => motion.cancel());
       trail.animate([
         { transform: `scaleX(${Math.max(from, view.previousShare)})` },
@@ -123,6 +132,11 @@ export function mountBossHud(parent, { name, locale = 'zh' }) {
       root.toggleAttribute('data-inactive', !active);
       if (!shown) clearMotion();
     },
-    dispose() { clearMotion(); root.remove(); },
+    dispose() {
+      observer?.disconnect();
+      slow?.removeEventListener('change', syncMotion);
+      clearMotion();
+      root.remove();
+    },
   };
 }
