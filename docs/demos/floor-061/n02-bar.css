@@ -1,0 +1,35 @@
+/* ai_assisted: true · human_reviewed: false */
+#king.n02-king {
+  top: max(1rem, calc(env(safe-area-inset-top, 0px) + .65rem));
+  --us-accent: #477f71;
+}
+#king.n02-king .n02-track { margin: 0; }
+#king.n02-king .n02-difficulty { display: none; }
+#king.n02-king.hard .n02-difficulty {
+  position: absolute;
+  inset: auto 1rem -.9rem auto;
+  display: block;
+  padding: .08rem .5rem;
+  background: #66282d;
+  color: #fff2e8;
+  font: 700 .69rem/1.3 var(--us-font, system-ui, sans-serif);
+}
+/* 較窄視窗把血條留在隊伍與小地圖之間。 */
+@media (min-width: 701px) and (max-width: 1140px) {
+  body.fighting:has(#fight:not(.touch)) #king.n02-king { left: calc(50% + 4.25rem); }
+  body.fighting:has(#fight:not(.touch)) #king.n02-king .n02-boss {
+    inline-size: min(38.5rem, calc(100vw - 38.5rem));
+  }
+}
+@media (max-width: 700px) {
+  body.fighting:has(#fight:not(.touch)) #king.n02-king { top: 12rem; }
+  body.fighting:has(#fight:not(.touch)) #king.n02-king .n02-boss {
+    inline-size: min(26rem, calc(100vw - 2rem));
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  body.fighting:has(#fight.touch) #king.n02-king .n02-boss { inline-size: min(25rem, 44vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #king.n02-king { transition: none !important; }
+}

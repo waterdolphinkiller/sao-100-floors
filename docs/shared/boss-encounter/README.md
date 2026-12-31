@@ -1,0 +1,40 @@
+---
+ai_assisted: true
+human_reviewed: false
+---
+
+# N02 共用首領戰鬥與結算
+
+對應 [#958 N02](https://github.com/waterdolphinkiller/sao-100-floors/issues/958)。第 61 層漣漪蜻王從原王房入口使用。現有招式、傷害、王的 3D 登場、環形血量與碎裂演出均由樓層負責。
+
+## 開啟與復測
+
+```sh
+python -m http.server 8000 --directory docs
+node --test "docs/shared/boss-encounter/tests/*.test.mjs" "docs/demos/floor-061/tests/n02-rewards.test.mjs"
+```
+
+- `/demos/floor-061/` 沿原路前往迷宮區、進入王房並開始戰鬥。全息投影為預設，使用 `?bossSkin=white` 切換白色浮列。
+- `/shared/boss-encounter/test-gym.html` 可以演練受擊、破格、轉階、擊破、寫入失敗及重複提交結算。它使用隔離的記憶體存檔，測試獎勵只做交易驗證。
+
+## UI 與層主接入
+
+- 當前血條顯示單段生命，`×N` 是剩餘段數，底下索引同時表示剩餘與已破的段。用文字和數量保留色弱／減少動態時的讀法。
+- 受擊時血量先下切，差值殘影停約 150 ms，再收至當前值。破格只放一次六片 HUD 碎片，空軌在擊破後仍可辨認。轉階更新標籤並做一次短淡入；無連續閃光。HUD 的減少動態模式關閉殘影、位移和碎片。
+- `createBossEncounter({ max, bars, phases })` 消費戰鬥端的生命與階段，不重新裁定傷害。第 61 層普通／困難的轉階界線由原戰鬥邏輯送入。重開用 `reset()`，換場時隱藏既有標題區。掛載後用 `mountBossHud(parent, { name, locale })` 顯示狀態快照，卸載時用 `dispose()`。
+- 顏色沿用 S54 的 `--us-*` 介面變數，文字為深色。第 61 層使用湖青作為識別色，血量危急由暖紅、剩餘段數和文字共同表示。
+
+## 戰鬥接入
+
+- `createBossPoise({ limit, growth, recovery })` 接受有效命中累積。戰鬥端在安全時機呼叫 `break()`，觸發當層失衡演出。階段切換清空當前累積，重戰恢復初始門檻。
+- `createBossParry({ window, cooldown })` 用戰鬥時鐘的半開區間判定一次合格且面向的命中。第 61 層使用 G／觸控「彈反」，生效 0.16 秒，冷卻 0.85 秒。可彈的是雙爪重拍、衝咬、掌中星團與潮汐重壓的直接接觸。其他判定沿用原來的閃避與站位。
+- `resolveBodyPush()` 輸出每秒水平推離速度。正中心重疊時沿王的朝向出力。`stepBossMovement()` 分小步交碰撞條件確認，堵住時嘗試沿軸滑動。第 61 層用王房牆、柱、碎石與王身的碰撞資料約束普通移動、閃避和受擊推離。
+- `bossLastAttack()` 記下讓正血量變成零的實際命中者，當刻操作的角色屬於玩家，其餘角色屬於 AI。切人、繪製碎裂與打開結果窗不再改判尾刀。
+
+## 結算與 The Seed 接點
+
+`settleBossVictory(save, { bossId, defeated, winner, award, awardLastAttack })` 用 S06 的 `claimReward` 在同一筆交易記錄首通、下一層解鎖與獎勵。S06 依樓層分隔 `boss.<bossId>` 和 `boss-la.<bossId>`。一次提交兩筆領取時，只要任何發放拋錯或回傳 `false`，整筆回滾。兩種獎勵都已領取時不寫入新版本。S06 的既有 `cleared_bosses` 保留樓層陣列契約，個別 Boss 的重複防護讀 `reward_claims`。
+
+第 61 層沿用 `boss-floor-061`。首通發放三片漣漪膜翅片並解鎖第 62 層，玩家尾刀另發放一把湖光。AI 尾刀能完成首通，之後玩家可重戰取得湖光。瀏覽器寫入成功才在原結算窗確認，寫入失敗時可重試。原有 `?bot` 錄影入口只演練。已持有湖光的存檔保留原物品與耐久。
+
+[The Seed #28 的交易分工](https://github.com/waterdolphinkiller/the-seed/issues/28#issuecomment-8247705836)仍在上游追蹤，第 61 層使用本地 S06。

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant" data-ui-skin="holo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <title>漣漪蜻王 · 首領介面試驗</title>
+  <link rel="stylesheet" href="../ui-skin/skin.css">
+  <link rel="stylesheet" href="../ui-skin/holo.css">
+  <link rel="stylesheet" href="./boss-hud.css">
+  <link rel="stylesheet" href="./test-gym.css">
+</head>
+<body>
+  <header>
+    <p>艾恩葛朗特 · 第 61 層</p>
+    <h1>首領介面試驗</h1>
+    <div class="looks" role="group" aria-label="介面風格">
+      <button type="button" data-look="holo" aria-pressed="true">全息投影</button>
+      <button type="button" data-look="white" aria-pressed="false">白色浮列</button>
+    </div>
+  </header>
+  <main>
+    <section class="arena" aria-label="漣漪蜻王的血條預覽">
+      <div class="mount"></div>
+      <button type="button" class="lighting" aria-pressed="false">明亮背景</button>
+    </section>
+    <section class="controls" aria-label="演練操作">
+      <div class="controls-head">
+        <h2>演練操作</h2>
+        <p>數值為測試輸入，結算使用隔離的記憶體存檔。</p>
+      </div>
+      <div class="actions">
+        <button type="button" data-act="hit">受擊</button>
+        <button type="button" data-act="break">破一格</button>
+        <button type="button" data-act="phase">下一階段</button>
+        <button type="button" data-act="defeat">擊破</button>
+        <button type="button" data-act="settle">提交結算</button>
+        <button type="button" data-act="fail">模擬寫入失敗</button>
+        <button type="button" data-act="reset">重設</button>
+      </div>
+      <p id="receipt" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="./test-gym.mjs"></script>
+</body>
+</html>

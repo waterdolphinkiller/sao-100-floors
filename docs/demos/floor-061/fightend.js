@@ -48,6 +48,11 @@ body.fighting:has(#fight.over) #king { opacity: 0 !important; transition: opacit
 /* 横放的手机、很矮的窗：左边标题和尾刀奖励，右边人、数字、按钮（两边的盒子拆掉，直接排进三行两栏） */
 @media (min-aspect-ratio: 5/4) and (max-height: 720px) { #fight .fe { --w: 54em; display: grid; grid-template-columns: 16.300em 1fr; grid-template-rows: auto auto auto; align-content: center; column-gap: 1.3em; row-gap: .5em; align-items: center; height: 25.300em; padding: 3.5em 2.7em 2em 2.8em; font-size: min(calc(100vh / 25.900), calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 55)); font-size: min(calc(100dvh / 25.900), calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 55)); } #fight .feGl { ${glass('w')} } #fight .feFr { ${frame('w', 'fe_wide')} } #fight .feLf, #fight .feRt { display: contents; } #fight .feHd { grid-area: 1 / 1 / 3 / 2; } #fight .end.bad .feHd { grid-area: 1 / 1 / 4 / 2; } #fight .fePl { grid-area: 1 / 2; } #fight .feMd { grid-area: 2 / 2; } #fight .feBt { grid-area: 3 / 2; } #fight .feLA { grid-area: 3 / 1; } #fight .feHd h2 { font-size: 2.36em; } #fight .feHd h2.la { font-size: 1.84em; letter-spacing: .005em; } #fight .feHd .feKg { font-size: 1.04em; letter-spacing: .06em; margin-right: -.06em; white-space: normal; } #fight .feHd p { font-size: 1.2em; } #fight .feHd p.zh { font-size: 1.7em; } #fight .feRay { left: 11em; top: 9.4em; width: 34em; height: 34em; margin: -17em 0 0 -17em; }
   #fight .fePl { margin: 0; gap: 0 .5em; } #fight .fePl li { display: grid; grid-template-columns: 4.3em 1fr; column-gap: .45em; align-items: center; text-align: left; } #fight .feFc { width: 4.3em; margin: 0; grid-row: 1 / 4; } #fight .feFc span { background: radial-gradient(ellipse at 50% 40%, var(--g1), var(--g2) 78%); } #fight .feCw { width: 2.1em; margin-left: -1.05em; top: -.98em; } #fight .feNm { font-size: 1em; align-self: end; } #fight .feDg { font-size: 1.32em; } #fight .feBr { justify-content: start; margin: 0; align-self: start; gap: .35em; } #fight .feBr s { flex-basis: 2.9em; } #fight .feBr em { font-size: .95em; min-width: 0; } #fight .feRl { margin: .5em 0 .3em; height: .8em; } #fight .feRl svg { height: .8em; width: 1.6em; margin-left: -.8em; } #fight .feSt dd { font-size: 1.55em; } #fight .feSt dt { font-size: .98em; } #fight .feLA { height: auto; margin: 0; padding: .5em 0 .6em; flex-direction: column; gap: .25em; } #fight .feLA div { text-align: center; position: relative; z-index: 1; } #fight .feLA b { font-size: 1.6em; } #fight .feLA.en b { font-size: 1.35em; } #fight .feLA em { font-size: 1.12em; } #fight .feSd { width: 14.500em; } #fight .feBt { margin-top: 0; justify-content: flex-start; gap: 1.1em; } #fight .feBt button { font-size: 1.08em; height: 2.700em; } #fight .feBt.en { gap: .95em; } #fight .feBt.en button { min-width: 0; padding: 0 1.15em; letter-spacing: .05em; text-indent: .05em; } #fight .feHm { grid-area: 3 / 2; z-index: 1; justify-self: end; align-self: center; margin: 0; font-size: .96em; } #fight .feHm .hdP > span:first-child { display: none; } #fight .feHm .hdP button { padding: 0 .62em; min-height: 44px; letter-spacing: .06em; } #fight .end.bad .feRl { margin: .8em 0 .6em; } #fight .end.bad .feBt, #fight .end.bad .feHm { margin-top: .5em; } }
+#fight .feLA [hidden] { display: none !important; }
+#fight .feLA { height: auto; min-height: 4.2em; padding: .45em .25em; }
+#fight .feLA [data-receipt] { display: block; margin: .2em 0 0; font: 400 .9em/1.35 var(--fz); letter-spacing: .02em; }
+#fight .feLA [data-receipt] span { display: block; }
+#fight .feLA button { margin-top: .3em; min-height: 44px; color: #f5ead3; background: #142852; border: 1px solid #b6a473; cursor: pointer; }
 /* 出现：窗浮上来 → 标题 → 三个人 → 数字、条、按钮；全部不到一秒半 */
 @media (prefers-reduced-motion: no-preference) {
   #fight .end.on .fe { animation: feUp .55s cubic-bezier(.2, .8, .25, 1) both; } #fight .end.on .feHd { animation: feIn .45s ease-out .22s both; } #fight .end.on .fePl li { animation: feIn .42s ease-out calc(.36s + var(--i) * .09s) both; } #fight .end.on .feBr s u { animation: feGrow .7s cubic-bezier(.2, .75, .25, 1) calc(.62s + var(--i) * .09s) both; } #fight .end.on .feCw { animation: feDrop .4s cubic-bezier(.3, 1.5, .5, 1) 1.02s both; } #fight .end.on .feMd { animation: feIn .42s ease-out .62s both; } #fight .end.on .feLA { animation: feIn .45s ease-out .84s both; } #fight .end.on .feBt { animation: feIn .38s ease-out .6s both; }
@@ -68,7 +73,33 @@ export function buildEnd({ who, lang = 'zh', end, fmt, onEnd }) {
     const say = o.win ? T('守層王已擊破', 'Floor boss defeated') : T(`王還剩 <b>${pc}%</b> 的血`, `<b>${pc}%</b> boss HP left`), li = who.map((w, i) => { const c = TINT[w.id] || TINT.kirito; return `<li class="${i === hi ? 'top' : ''}${o.ko[i] ? ' ko' : ''}" style="--i:${i};--k:${share[i]}%;--g1:${c[0]};--g2:${c[1]}"><span class="feFc" style="--p:url('${w.pic}')"><span></span>${i === hi ? `<i class="feCw" role="img" aria-label="${T('傷害最高', 'Top damage')}"></i>` : ''}</span><b class="feNm">${T(w.name, w.en)}</b><span class="feDg">${cnt(o.dmg[i])}</span><span class="feBr"><s><u></u></s><em>${share[i]}%</em></span></li>`; }).join('');
     const st = [[T('用時', 'Time'), cnt(o.time, 't')], [T('總傷害', 'Damage'), cnt(sum)], [T('最高一擊', 'Best hit'), cnt(o.best)], [T('倒下次數', 'Falls'), cnt(o.falls)]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
     return `<div class="feDim"></div><div class="fe"><div class="feGl">${o.win ? `<div class="feRay">${RAYS}</div>` : ''}</div><div class="feFr"></div><div class="feLf"><div class="feHd"><h2 class="${EN || o.win ? 'la' : ''}">${o.win ? 'Congratulations!!' : T('再挑戰一次吧', 'Try Again')}</h2>${o.win ? `<small class="feKg">${T('第 61 層　漣漪蜻王', 'Ripplewing, guardian of Floor 61')}${o.hard ? T('・困難', ' (Hard)') : ''}</small>` : ''}<p class="${o.win && !EN ? 'zh' : ''}">${say}</p></div></div>
-<div class="feRt"><ul class="fePl">${li}</ul><div class="feMd">${RULE}<dl class="feSt">${st}</dl></div>${o.win ? `<div class="feLA${EN ? ' en' : ''}"><div><small>${T('最後一擊獎勵', 'Last Attack bonus')}</small>${EN ? '<b>Lakelight</b>' : '<b>湖光</b><em>Lakelight</em>'}</div><i class="feSd" aria-hidden="true"></i></div>` : ''}<div class="feHm"></div><div class="feBt${EN ? ' en' : ''}"><button type="button" data-a="again">${T('再打一次', 'Fight again')}</button><button type="button" data-a="leave">${T('離開', 'Leave')}</button></div></div></div>`;
+<div class="feRt"><ul class="fePl">${li}</ul><div class="feMd">${RULE}<dl class="feSt">${st}</dl></div>${o.win ? `<div class="feLA${EN ? ' en' : ''}"><div><small>${T('最後一擊', 'Last Attack')}</small><b data-winner></b><em data-receipt role="status"></em><button type="button" data-a="retry" hidden>${T('重試結算', 'Retry settlement')}</button></div><i class="feSd" aria-hidden="true" hidden></i></div>` : ''}<div class="feHm"></div><div class="feBt${EN ? ' en' : ''}"><button type="button" data-a="again">${T('再打一次', 'Fight again')}</button><button type="button" data-a="leave">${T('離開', 'Leave')}</button></div></div></div>`;
+  }
+  function receipt(value) {
+    const status = end.querySelector('[data-receipt]');
+    if (!status) return;
+    const retry = end.querySelector('[data-a="retry"]');
+    const blade = end.querySelector('.feSd');
+    const messages = [];
+    const blocked = ['replaced', 'session', 'storage'].includes(value?.reason);
+    if (value?.practice) messages.push(T('自動演練・不寫入獎勵', 'Auto practice · rewards disabled'));
+    else if (!value || value.pending) messages.push(T('正在寫入首通與獎勵', 'Saving clear and rewards'));
+    else if (value.reason === 'replaced') messages.push(T('存檔已更換，獎勵未寫入', 'Save was replaced · rewards not written'));
+    else if (blocked) messages.push(T('本次存檔無法寫入，獎勵未登記', 'Save unavailable · rewards not recorded'));
+    else if (!value.ok) messages.push(T('獎勵未存入，可重試', 'Rewards not saved · retry available'));
+    else {
+      if (value.firstClear) messages.push(T('漣漪膜翅片 ×3 · 解鎖第 62 層', 'Ripplewing Membrane ×3 · Floor 62 unlocked'));
+      if (value.lastAttack) messages.push(T('尾刀獎勵「湖光」已登記', 'Lakelight bonus recorded'));
+      if (!value.firstClear && !value.lastAttack) messages.push(T('首通已登記 · 本場無新增獎勵', 'Clear already recorded · no new rewards'));
+    }
+    status.replaceChildren(...messages.map(message => {
+      const line = end.ownerDocument.createElement('span');
+      line.textContent = message;
+      return line;
+    }));
+    if (value?.pending && !retry.hidden) retry.disabled = true;
+    else { retry.disabled = false; retry.hidden = !value || value.pending || value.ok || value.practice || blocked; }
+    blade.hidden = !value?.lastAttack;
   }
   // 数字往上跑：跑完停在写好的数字
   function count(root) {
@@ -76,7 +107,12 @@ export function buildEnd({ who, lang = 'zh', end, fmt, onEnd }) {
     const go = () => { const t = (performance.now() - t0) / 1000; let more = false; for (const q of L) { const k = Math.min(1, Math.max(0, (t - q.d) / q.w)), z = 1 - (1 - k) ** 3, v = q.v * z; put(q, q.f === 't' ? clock(v) : fmt(v)); if (k < 1) more = true; } if (more && root.classList.contains('on')) raf = requestAnimationFrame(go); else for (const q of L) put(q, q.f === 't' ? clock(q.v) : fmt(q.v)); }; go();
   }
   return {
-    show(o) { clearTimeout(tm); clearTimeout(tf); end.className = 'end' + (o.win ? '' : ' bad'); end.innerHTML = html(o); { const h = end.querySelector('.feHm'), c = hardChip({ lang, note: false }); if (chip) chip.off(); chip = c; h.appendChild(c); } end.setAttribute('aria-label', end.querySelector('h2').textContent); for (const b of end.querySelectorAll('button[data-a]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); onEnd(b.dataset.a); }); requestAnimationFrame(() => { end.classList.add('on'); count(end); }); tf = setTimeout(() => { const b = end.querySelector('button[data-a="again"]'); if (b && end.classList.contains('on') && !end.contains(document.activeElement)) b.focus({ preventScroll: true }); }, 700); },
+    receipt,
+    show(o) { clearTimeout(tm); clearTimeout(tf); end.className = 'end' + (o.win ? '' : ' bad'); end.innerHTML = html(o); if (o.win) {
+      const w = who.find(w => w.id === o.winner?.attackerId);
+      if (w) end.querySelector('[data-winner]').textContent = T(w.name, w.en) + (o.winner.playerControlled ? '' : T('・電腦隊友', ' · AI ally'));
+      receipt(o.reward);
+    } { const h = end.querySelector('.feHm'), c = hardChip({ lang, note: false }); if (chip) chip.off(); chip = c; h.appendChild(c); } end.setAttribute('aria-label', end.querySelector('h2').textContent); for (const b of end.querySelectorAll('button[data-a]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); onEnd(b.dataset.a); }); requestAnimationFrame(() => { end.classList.add('on'); count(end); }); tf = setTimeout(() => { const b = end.querySelector('button[data-a="again"]'); if (b && end.classList.contains('on') && !end.contains(document.activeElement)) b.focus({ preventScroll: true }); }, 700); },
     hide() { if (end.contains(document.activeElement)) document.activeElement.blur();   /* 焦点别留在收起来的按钮上 */ cancelAnimationFrame(raf); clearTimeout(tf); clearTimeout(tm); end.classList.remove('on'); tm = setTimeout(() => { if (!end.classList.contains('on')) end.innerHTML = ''; }, 400); },
     // 开打以前先偷偷画一次（fighthud.js 的 warm）：E＝复制出来的那一个 .end；图先解开
     async warm(E, wait) { await Promise.race([Promise.all(keep.map((i) => i.decode().catch(() => { }))), new Promise((ok) => setTimeout(ok, 4000))]); const o = { left: 0.31, time: 83, best: 1234, falls: 1, dmg: [5600, 7800, 9012], ko: [true, false, false] }; for (const win of [false, true]) { E.className = 'end' + (win ? '' : ' bad'); E.innerHTML = html({ ...o, win }); { const c = hardChip({ lang, note: false }); c.off(); E.querySelector('.feHm').appendChild(c); } await wait(1); E.classList.add('on'); for (const ms of [0, 700, 750, 950, 1250, 1800]) { if (ms) for (const a of E.getAnimations({ subtree: true })) a.currentTime = ms; if (ms === 750) E.querySelector('button').classList.add('feFx'); await wait(3); } } },   // 光芒、皇冠要到 0.5 秒以后才画：把动画拨过去，每一段都画到；feFx＝假装键盘选到（那圈白框第一次画，显卡要准备 0.08 秒）
