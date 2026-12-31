@@ -22,6 +22,8 @@ const LA = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';   //
 
 export const END_CSS = `
 #fight .end { position: absolute; inset: 0; display: grid; place-items: center; --fz: "Palatino Linotype", Palatino, "Noto Serif TC", "Source Han Serif TC", "Songti TC", "Noto Serif SC", "PMingLiU", serif; font-family: var(--fz); opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; pointer-events: none; } #fight .end.on { opacity: 1; visibility: visible; transition: opacity .2s; }
+#fight dialog.end { position: fixed; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+#fight dialog.end::backdrop { background: transparent; }
 #fight .feDim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(3, 6, 16, .56) 0%, rgba(3, 6, 16, .66) 45%, rgba(2, 4, 11, .88) 100%); }
 #fight .fe { --w: 46em; position: relative; width: var(--w); padding: 5.5em 3.9em 3.5em; font-size: min(calc(100vh / 55), calc(100vw / 48)); font-size: min(calc(100dvh / 55), calc(100vw / 48)); line-height: 1.3; text-align: center; color: #F7F1E2; pointer-events: auto; font-variant-numeric: lining-nums; }
 #fight .feGl { position: absolute; inset: 0; ${glass('n')} background: radial-gradient(ellipse 60% 17em at 50% 4em, rgba(70, 112, 210, .42), rgba(70, 112, 210, 0)), ${LAT} 50% 0 / 5em 8em, linear-gradient(#16305F, #0C1B3F 40%, #070F26); } #fight .feFr { position: absolute; inset: 0; border: 1px solid transparent; ${frame('n', 'fe_frame')} }
@@ -30,7 +32,7 @@ export const END_CSS = `
 #fight .feHd, #fight .fePl, #fight .feMd, #fight .feBt { position: relative; }
 #fight .feHd h2 { margin: 0; font: 400 3.55em/1.12 F61FightA, var(--fz); letter-spacing: .10em; margin-right: -.10em; color: #FFF1CF; text-shadow: 0 .04em .10em rgba(0, 0, 0, .7), 0 0 .55em rgba(255, 186, 92, .42); white-space: nowrap; } #fight .feHd h2.la { font: 700 3.05em/1.22 ${LA}; letter-spacing: .035em; margin-right: -.035em; } #fight .end.bad .feHd h2 { text-shadow: 0 .04em .10em rgba(0, 0, 0, .7), 0 0 .55em rgba(255, 110, 70, .40); }
 #fight .feHd .feKg { display: block; margin: .30em 0 -.05em; font-size: 1.06em; line-height: 1.3; letter-spacing: .16em; margin-right: -.16em; color: #C6CFE2; white-space: nowrap; } #fight .feHd p { margin: .22em 0 0; font-size: 1.28em; line-height: 1.4; letter-spacing: .08em; margin-right: -.08em; color: #C6CFE2; } #fight .feHd p b { font: 700 1.16em ${LA}; color: #FFF1CC; margin: 0 .12em; letter-spacing: .02em; } #fight .feHd p.zh { font: 400 1.72em/1.2 F61FightA, var(--fz); letter-spacing: .22em; margin-right: -.22em; color: #F5E3B0; }
-#fight .fePl { list-style: none; margin: 1.1em 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1em; } #fight .fePl li { position: relative; min-width: 0; } #fight .feFc { position: relative; display: block; width: 6.5em; aspect-ratio: 224 / 292; margin: 0 auto .15em; } #fight .feFc span { position: absolute; inset: 0; clip-path: ${LANCET}; background: radial-gradient(circle at 50% 41%, transparent 2.05em, rgba(245, 227, 176, .55) 2.12em, rgba(245, 227, 176, .55) 2.2em, transparent 2.28em), radial-gradient(ellipse at 50% 40%, var(--g1), var(--g2) 78%); } #fight .feFc span::after { content: ''; position: absolute; inset: 6.2% 5% 2%; background: var(--p) 50% 0 / contain no-repeat; } #fight .feFc::after { content: ''; position: absolute; inset: 0; background: url(${img('hud_face')}) 0 0 / 100% 100%; }
+#fight .fePl { list-style: none; margin: 1.1em 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--fe-count, 3), minmax(0, 1fr)); gap: 0 1em; } #fight .fePl li { position: relative; min-width: 0; } #fight .feFc { position: relative; display: block; width: 6.5em; aspect-ratio: 224 / 292; margin: 0 auto .15em; } #fight .feFc span { position: absolute; inset: 0; clip-path: ${LANCET}; background: radial-gradient(circle at 50% 41%, transparent 2.05em, rgba(245, 227, 176, .55) 2.12em, rgba(245, 227, 176, .55) 2.2em, transparent 2.28em), radial-gradient(ellipse at 50% 40%, var(--g1), var(--g2) 78%); } #fight .feFc span::after { content: ''; position: absolute; inset: 6.2% 5% 2%; background: var(--p) 50% 0 / contain no-repeat; } #fight .feFc::after { content: ''; position: absolute; inset: 0; background: url(${img('hud_face')}) 0 0 / 100% 100%; }
 #fight .fePl .ko .feFc span::before { content: ''; position: absolute; inset: 0; background: rgba(4, 8, 20, .44); z-index: 1; } #fight .feCw { position: absolute; left: 50%; top: -1.62em; width: 3.1em; margin-left: -1.55em; aspect-ratio: 140 / 96; background: url(${img('fe_crown')}) 0 0 / 100% 100%; }
 #fight .feNm { display: block; font-size: 1.12em; font-weight: 600; letter-spacing: .1em; margin-right: -.1em; color: #E4E8F2; } #fight .feDg { display: block; font: 700 1.62em/1.16 ${LA}; font-variant-numeric: lining-nums tabular-nums; color: #F7F1E2; } #fight .top .feDg { color: #FFE09A; }
 #fight .feBr { display: flex; align-items: center; justify-content: center; gap: .55em; margin-top: .22em; } #fight .feBr s { position: relative; flex: 0 1 7.2em; height: .5em; padding: 1px; background: rgba(3, 8, 20, .75); box-shadow: 0 0 0 1px rgba(216, 181, 102, .55); overflow: hidden; } #fight .feBr s u { display: block; height: 100%; width: var(--k); transform-origin: 0 50%; background: linear-gradient(#B9CBEE, #6F8CC6 55%, #4C67A2); } #fight .top .feBr s u { background: linear-gradient(#FFEBB4, #E3B250 55%, #B57F2A); } #fight .feBr em { font: 600 1.02em/1 ${LA}; font-variant-numeric: lining-nums tabular-nums; color: #C6CFE2; min-width: 2.3em; text-align: left; }
@@ -50,8 +52,8 @@ body.fighting:has(#fight.over) #king { opacity: 0 !important; transition: opacit
   #fight .fePl { margin: 0; gap: 0 .5em; } #fight .fePl li { display: grid; grid-template-columns: 4.3em 1fr; column-gap: .45em; align-items: center; text-align: left; } #fight .feFc { width: 4.3em; margin: 0; grid-row: 1 / 4; } #fight .feFc span { background: radial-gradient(ellipse at 50% 40%, var(--g1), var(--g2) 78%); } #fight .feCw { width: 2.1em; margin-left: -1.05em; top: -.98em; } #fight .feNm { font-size: 1em; align-self: end; } #fight .feDg { font-size: 1.32em; } #fight .feBr { justify-content: start; margin: 0; align-self: start; gap: .35em; } #fight .feBr s { flex-basis: 2.9em; } #fight .feBr em { font-size: .95em; min-width: 0; } #fight .feRl { margin: .5em 0 .3em; height: .8em; } #fight .feRl svg { height: .8em; width: 1.6em; margin-left: -.8em; } #fight .feSt dd { font-size: 1.55em; } #fight .feSt dt { font-size: .98em; } #fight .feLA { height: auto; margin: 0; padding: .5em 0 .6em; flex-direction: column; gap: .25em; } #fight .feLA div { text-align: center; position: relative; z-index: 1; } #fight .feLA b { font-size: 1.6em; } #fight .feLA.en b { font-size: 1.35em; } #fight .feLA em { font-size: 1.12em; } #fight .feSd { width: 14.500em; } #fight .feBt { margin-top: 0; justify-content: flex-start; gap: 1.1em; } #fight .feBt button { font-size: 1.08em; height: 2.700em; } #fight .feBt.en { gap: .95em; } #fight .feBt.en button { min-width: 0; padding: 0 1.15em; letter-spacing: .05em; text-indent: .05em; } #fight .feHm { grid-area: 3 / 2; z-index: 1; justify-self: end; align-self: center; margin: 0; font-size: .96em; } #fight .feHm .hdP > span:first-child { display: none; } #fight .feHm .hdP button { padding: 0 .62em; min-height: 44px; letter-spacing: .06em; } #fight .end.bad .feRl { margin: .8em 0 .6em; } #fight .end.bad .feBt, #fight .end.bad .feHm { margin-top: .5em; } }
 #fight .feLA [hidden] { display: none !important; }
 #fight .feLA { height: auto; min-height: 4.2em; padding: .45em .25em; }
-#fight .feLA [data-receipt] { display: block; margin: .2em 0 0; font: 400 .9em/1.35 var(--fz); letter-spacing: .02em; }
-#fight .feLA [data-receipt] span { display: block; }
+#fight .feLA [data-boss-receipt] { display: block; margin: .2em 0 0; font: 400 .9em/1.35 var(--fz); letter-spacing: .02em; }
+#fight .feLA [data-boss-receipt] ul { padding: 0; margin: 0; list-style: none; }
 #fight .feLA button { margin-top: .3em; min-height: 44px; color: #f5ead3; background: #142852; border: 1px solid #b6a473; cursor: pointer; }
 /* 出现：窗浮上来 → 标题 → 三个人 → 数字、条、按钮；全部不到一秒半 */
 @media (prefers-reduced-motion: no-preference) {
@@ -64,57 +66,119 @@ const clock = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 
 
 import { pic, skin } from './files.js';
 import { hardChip } from './hard.js';
+import { RIPPLEWING_REWARDS } from './n02-rewards.js';
+import { bossResultView, createBossResults, paintBossReceipt } from '../../shared/boss-encounter/boss-results.mjs';
+
 export function buildEnd({ who, lang = 'zh', end, fmt, onEnd }) {
-  const EN = lang === 'en', T = (a, b) => (EN ? b : a), keep = PICS.map((n) => { const i = new Image(); i.src = img(n); return i; }).concat(who.map((w) => { const i = new Image(); i.src = w.pic; return i; })); let raf = 0, tm = 0, tf = 0, chip = null;
-  const cnt = (v, k = '') => `<span data-n="${v}" data-f="${k}">${k === 't' ? clock(v) : fmt(v)}</span>`;   // 会往上跑的数字：先写好最后的样子
-  // o = { win, left 王剩几成（0～1）, time 秒, best, falls, dmg: [三个人], ko: [三个人] }
-  function html(o) {
-    const sum = o.dmg.reduce((a, b) => a + b, 0), hi = sum > 0 ? o.dmg.indexOf(Math.max(...o.dmg)) : -1, pc = o.win ? 0 : Math.max(1, Math.ceil(o.left * 100)), share = o.dmg.map((d) => (sum > 0 ? Math.round((d / sum) * 100) : 0)); if (hi >= 0) share[hi] += 100 - share.reduce((a, b) => a + b, 0);
-    const say = o.win ? T('守層王已擊破', 'Floor boss defeated') : T(`王還剩 <b>${pc}%</b> 的血`, `<b>${pc}%</b> boss HP left`), li = who.map((w, i) => { const c = TINT[w.id] || TINT.kirito; return `<li class="${i === hi ? 'top' : ''}${o.ko[i] ? ' ko' : ''}" style="--i:${i};--k:${share[i]}%;--g1:${c[0]};--g2:${c[1]}"><span class="feFc" style="--p:url('${w.pic}')"><span></span>${i === hi ? `<i class="feCw" role="img" aria-label="${T('傷害最高', 'Top damage')}"></i>` : ''}</span><b class="feNm">${T(w.name, w.en)}</b><span class="feDg">${cnt(o.dmg[i])}</span><span class="feBr"><s><u></u></s><em>${share[i]}%</em></span></li>`; }).join('');
-    const st = [[T('用時', 'Time'), cnt(o.time, 't')], [T('總傷害', 'Damage'), cnt(sum)], [T('最高一擊', 'Best hit'), cnt(o.best)], [T('倒下次數', 'Falls'), cnt(o.falls)]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-    return `<div class="feDim"></div><div class="fe"><div class="feGl">${o.win ? `<div class="feRay">${RAYS}</div>` : ''}</div><div class="feFr"></div><div class="feLf"><div class="feHd"><h2 class="${EN || o.win ? 'la' : ''}">${o.win ? 'Congratulations!!' : T('再挑戰一次吧', 'Try Again')}</h2>${o.win ? `<small class="feKg">${T('第 61 層　漣漪蜻王', 'Ripplewing, guardian of Floor 61')}${o.hard ? T('・困難', ' (Hard)') : ''}</small>` : ''}<p class="${o.win && !EN ? 'zh' : ''}">${say}</p></div></div>
-<div class="feRt"><ul class="fePl">${li}</ul><div class="feMd">${RULE}<dl class="feSt">${st}</dl></div>${o.win ? `<div class="feLA${EN ? ' en' : ''}"><div><small>${T('最後一擊', 'Last Attack')}</small><b data-winner></b><em data-receipt role="status"></em><button type="button" data-a="retry" hidden>${T('重試結算', 'Retry settlement')}</button></div><i class="feSd" aria-hidden="true" hidden></i></div>` : ''}<div class="feHm"></div><div class="feBt${EN ? ' en' : ''}"><button type="button" data-a="again">${T('再打一次', 'Fight again')}</button><button type="button" data-a="leave">${T('離開', 'Leave')}</button></div></div></div>`;
+  const EN = lang === 'en', T = (a, b) => (EN ? b : a);
+  const keep = [...PICS.map(img), ...who.map(w => w.pic)].map(src => { const i = new Image(); i.src = src; return i; });
+  let raf = 0, chip = null;
+  const cnt = (v, k = '') => `<span data-n="${v}" data-f="${k}">${k === 't' ? clock(v) : fmt(v)}</span>`;
+  const cleanText = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  const actions = [
+    { id: 'again', label: T('再打一次', 'Fight again'), primary: true },
+    { id: 'leave', label: T('離開', 'Leave') },
+  ];
+
+  function translateReceipt(value) {
+    if (value?.practice) return { status: 'practice' };
+    if (!value || value.pending) return { status: 'pending' };
+    if (value.reason === 'replaced') return { status: 'replaced' };
+    if (value.persistent === false || ['session', 'storage'].includes(value.reason)) return { status: 'unavailable' };
+    if (!value.ok) return { status: 'failed', retry: true };
+    const items = [];
+    if (value.firstClear) items.push({ id: RIPPLEWING_REWARDS.membrane, name: T('漣漪膜翅片', 'Ripplewing Membrane'), qty: RIPPLEWING_REWARDS.firstClearQuantity });
+    if (value.lastAttack) items.push({ id: RIPPLEWING_REWARDS.lakelight, name: T('尾刀獎勵「湖光」已登記', 'Lakelight bonus recorded'), qty: 1 });
+    return { status: items.length ? 'committed' : 'claimed', items, unlockedFloor: value.firstClear ? 62 : null };
   }
-  function receipt(value) {
-    const status = end.querySelector('[data-receipt]');
-    if (!status) return;
-    const retry = end.querySelector('[data-a="retry"]');
-    const blade = end.querySelector('.feSd');
-    const messages = [];
-    const blocked = ['replaced', 'session', 'storage'].includes(value?.reason);
-    if (value?.practice) messages.push(T('自動演練・不寫入獎勵', 'Auto practice · rewards disabled'));
-    else if (!value || value.pending) messages.push(T('正在寫入首通與獎勵', 'Saving clear and rewards'));
-    else if (value.reason === 'replaced') messages.push(T('存檔已更換，獎勵未寫入', 'Save was replaced · rewards not written'));
-    else if (blocked) messages.push(T('本次存檔無法寫入，獎勵未登記', 'Save unavailable · rewards not recorded'));
-    else if (!value.ok) messages.push(T('獎勵未存入，可重試', 'Rewards not saved · retry available'));
-    else {
-      if (value.firstClear) messages.push(T('漣漪膜翅片 ×3 · 解鎖第 62 層', 'Ripplewing Membrane ×3 · Floor 62 unlocked'));
-      if (value.lastAttack) messages.push(T('尾刀獎勵「湖光」已登記', 'Lakelight bonus recorded'));
-      if (!value.firstClear && !value.lastAttack) messages.push(T('首通已登記 · 本場無新增獎勵', 'Clear already recorded · no new rewards'));
-    }
-    status.replaceChildren(...messages.map(message => {
-      const line = end.ownerDocument.createElement('span');
-      line.textContent = message;
-      return line;
-    }));
-    if (value?.pending && !retry.hidden) retry.disabled = true;
-    else { retry.disabled = false; retry.hidden = !value || value.pending || value.ok || value.practice || blocked; }
-    blade.hidden = !value?.lastAttack;
+
+  function snapshot(o) {
+    const participants = (o.party ?? who.map((_, index) => index)).map(index => {
+      const actor = who[index];
+      return { id: actor.id, name: T(actor.name, actor.en), portrait: actor.pic, damage: o.dmg[index], defeated: o.ko[index] };
+    });
+    const pc = Math.max(1, Math.ceil(o.left * 100));
+    return {
+      lang, floor: 61, outcome: o.win ? 'victory' : 'defeat',
+      title: o.win ? 'Congratulations!!' : T('再挑戰一次吧', 'Try Again'),
+      boss: T('漣漪蜻王', 'Ripplewing, guardian of Floor 61'), hard: o.hard,
+      detail: o.win ? T('守層王已擊破', 'Floor boss defeated') : T(`王還剩 ${pc}% 的血`, `${pc}% boss HP left`),
+      participants, winner: o.winner, actions,
+      stats: [
+        { label: T('用時', 'Time'), value: o.time, format: 't' },
+        { label: T('總傷害', 'Damage'), value: participants.reduce((sum, p) => sum + p.damage, 0) },
+        { label: T('最高一擊', 'Best hit'), value: o.best },
+        { label: T('倒下次數', 'Falls'), value: o.falls },
+      ],
+      receipt: translateReceipt(o.reward),
+    };
   }
-  // 数字往上跑：跑完停在写好的数字
+
+  function render(root, view) {
+    const share = view.participants.map(w => Math.round(w.share * 100));
+    const highest = view.participants.findIndex(w => w.top);
+    if (highest >= 0) share[highest] += 100 - share.reduce((sum, pct) => sum + pct, 0);
+    const li = view.participants.map((w, i) => {
+      const tint = TINT[w.id] || TINT.kirito;
+      return `<li class="${w.top ? 'top' : ''}${w.defeated ? ' ko' : ''}" style="--i:${i};--k:${share[i]}%;--g1:${tint[0]};--g2:${tint[1]}"><span class="feFc" style="--p:url('${cleanText(w.portrait)}')"><span></span>${w.top ? `<i class="feCw" role="img" aria-label="${T('傷害最高', 'Top damage')}"></i>` : ''}</span><b class="feNm">${cleanText(w.name)}</b><span class="feDg">${cnt(w.damage)}</span><span class="feBr"><s><u></u></s><em>${share[i]}%</em></span></li>`;
+    }).join('');
+    const stats = view.stats.map(s => `<div><dt>${cleanText(s.label)}</dt><dd>${cnt(s.value, s.format)}</dd></div>`).join('');
+    const buttons = view.actions.map(a => `<button type="button" data-a="${a.id}" data-boss-action="${a.id}"${a.primary ? ' data-boss-primary' : ''}>${cleanText(a.label)}</button>`).join('');
+    root.classList.toggle('bad', !view.won);
+    root.innerHTML = `<div class="feDim"></div><div class="fe"><div class="feGl">${view.won ? `<div class="feRay">${RAYS}</div>` : ''}</div><div class="feFr"></div><div class="feLf"><div class="feHd"><h2 class="${EN || view.won ? 'la' : ''}">${cleanText(view.title)}</h2>${view.won ? `<small class="feKg">${EN ? '' : '第 61 層　'}${cleanText(view.boss)}${view.hard ? T('・困難', ' (Hard)') : ''}</small>` : ''}<p class="${view.won && !EN ? 'zh' : ''}">${cleanText(view.detail)}</p></div></div>
+<div class="feRt"><ul class="fePl" style="--fe-count:${Math.max(1, view.participants.length)}">${li}</ul><div class="feMd">${RULE}<dl class="feSt">${stats}</dl></div>${view.won ? `<div class="feLA${EN ? ' en' : ''}"><div>${view.winner ? `<small>${view.copy.last}</small><b>${cleanText(view.winner.name)}${view.winner.ai ? '・' + view.copy.ai : ''}</b>` : ''}<div data-boss-receipt><em role="status" data-boss-receipt-status></em><ul data-boss-receipt-items></ul><button type="button" data-boss-action="retry" hidden>${view.copy.retry}</button></div></div><i class="feSd" aria-hidden="true" hidden></i></div>` : ''}<div class="feHm"></div><div class="feBt${EN ? ' en' : ''}">${buttons}</div></div></div>`;
+  }
+
+  function paintArt(root, view) {
+    const blade = root.querySelector('.feSd');
+    if (blade) blade.hidden = !view.receipt.items.some(item => item.id === RIPPLEWING_REWARDS.lakelight);
+  }
+
+  // 数字往上跑，减少动态模式直接显示最终值。
   function count(root) {
-    cancelAnimationFrame(raf); if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const L = [...root.querySelectorAll('[data-n]')].map((s) => ({ s, v: +s.dataset.n, f: s.dataset.f, d: s.closest('li') ? 0.45 : 0.66, w: 0.75, old: s.textContent })), t0 = performance.now(), put = (q, x) => { if (x !== q.old) q.s.textContent = q.old = x; };
-    const go = () => { const t = (performance.now() - t0) / 1000; let more = false; for (const q of L) { const k = Math.min(1, Math.max(0, (t - q.d) / q.w)), z = 1 - (1 - k) ** 3, v = q.v * z; put(q, q.f === 't' ? clock(v) : fmt(v)); if (k < 1) more = true; } if (more && root.classList.contains('on')) raf = requestAnimationFrame(go); else for (const q of L) put(q, q.f === 't' ? clock(q.v) : fmt(q.v)); }; go();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nums = [...root.querySelectorAll('[data-n]')].map(s => ({ s, v: +s.dataset.n, f: s.dataset.f, d: s.closest('li') ? 0.45 : 0.66, w: 0.75, old: s.textContent }));
+    const t0 = performance.now();
+    const put = (q, x) => { if (x !== q.old) q.s.textContent = q.old = x; };
+    const go = () => {
+      const t = (performance.now() - t0) / 1000;
+      let running = false;
+      for (const q of nums) {
+        const k = Math.min(1, Math.max(0, (t - q.d) / q.w)), z = 1 - (1 - k) ** 3, v = q.v * z;
+        put(q, q.f === 't' ? clock(v) : fmt(v));
+        if (k < 1) running = true;
+      }
+      if (running && root.open) raf = requestAnimationFrame(go);
+      else for (const q of nums) put(q, q.f === 't' ? clock(q.v) : fmt(q.v));
+    };
+    go();
   }
+
+  const result = createBossResults({ dialog: end, onAction: onEnd, dismissAction: 'leave', theme: {
+    render, receipt: paintArt,
+    start(root) { chip = hardChip({ lang, note: false }); root.querySelector('.feHm').appendChild(chip); count(root); },
+    stop() { cancelAnimationFrame(raf); chip?.off(); chip = null; },
+  } });
   return {
-    receipt,
-    show(o) { clearTimeout(tm); clearTimeout(tf); end.className = 'end' + (o.win ? '' : ' bad'); end.innerHTML = html(o); if (o.win) {
-      const w = who.find(w => w.id === o.winner?.attackerId);
-      if (w) end.querySelector('[data-winner]').textContent = T(w.name, w.en) + (o.winner.playerControlled ? '' : T('・電腦隊友', ' · AI ally'));
-      receipt(o.reward);
-    } { const h = end.querySelector('.feHm'), c = hardChip({ lang, note: false }); if (chip) chip.off(); chip = c; h.appendChild(c); } end.setAttribute('aria-label', end.querySelector('h2').textContent); for (const b of end.querySelectorAll('button[data-a]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); onEnd(b.dataset.a); }); requestAnimationFrame(() => { end.classList.add('on'); count(end); }); tf = setTimeout(() => { const b = end.querySelector('button[data-a="again"]'); if (b && end.classList.contains('on') && !end.contains(document.activeElement)) b.focus({ preventScroll: true }); }, 700); },
-    hide() { if (end.contains(document.activeElement)) document.activeElement.blur();   /* 焦点别留在收起来的按钮上 */ cancelAnimationFrame(raf); clearTimeout(tf); clearTimeout(tm); end.classList.remove('on'); tm = setTimeout(() => { if (!end.classList.contains('on')) end.innerHTML = ''; }, 400); },
-    // 开打以前先偷偷画一次（fighthud.js 的 warm）：E＝复制出来的那一个 .end；图先解开
-    async warm(E, wait) { await Promise.race([Promise.all(keep.map((i) => i.decode().catch(() => { }))), new Promise((ok) => setTimeout(ok, 4000))]); const o = { left: 0.31, time: 83, best: 1234, falls: 1, dmg: [5600, 7800, 9012], ko: [true, false, false] }; for (const win of [false, true]) { E.className = 'end' + (win ? '' : ' bad'); E.innerHTML = html({ ...o, win }); { const c = hardChip({ lang, note: false }); c.off(); E.querySelector('.feHm').appendChild(c); } await wait(1); E.classList.add('on'); for (const ms of [0, 700, 750, 950, 1250, 1800]) { if (ms) for (const a of E.getAnimations({ subtree: true })) a.currentTime = ms; if (ms === 750) E.querySelector('button').classList.add('feFx'); await wait(3); } } },   // 光芒、皇冠要到 0.5 秒以后才画：把动画拨过去，每一段都画到；feFx＝假装键盘选到（那圈白框第一次画，显卡要准备 0.08 秒）
+    show(o) { result.show(snapshot(o)); },
+    receipt(value) { result.receipt(translateReceipt(value)); },
+    hide: result.hide,
+    dispose: result.dispose,
+    async warm(E, wait) {
+      await Promise.race([Promise.all(keep.map(i => i.decode().catch(() => {}))), new Promise(ok => setTimeout(ok, 4000))]);
+      const o = { left: .31, time: 83, best: 1234, falls: 1, dmg: [5600, 7800, 9012], ko: [true, false, false], winner: { attackerId: 'asuna', playerControlled: true }, reward: { ok: true, firstClear: true, lastAttack: true } };
+      for (const win of [false, true]) {
+        E.className = 'end';
+        const view = bossResultView(snapshot({ ...o, win }));
+        render(E, view); paintBossReceipt(E, view); paintArt(E, view);
+        const c = hardChip({ lang, note: false }); c.off(); E.querySelector('.feHm').appendChild(c);
+        await wait(1); E.classList.add('on');
+        for (const ms of [0, 700, 750, 950, 1250, 1800]) {
+          if (ms) for (const animation of E.getAnimations({ subtree: true })) animation.currentTime = ms;
+          if (ms === 750) E.querySelector('[data-boss-primary]').classList.add('feFx');
+          await wait(3);
+        }
+      }
+    },
   };
 }

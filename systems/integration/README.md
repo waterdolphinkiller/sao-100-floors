@@ -71,7 +71,7 @@ status: integration_guide
 |S51|下載失敗、停住或很慢時的處理：必要的檔案再試一次後問玩家，可以沒有的檔案不擋遊戲|可用|docs/shared/steady-load/README.md docs/shared/steady-load/steady-load.js#createRetry,createDownloads,WORDS,AGAIN|
 |S52|顯示卡的貼圖記憶體：看不到的地方放掉貼圖、走近之前放回，陰影貼圖只留一份深度|可用|docs/shared/texture-rest/README.md docs/shared/texture-rest/texture-rest.js#createPlaceRest,createRest,onlyOf docs/shared/texture-rest/lean-shadow.js#leanShadow|
 |S54|介面風格：共用選單、狀態層與觸控鍵的兩款外觀（白色浮列、全息投影）與切換開關，另附 HUD 與選單頁的外觀元件|可用|docs/shared/ui-skin/README.md docs/shared/ui-skin/skin.js#createUiSkin,SKINS,KEY,skinKey,DEFAULT_ACCENT,isSkin,inkOn,firstSkin docs/shared/ui-skin/glyphs.js#glyph,glyphNames,paintGlyphs docs/shared/ui-skin/skin.css docs/shared/ui-skin/holo.css docs/shared/ui-skin/bridge.css docs/shared/ui-skin/check.js#checkPage,tryPage,worstContrast,parseColour,filled docs/shared/ui-skin/example.html|
-|S56|N02 共用首領戰鬥：多段血條、韌性、彈反、碰撞推離與尾刀結算|可用|docs/shared/boss-encounter/README.md docs/shared/boss-encounter/encounter.mjs#createBossEncounter docs/shared/boss-encounter/combat.mjs#createBossPoise,createBossParry,resolveBodyPush,stepBossMovement,bossLastAttack docs/shared/boss-encounter/boss-hud.mjs#mountBossHud docs/shared/boss-encounter/boss-hud.css docs/shared/boss-encounter/settlement.mjs#settleBossVictory docs/shared/boss-encounter/test-gym.html docs/shared/boss-encounter/test-gym.mjs docs/shared/boss-encounter/test-gym.css|
+|S56|N02 共用首領戰鬥：多段血條、韌性、彈反、碰撞推離、尾刀與換皮結算窗|可用|docs/shared/boss-encounter/README.md docs/shared/boss-encounter/encounter.mjs#createBossEncounter docs/shared/boss-encounter/combat.mjs#createBossPoise,createBossParry,resolveBodyPush,stepBossMovement,bossLastAttack docs/shared/boss-encounter/boss-hud.mjs#mountBossHud docs/shared/boss-encounter/boss-hud.css docs/shared/boss-encounter/boss-results.mjs#createBossResults,bossResultView,bossReceiptView docs/shared/boss-encounter/boss-results.css docs/shared/boss-encounter/settlement.mjs#settleBossVictory docs/shared/boss-encounter/test-gym.html docs/shared/boss-encounter/test-gym.mjs docs/shared/boss-encounter/test-gym.css|
 
 只需機讀清單時可執行 `python3 scripts/validate_integration.py --json`。無 Python 時直接讀兩表。索引完整不證明樓層有載入。
 
@@ -393,7 +393,7 @@ F040、059 引用 F1/town-assets.js 的 createTownPBRMaterials。檢查風場參
 
 ### S56　N02 共用首領戰鬥與結算
 
-第 61 層原王房已接入，`?bossSkin=white` 可切換白色款。戰鬥端沿用 S36 多段判讀與 S54 皮膚，共用層處理韌性、一次性彈反視窗、水平推離速度與尾刀歸屬；場景負責現有碰撞、失衡與碎裂。S06 將首通、獎勵與解鎖原子寫入，玩家尾刀以獨立領取鍵去重。依[N02 接法與復測](../../docs/shared/boss-encounter/README.md)檢查破格、轉階、擊破、寫入回滾與重整後的重複領取。
+第 61 層原王房已接入，`?bossSkin=white` 可切換白色款。戰鬥端沿用 S36 多段判讀與 S54 皮膚，共用層處理韌性、一次性彈反視窗、水平推離速度與尾刀歸屬；場景負責現有碰撞、失衡與碎裂。S06 將首通、獎勵與解鎖原子寫入，玩家尾刀以獨立領取鍵去重。共用結算窗依 S54 提供白色與全息款，依參戰名單與交易回執顯示資料。第 61 層保留彩窗主題，第 15 層採用共用外觀並沿用碎潮曲刃與既有存檔。依[N02 接法與復測](../../docs/shared/boss-encounter/README.md)檢查破格、轉階、擊破、寫入回滾與重整後的重複領取。
 
 ### 新增或更新共用系統
 

@@ -28,7 +28,8 @@
   <link rel="stylesheet" href="../../shared/ui-skin/skin.css?v=1" />
   <link rel="stylesheet" href="../../shared/ui-skin/holo.css?v=1" />
   <link rel="stylesheet" href="./ui-base.css?v=1" />
-  <link rel="stylesheet" href="./boss-ui.css?v=2" />
+  <link rel="stylesheet" href="./boss-ui.css?v=3" />
+  <link rel="stylesheet" href="../../shared/boss-encounter/boss-results.css" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Floor 015 Boss 3D 實機試玩：斷潮重螯・克萊斯 | SAO 100 Floors" />
@@ -211,37 +212,7 @@
       </div>
     </div>
 
-    <!-- Victory Dialog -->
-    <div class="modal-backdrop hidden" id="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-hidden="true">
-      <div class="modal-card">
-        <div class="eyebrow">FLOOR 015 CLEARED // CONGRATULATIONS</div>
-        <h2 class="modal-title" id="victory-title">斷潮重螯・克萊斯已化為多邊形消散</h2>
-        <p class="modal-desc">
-          北壁半崩的海閘奇蹟般止住湧潮，4.2 公尺深水順著底閥迅速排退，乾燥的灰石螺旋階梯與通往第 16 層「鹽脈濕木與換殼隱者」的蒼藍轉移門已然升起。<span id="progress-note">進度已寫入艾恩葛朗特共用存檔。</span>
-        </p>
-
-        <div class="reward-strip">
-          <div>
-            <strong>LAST ATTACK BONUS · 碎潮曲刃（Tide-Cleaver Falchion）</strong>
-            <span>單手曲刀 · 抗鹽氧化膜免疫腐蝕 · 對甲殼／岩裝 +10% 物理破甲</span>
-          </div>
-          <div class="rank-letter" id="vic-rank">S</div>
-        </div>
-
-        <dl class="stats-grid">
-          <div class="stat-box"><dt>CLEAR TIME</dt><dd id="vic-time">00:00</dd></div>
-          <div class="stat-box"><dt>PERFECT PARRY</dt><dd id="vic-parries">0</dd></div>
-          <div class="stat-box"><dt>SWITCH COUNT</dt><dd id="vic-switches">0</dd></div>
-          <div class="stat-box"><dt>PILLAR STUCKS</dt><dd id="vic-stucks">0</dd></div>
-        </dl>
-
-        <div class="modal-footer">
-          <a class="us-btn" data-world-return href="./index.html">🌊 帶著《碎潮曲刃》返回布萊恩港找克勞斯</a>
-          <button type="button" class="us-btn" id="btn-replay-win">↺ 再戰克萊斯</button>
-          <a class="us-btn main" href="https://github.com/waterdolphinkiller/sao-100-floors/tree/main/floors/floor-016" target="_blank" rel="noopener">踏入第 16 層轉移門 ↗</a>
-        </div>
-      </div>
-    </div>
+    <dialog id="victory-overlay"></dialog>
 
     <!-- Defeat Dialog -->
     <div class="modal-backdrop hidden" id="defeat-overlay" role="dialog" aria-modal="true" aria-labelledby="defeat-title" aria-hidden="true">
@@ -294,8 +265,10 @@
     import { HEROES, savedHero } from './hero-cast.js';
     import { paintGlyphs } from '../../shared/ui-skin/glyphs.js';
     import { floorSkin } from './floor-skin.js';
+    import { FALCHION } from './boss-settlement.js?v=1';
+    import { createBossResults } from '../../shared/boss-encounter/boss-results.mjs';
     import { phoneReady } from './phone-ready.js';
-    import { Floor015BossGame } from './game.js?v=8';
+    import { Floor015BossGame } from './game.js?v=9';
     import { initSaoVfx } from '../../sao-vfx.js?v=3';
     import { createTouchHud } from '../../shared/aincrad-hud/hud.js?v=1';
     import { createActionBridge, bindKeyboard } from '../../shared/aincrad-hud/action-bridge.js?v=1';
@@ -356,6 +329,15 @@
     const dangerVig = $('vignette-danger');
     const menuOverlay = $('menu-overlay');
     const victoryOverlay = $('victory-overlay');
+    let visibleVictory = null;
+    const victory = createBossResults({ dialog: victoryOverlay, dismissAction: 'world', async onAction(action) {
+      if (action === 'again') { game?.startFight(); return; }
+      if (action === 'next') { window.open('https://github.com/waterdolphinkiller/sao-100-floors/tree/main/floors/floor-016', '_blank', 'noopener'); return; }
+      if (action !== 'world') return;
+      await progressSettled();
+      game?.dispose?.();
+      location.assign(`./index.html${floorQuery(lang)}`);
+    } });
     const defeatOverlay = $('defeat-overlay');
     const timerEl = $('hud-timer');
     const bannerEl = $('cinematic-banner');
@@ -427,12 +409,10 @@
           true: ['鐵人一命模式 · Ironman', '原著死亡遊戲儀式：HP 歸零時觸發多邊形碎裂與黑鐵宮劃線。']
         },
         victoryDesc: '北壁半崩的海閘奇蹟般止住湧潮，4.2 公尺深水順著底閥迅速排退，乾燥的灰石螺旋階梯與通往第 16 層「鹽脈濕木與換殼隱者」的蒼藍轉移門已然升起。',
-        progressNote: '進度已寫入艾恩葛朗特共用存檔。',
-        rewardTitle: 'LAST ATTACK BONUS · 碎潮曲刃（Tide-Cleaver Falchion）',
         rewardSub: '單手曲刀 · 抗鹽氧化膜免疫腐蝕 · 對甲殼／岩裝 +10% 物理破甲',
-        winBack: '🌊 帶著《碎潮曲刃》返回布萊恩港找克勞斯',
+        winBack: '返回布萊恩港',
         replayWin: '↺ 再戰克萊斯',
-        nextFloor: '踏入第 16 層轉移門 ↗',
+        nextFloor: '查看第 16 層 ↗',
         loseBack: '← 返回布萊恩港整補裝備',
         replayLose: '重新推開沉潮海閘門',
         defeatIron: '【鐵人一命模式】你的名字已在黑鐵宮生命之碑劃上橫線，角色碎裂為多邊形消散。是否開啟新輪迴再次挑戰第 15 層守層 Boss？',
@@ -473,12 +453,10 @@
           true: ['Ironman Mode', 'Classic death-game rules: zero HP shatters your avatar into polygons.']
         },
         victoryDesc: 'The cracked north sluice miraculously halts the surge. Four meters of brine drain through the floor valves, revealing dry spiral stairs and the cobalt Teleport Gate to Floor 16: Salt Veins, Wetwood, and The Strike Hermit. ',
-        progressNote: 'Progress saved to the shared Aincrad save.',
-        rewardTitle: 'LAST ATTACK BONUS · Tide-Cleaver Falchion',
         rewardSub: 'One-Handed Falchion · Rust-Proof Oxide Coating · +10% Physical Shell Break',
-        winBack: '🌊 Return to Brinehold with Tide-Cleaver Falchion',
+        winBack: 'Return to Brinehold',
         replayWin: '↺ Fight Crassus Again',
-        nextFloor: 'Step Through Floor 16 Gate ↗',
+        nextFloor: 'View Floor 16 ↗',
         loseBack: '← Return to Brinehold to Regroup',
         replayLose: 'Push Open the Sluice Gate Again',
         defeatIron: '[IRONMAN] Your name has been struck through on the Monument of Life as your avatar shatters into polygons. Begin a new run against the Floor 15 Boss?',
@@ -535,20 +513,6 @@
       });
       $('link-world-menu').textContent = T.backWorld;
       $('btn-start').textContent = T.startBtn;
-      $('victory-title').textContent = T.victoryTitle;
-      const vDesc = victoryOverlay.querySelector('.modal-desc');
-      if (vDesc) vDesc.innerHTML = `${T.victoryDesc}<span id="progress-note">${devMode ? (lang === 'en' ? 'Dev mode saves progress only in this tab.' : '開發模式僅在此分頁暫存進度。') : T.progressNote}</span>`;
-      const rew = victoryOverlay.querySelector('.reward-strip');
-      if (rew) {
-        const st = rew.querySelector('strong'), sp = rew.querySelector('span');
-        if (st) st.textContent = T.rewardTitle;
-        if (sp) sp.textContent = T.rewardSub;
-      }
-      const winBack = victoryOverlay.querySelector('[data-world-return]');
-      if (winBack) winBack.textContent = T.winBack;
-      $('btn-replay-win').textContent = T.replayWin;
-      const nextFloor = victoryOverlay.querySelector('a.us-btn.main');
-      if (nextFloor) nextFloor.textContent = T.nextFloor;
       const loseBack = defeatOverlay.querySelector('[data-world-return]');
       if (loseBack) loseBack.textContent = T.loseBack;
       $('btn-replay-lose').textContent = T.replayLose;
@@ -595,7 +559,8 @@
       },
       onStart() {
         setDialogVisible(menuOverlay, false);
-        setDialogVisible(victoryOverlay, false);
+        visibleVictory = null;
+        victory.hide();
         setDialogVisible(defeatOverlay, false);
         hudLayer.classList.add('visible');
         timerEl.hidden = false;
@@ -765,20 +730,43 @@
         }
         _prev.showClimb = showClimb;
       },
-      onVictory({ timeSec, parries, switches, pillarStucks, rank }) {
+      onVictory({ timeSec, parries, switches, pillarStucks, rank }, settlement) {
         dangerVig.classList.remove('active');
         reticleEl.classList.remove('visible');
         climbAlertEl.classList.remove('show');
-        $('vic-time').textContent = fmtTime(timeSec);
-        $('vic-parries').textContent = String(parries);
-        $('vic-switches').textContent = String(switches);
-        $('vic-stucks').textContent = String(pillarStucks);
-        $('vic-rank').textContent = rank;
-        setDialogVisible(victoryOverlay, true, 'btn-replay-win');
-      },
-      onSaveFailed() {
-        $('progress-note').textContent = lang === 'en'
-          ? 'This clear could not be saved. Your earlier progress is unchanged.' : '這次擊破沒有存檔成功，先前的進度沒有變動。';
+        const T = BOSS_I18N[lang];
+        const label = (zh, en) => lang === 'en' ? en : zh;
+        const actor = HEROES[hero];
+        const opened = visibleVictory = Symbol('Crassus victory');
+        victory.show({
+          lang, floor: 15, boss: T.bossNameBar, outcome: 'victory', title: label('守層王已擊破', 'Floor boss defeated'), detail: T.victoryDesc,
+          participants: [
+            { id: actor.id, name: label(actor.name, actor.en), role: label('玩家', 'Player') },
+            { id: 'rapier-ally', name: label('細劍隊友', 'Rapier ally'), role: label('電腦隊友', 'AI ally') },
+          ],
+          // The existing ally can damage the boss but its strikes stop at 1 HP.
+          winner: { attackerId: actor.id, playerControlled: true },
+          stats: [
+            { label: label('用時', 'Time'), value: fmtTime(timeSec) }, { label: label('評級', 'Rank'), value: rank },
+            { label: label('精準彈反', 'Perfect parries'), value: parries }, { label: label('換手', 'Switches'), value: switches },
+            { label: label('卡柱破防', 'Pillar breaks'), value: pillarStucks },
+          ],
+          actions: [
+            { id: 'again', label: T.replayWin, primary: true }, { id: 'world', label: T.winBack }, { id: 'next', label: T.nextFloor },
+          ],
+          receipt: { status: 'pending' },
+        });
+        settlement.then(result => {
+          if (visibleVictory !== opened) return;
+          if (result.reason === 'replaced') { victory.receipt({ status: 'replaced' }); return; }
+          if (!result.ok || result.persistent === false) { victory.receipt({ status: 'unavailable' }); return; }
+          if (devMode) { victory.receipt({ status: 'practice' }); return; }
+          const { rewardGranted, unlockedFloor } = result.value;
+          victory.receipt({
+            status: rewardGranted || unlockedFloor ? 'committed' : 'claimed', unlockedFloor,
+            items: rewardGranted ? [{ id: FALCHION, name: label('碎潮曲刃', 'Tide-Cleaver Falchion'), qty: 1, detail: T.rewardSub }] : [],
+          });
+        });
       },
       onDefeat(isIronman) {
         dangerVig.classList.remove('active');
@@ -860,10 +848,6 @@
       if (!game) { location.reload(); return; }
       game.startFight();
     });
-    $('btn-replay-win').addEventListener('click', () => {
-      if (!game) { location.reload(); return; }
-      game.startFight();
-    });
     $('btn-replay-lose').addEventListener('click', () => {
       if (!game) { location.reload(); return; }
       game.startFight();
@@ -895,7 +879,7 @@
     };
     const isModalOpen = () =>
       !menuOverlay.classList.contains('hidden') ||
-      !victoryOverlay.classList.contains('hidden') ||
+      victoryOverlay.open ||
       !defeatOverlay.classList.contains('hidden') ||
       hasLoginOverlay();
 
@@ -967,6 +951,8 @@
     window.addEventListener('pagehide', () => {
       unbindKeyboard();
       touchHud.destroy();
+      visibleVictory = null;
+      victory.dispose();
       game?.dispose?.();
     });
     window.addEventListener('pageshow', (e) => {

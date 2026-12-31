@@ -2,6 +2,7 @@
 // Record a Floor 015 boss clear through the shared save writer (docs/shared/aincrad-save).
 // The arena runs on demo-scaled HP (1200 / 1480), so its HP only seeds a save that has none.
 import { START_CLAIM, unpaid } from './progress.js';
+import { isUnlocked } from '../../shared/aincrad-save/save.js';
 
 export const FALCHION = 'item-f015-tide-cleaver-falchion';
 
@@ -16,8 +17,9 @@ export function settleBossClear(w, { hp, hpMax }) {
   w.enterFloor();
   w.clearBoss();
   w.addLastAttackBonus(FALCHION);
-  w.addKeyItem({ item_id: FALCHION, category: 'equipment', name_zh: '碎潮曲刃', name_en: 'Tide-Cleaver Falchion' });
+  const rewardGranted = w.addKeyItem({ item_id: FALCHION, category: 'equipment', name_zh: '碎潮曲刃', name_en: 'Tide-Cleaver Falchion' });
   if (!before.inventory.equipped.main_hand) w.equip('main_hand', FALCHION);
   w.setFlag('flag_f015_sluice_gate_balanced', true);
   w.setFlag('flag_f015_boss_cleared', true);
+  return { rewardGranted, unlockedFloor: isUnlocked(before, 16) ? null : 16 };
 }

@@ -25,7 +25,7 @@ import { HERO_MOVES, hitsBetween, clipAt, chargeMult, dodgeWay } from './hero-mo
 import { createDynres, enabled as dynresOn } from '../../shared/dynres/dynres.js';
 import { enhanceMult } from './world-crafts.js';
 import { createFpsMeter } from '../../shared/fps-meter/fps-meter.js';
-import { settleBossClear } from './boss-settlement.js';
+import { settleBossClear } from './boss-settlement.js?v=1';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { createAincradCinemaPipeline } from '../floor-001/aincrad-lighting.js';
@@ -2579,20 +2579,22 @@ export class Floor015BossGame {
 
     // One transaction on the shared save; a save that cannot be read is left untouched.
     const health = { hp: this.player.hp, hpMax: this.player.hpMax };
-    patchProgress((w) => settleBossClear(w, health)).then((r) => { if (!r.ok) this.hud.onSaveFailed?.(); });
+    const settlement = patchProgress((w) => settleBossClear(w, health));
 
     const rank = (this.elapsedFight < 120 && (this.parryCount >= 2 || this.pillarStuckCount >= 1))
       ? 'S'
       : (this.elapsedFight < 190 ? 'A' : 'B');
 
+    const defeatedBoss = this.boss;
     setTimeout(() => {
+      if (this._disposed || this.boss !== defeatedBoss || this.state !== 'victory') return;
       this.hud.onVictory({
         timeSec: this.elapsedFight,
         parries: this.parryCount,
         switches: this.switchCount,
         pillarStucks: this.pillarStuckCount,
         rank
-      });
+      }, settlement);
     }, this.bossMotion ? 2700 : 1600);
   }
 

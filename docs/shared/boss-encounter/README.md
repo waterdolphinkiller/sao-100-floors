@@ -11,10 +11,11 @@ human_reviewed: false
 
 ```sh
 python -m http.server 8000 --directory docs
-node --test "docs/shared/boss-encounter/tests/*.test.mjs" "docs/demos/floor-061/tests/n02-rewards.test.mjs"
+node --test "docs/shared/boss-encounter/tests/*.test.mjs" docs/demos/floor-015/boss-settlement.test.mjs docs/demos/floor-061/tests/n02-rewards.test.mjs
 ```
 
 - `/demos/floor-061/` 沿原路前往迷宮區、進入王房並開始戰鬥。全息投影為預設，使用 `?bossSkin=white` 切換白色浮列。
+- `/demos/floor-015/boss.html` 開啟第 15 層原 Boss 廳。白色浮列與全息投影跟隨 S54，可用 `?skin=white` 或 `?skin=holo` 預覽。
 - `/shared/boss-encounter/test-gym.html` 可以演練受擊、破格、轉階、擊破、寫入失敗及重複提交結算。它使用隔離的記憶體存檔，測試獎勵只做交易驗證。
 
 ## UI 與層主接入
@@ -23,6 +24,39 @@ node --test "docs/shared/boss-encounter/tests/*.test.mjs" "docs/demos/floor-061/
 - 受擊時血量先下切，差值殘影停約 150 ms，再收至當前值。破格只放一次六片 HUD 碎片，空軌在擊破後仍可辨認。轉階更新標籤並做一次短淡入；無連續閃光。HUD 的減少動態模式關閉殘影、位移和碎片。
 - `createBossEncounter({ max, bars, phases })` 消費戰鬥端的生命與階段，不重新裁定傷害。第 61 層普通／困難的轉階界線由原戰鬥邏輯送入。重開用 `reset()`，換場時隱藏既有標題區。掛載後用 `mountBossHud(parent, { name, locale })` 顯示狀態快照，卸載時用 `dispose()`。
 - 顏色沿用 S54 的 `--us-*` 介面變數，文字為深色。第 61 層使用湖青作為識別色，血量危急由暖紅、剩餘段數和文字共同表示。
+
+## 共用結算窗與換皮
+
+結算窗使用原生 `<dialog>`，開啟時鎖住背景焦點，關閉時瀏覽器還原焦點。每層提供實際參戰成員、需要的統計、可用操作與存檔回執。名單可空、單人或多人。沒有資料的區塊會收起，有首通紀錄但沒有新增物品時只顯示文字回執。
+
+在樓層頁面載入 `ui-skin/skin.css`、`ui-skin/holo.css` 和 `boss-encounter/boss-results.css`，再準備 `<dialog id="boss-result"></dialog>`。S54 設定頁已接好的樓層沿用原有皮膚選擇。以下把顯示、交易與操作接到樓層既有程式。
+
+```js
+import { createBossResults } from '../../shared/boss-encounter/boss-results.mjs';
+
+const results = createBossResults({
+  dialog: document.getElementById('boss-result'),
+  onAction: handleFightResult, // 由樓層處理重戰、離開或重試
+  dismissAction: 'leave',     // 選填，Esc 可觸發對應操作
+});
+
+results.show({
+  lang: 'zh', floor: 15, boss: '斷潮重螯・克萊斯', outcome: 'victory',
+  participants: [{ id: 'hero', name: '桐人' }, { id: 'ally', name: '細劍隊友' }],
+  winner: { attackerId: 'hero', playerControlled: true },
+  stats: [{ label: '用時', value: '03:12' }],
+  receipt: { status: 'pending' },
+  actions: [{ id: 'again', label: '再打一次', primary: true }, { id: 'leave', label: '離開' }],
+});
+
+// 只在原交易成功且本次確實發放後更新。已領過送 { status: 'claimed' }。
+results.receipt({ status: 'committed', items: [{ name: '碎潮曲刃', qty: 1 }], unlockedFloor: 16 });
+// 退場或換場呼叫 hide()，卸載時呼叫 dispose()。
+```
+
+回執可為 `pending`、`committed`、`claimed`、`failed`、`unavailable`、`replaced` 或 `practice`，也可省略整個區塊。交易可以安全重試時才傳 `{ status: 'failed', retry: true }`。`createBossResults` 顯示回執和發出按鍵事件，寫入權仍在原本的存檔模組。為防場景重開後遲到的回執覆蓋新結果，呼叫方按本次戰鬥識別更新。
+
+層主僅需改配色時，可在自己的對話框上設定 `--boss-result-accent`、`--boss-result-paper`、`--boss-result-ink`、`--boss-result-muted`、`--boss-result-line` 或 `--boss-result-radius`。自訂排版可傳 `theme: { render(dialog, view) }`，接收同一份姓名、統計與獎勵資料，標題用 `h2`，按鈕用 `data-boss-action`，首個焦點用 `data-boss-primary`。回執放在 `data-boss-receipt` 裡，提供 `data-boss-receipt-status`、`data-boss-receipt-items` 和選用的重試按鈕。第 61 層的 `fightend.js` 是保留原圖框、角色窗與入場動畫的完整換皮範例。
 
 ## 戰鬥接入
 
