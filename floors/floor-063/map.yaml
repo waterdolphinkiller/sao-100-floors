@@ -1,16 +1,16 @@
 floor: 63
-map_version: "0.4"
+map_version: "0.5"
 name_zh: "霜脈溫室與銅閘堡"
 name_en: "Frostvein Conservatory & Brassgate"
 ai_assisted: true
-ai_role: "AI 整理機制原型動線和虛構座標，已由真人作者逐字審閱"
+ai_role: "AI 整理機制原型動線和虛構座標，經真人作者逐字審閱"
 human_curator: "@GgQaQ2016"
 human_reviewed: true
 coordinates:
   unit: m
   origin: "原型中央地面"
   axes: [東, 上, 南]
-  prototype_status: "局部原型另行提交；本規格不包含 Demo"
+  prototype_status: "私人 v0.35 候選；本規格不包含 Demo 或正式接入"
   full_floor_diameter_m: 3800
   scope: "局部原型；正式樓層尚未定位"
 locations:
@@ -23,6 +23,8 @@ locations:
   shortcut: {name: 捷徑分流, site: shortcut, xyz: [12, 0, 3]}
   shelter_gate: {name: 左側閘門出口, xyz: [-12, 0, -5]}
   shortcut_gate: {name: 右側閘門出口, xyz: [12, 0, -5]}
+  cat: {name: 磨損銅貓印記, site: cat, xyz: [-15, 0, 15]}
+  ledger: {name: 配給紀錄匣, site: ledger, xyz: [15, 0, 15]}
   supply: {name: 西側配給站, site: supply, xyz: [-17, 0, -9]}
   arena: {name: 守衛入口, site: arena, xyz: [0, 0, -10]}
   pillar1: {name: 第一洩壓柱, site: pillar1, xyz: [-12, 0, -21]}
@@ -36,3 +38,4 @@ routes:
 notes:
   - "溫室支路須走到西側配給站確認收據才能開啟守衛，捷徑可直接抵達。三位居民固定地標依旗標提供對話，勝利回流後兩閘可通過並返回訪問。完整 NPC 3D 模型、作息及共用系統尚未實裝。"
   - "旗標只在原型的局部狀態表達，不寫入全塔存檔。"
+  - "育苗木籤 (-7,0,18.6)、搬運木籤 (7,0,18.6) 與修繕台銅鈴為非互動呈現；13 個原型互動站包含社區 NPC、銅貓與帳簿，不增加主線要求。私人候選未驗真 3D。"
