@@ -4,6 +4,7 @@
 //   每棟只帶兩個數：石種 st（0–3）與灰泥髒污 dt（0–15），塞在 aC 第四欄原本沒用到的低 4 位元（種類 ×16＋低位）：石面放 st、灰泥放 dt。
 // m25（遠景級）、m27（近景級）、m13 工坊街、m23 石材（只有院牆與渠壁）、m28（重要建築）都從這裡取，遠近兩級的石紋、位置、剝落因此完全相同。
 import { plan24 } from './m24-flag.js';
+import { free34 } from './m34-phone.js';
 export const stone30 = (q) => q.get('stone') !== '0' && plan24(q); // 主網址預設開；真正啟用還要 lod25 成功（見 m3.js）
 export const ORDER = ['01', '04', '07', '08'], ST = { ashlar: 0, rubble: 1, white: 2, honey: 3 }, TILE30 = 4;
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), hex = (h) => [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
@@ -35,7 +36,7 @@ export function pack30(r) { // m29-gen 的結果 → 上面說的 RGBA
 const jobs = new Map();
 export function loadStone30(T, S = 2048, aniso = 8) { // 同一頁只算一次。回傳 { tex, S, ms }
   if (jobs.has(S)) return jobs.get(S); const t0 = performance.now(), one = (id) => new Promise((ok, no) => { let w; try { w = new Worker(new URL('./m30-worker.js', import.meta.url), { type: 'module' }); } catch (e) { no(e); return; } const end = (f, v) => { w.terminate(); f(v); }; w.onmessage = (e) => (e.data.error ? end(no, new Error(`M30 石紋 ${id}：${e.data.error}`)) : end(ok, e.data.px)); w.onerror = (e) => end(no, new Error(`M30 石紋 ${id} 產生失敗：${e.message || 'Worker 無法載入'}`)); w.postMessage({ id, S }); });
-  const p = Promise.all(ORDER.map(one)).then((L) => { const D = new Uint8Array(S * S * 4 * L.length); L.forEach((a, i) => D.set(a, i * S * S * 4)); const t = new T.DataArrayTexture(D, S, S, L.length); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.colorSpace = T.NoColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.name = 'm30-stone'; t.needsUpdate = true; return { tex: t, S, ms: Math.round(performance.now() - t0) }; });
+  const p = Promise.all(ORDER.map(one)).then((L) => { const D = new Uint8Array(S * S * 4 * L.length); L.forEach((a, i) => D.set(a, i * S * S * 4)); const t = new T.DataArrayTexture(D, S, S, L.length); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.colorSpace = T.NoColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.name = 'm30-stone'; t.needsUpdate = true; free34(t); return { tex: t, S, ms: Math.round(performance.now() - t0) }; });
   jobs.set(S, p); p.catch(() => jobs.delete(S)); return p;
 }
 

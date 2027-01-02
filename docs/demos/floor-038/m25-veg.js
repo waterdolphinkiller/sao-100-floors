@@ -1,7 +1,8 @@
 // AI-assisted（Claude Code，claude-opus-5-6）· 第 38 層 M25 樹、草、沿路石件的漸變（由 m21-veg、m21-kit、m22-build 在 lod25 開啟時呼叫）。human_reviewed: false
 // 樹：遠近版本在一段距離內同時畫，用同一組抖動圖樣互補（近版缺的像素正好由遠版補上），沒有哪一步會整棵換掉。
 // 草與灌木：密度隨距離漸減，視距放大三成；面數上限變動時半徑慢慢追上，不會轉個頭整片縮短。
-import { IGN, fade } from './m25-cull.js';
+import { IGN, fade, coarse } from './m25-cull.js';
+import { phone34 } from './m34-phone.js';
 
 export const TREE25 = { near: 27, nearSmall: 50, mid: 78, h: [6, 9, 12] }; // 樹：近→中（重／輕的樹）、中→遠（m）、各自的半寬
 export const VEG25 = { r: 1.3, cap: { high: 135000, mid: 80000, low: 32000 } };
@@ -23,6 +24,6 @@ export function kit25(api, root) { // 沿路石件：牆段 420 m 內都畫（�
   const T = api.THREE, sc = api.scene, prev = sc.onBeforeRender, fr = new T.Frustum(), pm = new T.Matrix4(), sph = new T.Sphere(), dir = new T.Vector3(), last = { x: 1e9, y: 0, z: 0, yaw: 9, el: 9 }, M = new Map();
   for (const m of root.children) { const wall = m.castShadow && m.userData.far > 100; m.userData.far = wall ? 420 : 150; if (!wall) { if (!M.has(m.material)) M.set(m.material, fade(m.material, 120, 150)); m.material = M.get(m.material); } m.frustumCulled = false; }
   const fill = root.userData.fill = (p, view) => { for (const m of root.children) { const R = m.userData.far, A = m.instanceMatrix.array, C = m.instanceColor.array; let n = 0; for (const e of m.userData.list) { if (p) { const d = Math.hypot(e[2] - p.x, e[3] - p.y, e[4] - p.z); if (d > R) continue; if (view) { sph.center.set(e[2], e[3], e[4]); sph.radius = 3.5 + d * 0.06; if (!fr.intersectsSphere(sph)) continue; } } e[0].toArray(A, n * 16); e.c.toArray(C, n * 3); n++; } m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } };
-  for (const m of [...root.children]) if (m.castShadow) { m.castShadow = false; const c = new T.InstancedMesh(m.geometry, m.material, m.userData.list.length); m.userData.list.forEach((e, i) => c.setMatrixAt(i, e[0])); c.name = `m25-cast-${m.name}`; c.frustumCulled = false; c.castShadow = true; c.receiveShadow = false; c.count = 0; c.onBeforeShadow = () => { c.count = m.userData.list.length; }; c.onAfterShadow = () => { c.count = 0; }; root.parent.add(c); } // 投影另送整批：畫面上只挑視野內的，影子不能跟著少
+  for (const m of [...root.children]) if (m.castShadow) { m.castShadow = false; const c = new T.InstancedMesh(phone34(api.query) ? coarse(T, m.geometry, 0.45) : m.geometry, m.material, m.userData.list.length); m.userData.list.forEach((e, i) => c.setMatrixAt(i, e[0])); c.name = `m25-cast-${m.name}`; c.frustumCulled = false; c.castShadow = true; c.receiveShadow = false; c.count = 0; c.onBeforeShadow = () => { c.count = m.userData.list.length; }; c.onAfterShadow = () => { c.count = 0; }; root.parent.add(c); } // 投影另送整批：畫面上只挑視野內的，影子不能跟著少
   sc.onBeforeRender = function (r, s, cam, rt) { prev.call(this, r, s, cam, rt); if (rt || !cam.isPerspectiveCamera || root.userData.all || !api.exploring()) return; const p = cam.position; cam.getWorldDirection(dir); const yaw = Math.atan2(dir.x, dir.z); if (Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) < 1 && Math.abs(Math.atan2(Math.sin(yaw - last.yaw), Math.cos(yaw - last.yaw))) < 0.05 && Math.abs(dir.y - last.el) < 0.05) return; Object.assign(last, { x: p.x, y: p.y, z: p.z, yaw, el: dir.y }); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); fill(p, true); };
 }

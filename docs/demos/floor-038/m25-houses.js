@@ -6,10 +6,12 @@
 // 只讀 m135-city 整理好的建物資料（外框、樓高、門面方向、顏色、共牆遮罩），不認識任何配置；m24-plan 換了照樣適用。不改碰撞。
 // M30（src.m30 有石紋陣列時）：石面與灰泥面在 aC 第四欄的低 4 位元多帶石種／髒污（B.k30，見 m30-stone.js），並修掉三個外形問題；沒有 src.m30（stone=0）時輸出與著色器和原本逐字相同。
 import { lowRow, gate30, GLSL30, RUBBLE30 } from './m30-stone.js';
+import { Grow, thin34, pack34 } from './m34-phone.js';
 const K = { paint: 0, plaster: 1, stone: 2, roof: 3, wood: 4, win: 5, shut: 6, door: 7, shop: 8, rail: 9, awn: 10, leaf: 11, winFar: 12 };
 export const NEAR25 = [22, 32]; // 近景小件的漸顯範圍（m）
 
-export function houses25({ T, list, blocks, frame, src, n31 = null }) { // n31（M31，near=0 時沒有）：{ hid(B) 棟號、write(B, 級, 緩衝) 追加增建的簡化外形、alpha 每棟近景狀態 }
+export function houses25({ T, list, blocks, frame, src, n31 = null, lite = false }) { // lite＝手機（M34）：窄面不建、窗台只留一個斜面、頂點改用短格式
+  // n31（M31，near=0 時沒有）：{ hid(B) 棟號、write(B, 級, 緩衝) 追加增建的簡化外形、alpha 每棟近景狀態 }
   const { ox, oz, ux, uz, vx, vz, FLIP } = frame, clamp = T.MathUtils.clamp, lerp = T.MathUtils.lerp, t0 = performance.now();
   const C = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; }, arr = (c) => (Array.isArray(c) ? c : [c.r, c.g, c.b]), mul = (c, k) => arr(c).map((v) => v * k), mix = (a, b, t) => arr(a).map((v, i) => lerp(v, arr(b)[i], t));
   const STONE = C('#cdc2a8'), STONE_D = C('#a89d86'), CREAM = C('#f4ecd8'), MARBLE = C('#f1ebdd'), WOOD = C('#8a623f'), WOODD = C('#5b4330'), IRON = C('#3a3d42'), TERRA = C('#b9623a'), FLOOR = C('#c9a583'), GREEN = C('#55763a'), W1 = [1, 1, 1];
@@ -17,11 +19,12 @@ export function houses25({ T, list, blocks, frame, src, n31 = null }) { // n31�
 
   // ---------------------------------------------------------------- 頂點輸出（每點 32 位元組）：aC＝(√色, 種類)、aP＝(貼牆距離 cm, 亂數＋亮燈, 寬, 高)
   const S30 = src.m30 || null; let SB = STONE, SBD = STONE_D, STK = 0, DTK = 0; // M30：目前這棟的石色（亮、暗）、石種、灰泥髒污
-  const mk = () => ({ p: [], n: [], u: [], c: [], q: [], i: [], j: [], h: [] });
-  let O = null, FINE = false, G0 = 0, CX = ox, CZ = oz, AX = ux, AZ = uz, BX = vx, BZ = vz;
+  const mk = () => (lite ? { p: new Grow(Float32Array), n: new Grow(Int8Array), u: new Grow(Float32Array), c: new Grow(Uint8Array), q: new Grow(Uint8Array), i: [], j: [], h: [] } : { p: [], n: [], u: [], c: [], q: [], i: [], j: [], h: [] });
+  let O = null, FINE = false, FAR = false, G0 = 0, CX = ox, CZ = oz, AX = ux, AZ = uz, BX = vx, BZ = vz;
   const setFrame = (L) => { if (!L) { CX = ox; CZ = oz; AX = ux; AZ = uz; BX = vx; BZ = vz; return; } const [cu, cv] = L.c, [t, w] = L.t; CX = ox + ux * cu + vx * cv; CZ = oz + uz * cu + vz * cv; AX = ux * t + vx * w; AZ = uz * t + vz * w; BX = -ux * w + vx * t; BZ = -uz * w + vz * t; };
   const by = (v) => Math.max(0, Math.min(255, Math.round(v))), en = (v) => by(255 * Math.sqrt(Math.max(0, Math.min(1, v))));
   function face(P, U, k, c0, c1, hint, o = null) { // P：3 或 4 點 (a, 高, b)，前兩點用 c0；U：對應的 uv；hint＝朝外方向
+    if (lite && (FINE ? thin34(P, 0.04) : FAR && thin34(P, 0.3))) return;
     const a = P[0], b = P[1], c = P[2];
     let nu = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nv = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     const l = Math.hypot(nu, ny, nv) || 1, rev = nu * hint[0] + ny * hint[1] + nv * hint[2] < 0, s = (rev ? -127 : 127) / l, e = O.p.length / 3, sw = rev !== FLIP; nu *= s; ny *= s; nv *= s;
@@ -103,7 +106,7 @@ export function houses25({ T, list, blocks, frame, src, n31 = null }) { // n31�
     const lit = B.rn(key + 20) < B.lit, sr = Math.floor(127 * B.rn(key + 520)) + (lit ? 128 : 0), trim = arr(B.trim), m = 0.11;
     if (!L) { const q = o.sh ? w * 1.96 : w + 0.22; pan(r, sd, s - q / 2, s + q / 2, y, y + h + (o.sh ? 0 : 0.1), 0.05, o.sh ? K.winFar : K.win, trim, trim, { d: 0.05, seed: sr, w: q, h: h + (o.sh ? 0 : 0.1) }, true); return; }
     pan(r, sd, s - w / 2 - m, s + w / 2 + m, y, y + h + 0.13, 0.03, K.win, trim, trim, { d: 0.03, seed: sr, w: w + 2 * m, h: h + 0.13 }, true);
-    { const q = wr(r, sd, s - w / 2 - 0.16, s + w / 2 + 0.16, 0, 0.15); fine(() => box(q, y - 0.1, y, K.paint, SB, SB, SB, SBD, 1 << (sd ^ 1))); }
+    { const q = wr(r, sd, s - w / 2 - 0.16, s + w / 2 + 0.16, 0, 0.15); if (lite) face([wp(r, sd, s - w / 2 - 0.16, y - 0.1, 0.15), wp(r, sd, s + w / 2 + 0.16, y - 0.1, 0.15), wp(r, sd, s + w / 2 + 0.16, y + 0.02, 0), wp(r, sd, s - w / 2 - 0.16, y + 0.02, 0)], UU, K.paint, SBD, SB, HN[sd]); else fine(() => box(q, y - 0.1, y, K.paint, SB, SB, SB, SBD, 1 << (sd ^ 1))); }
     if (KIT) inst('frame', wp(r, sd, s, y, 0.03), sc3(along(sd), w), [0, h, 0], HN[sd], W1);
     if (!o.sh) return;
     const sw = w * 0.52, d0 = 0.05, d1 = 0.05 + 0.13 * B.rn(key + 91), c = trim;
@@ -245,12 +248,13 @@ ${sh.fragmentShader}`.replace('#include <map_fragment>', `
   const mat = mkMat('m135-proc25'), kmat = mkMat('m135-proc25k');
 
   // ---------------------------------------------------------------- 網格：每級一個，索引仍由 m135-city 依街廓視錐重組
-  const geoOf = (A) => { const g = new T.BufferGeometry(), at = (n, a, k, z) => g.setAttribute(n, new T.BufferAttribute(a, k, z)); at('position', new Float32Array(A.p), 3); at('normal', new Int8Array(A.n), 4, true); at('uv', new Float32Array(A.u), 2); at('aC', new Uint8Array(A.c), 4, true); at('aP', new Uint8Array(A.q), 4, true); if (A.h.length) at('a31', new Float32Array(A.h), 1); return g; };
+  const of = (C, a) => (a.take ? a.take() : new C(a)), geoOf = (A) => { const g = new T.BufferGeometry(), at = (n, a, k, z) => g.setAttribute(n, new T.BufferAttribute(a, k, z)); at('position', of(Float32Array, A.p), 3); at('normal', of(Int8Array, A.n), 4, true); at('uv', of(Float32Array, A.u), 2); at('aC', of(Uint8Array, A.c), 4, true); at('aP', of(Uint8Array, A.q), 4, true); if (A.h.length) at('a31', new Float32Array(A.h), 1); return g; };
   const group = new T.Group(); group.name = 'm25-houses';
   const mkTier = (geo, src, name) => { const master = Uint32Array.from(src), idx = new T.BufferAttribute(new Uint32Array(Math.max(3, master.length)), 1); idx.setUsage(T.DynamicDrawUsage); geo.setIndex(idx); geo.setDrawRange(0, 0); const mesh = new T.Mesh(geo, mat); mesh.name = name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.visible = false; group.add(mesh); return { geo, master, idx, mesh, n: 0, full: master.length / 3 }; };
   const tiers = [null, null, null]; for (const L of [0, 1]) { // 2＝全程版整份（260 m 內）、1＝同一份頂點扣掉看不見的細面、0＝超遠
-    O = mk(); KIT = L === 1; const full = []; for (const k of blocks) { const a = O.i.length, f = full.length, j0 = O.j.length; for (const B of k.list) { const s0 = O.i.length; if (!B.m13) { setFrame(B.s.lot); HID = n31 ? n31.hid(B) : 0; gen(B, L); if (n31) { n31.write(B, L, O); for (let v = O.h.length, e = O.p.length / 3; v < e; v++) O.h.push(HID); } } B.rng[L] = [s0, O.i.length - s0]; if (L) B.rng[2] = [f, 0]; } k.rng[L] = [a, O.i.length]; if (L) { for (let i = a; i < O.i.length; i++) full.push(O.i[i]); for (let i = j0; i < O.j.length; i++) full.push(O.j[i]); k.rng[2] = [f, full.length]; } } KIT = false; setFrame(null);
-    const geo = geoOf(O); tiers[L] = mkTier(geo, O.i, `m135-lod${L}`); if (L) { const g2 = new T.BufferGeometry(); for (const n in geo.attributes) g2.setAttribute(n, geo.attributes[n]); tiers[2] = mkTier(g2, full, 'm135-lod2'); } }
+    O = mk(); KIT = L === 1; FAR = L === 0; const full = [], big = []; for (const k of blocks) { const a = O.i.length, f = full.length, j0 = O.j.length; for (const B of k.list) { const s0 = O.i.length; if (!B.m13) { setFrame(B.s.lot); HID = n31 ? n31.hid(B) : 0; gen(B, L); if (n31) { n31.write(B, L, O); if (!lite) for (let v = O.h.length, e = O.p.length / 3; v < e; v++) O.h.push(HID); } } B.rng[L] = [s0, O.i.length - s0]; if (L) B.rng[2] = [f, 0]; } k.rng[L] = [a, O.i.length]; if (lite && !L) { const f0 = big.length, X = O.p.a, at = (v) => [X[v * 3], X[v * 3 + 1], X[v * 3 + 2]]; for (let i = a; i < O.i.length; i += 3) { const p = at(O.i[i]), q = at(O.i[i + 1]), r = at(O.i[i + 2]); if (!thin34([p, q, r], 0.8) && !thin34([q, r, p], 0.8)) big.push(O.i[i], O.i[i + 1], O.i[i + 2]); } k.rng[3] = [f0, big.length]; } if (L) { for (let i = a; i < O.i.length; i++) full.push(O.i[i]); for (let i = j0; i < O.j.length; i++) full.push(O.j[i]); k.rng[2] = [f, full.length]; } } KIT = FAR = false; setFrame(null); if (big.length) { const n = O.i.length; for (const v of big) O.i.push(v); for (const k of blocks) k.rng[3] = k.rng[3].map((v) => v + n); } // 手機：220 m 外的房屋只送 80 公分以上的面
+    const geo = geoOf(O); tiers[L] = mkTier(geo, O.i, `m135-lod${L}`); if (L) { const g2 = new T.BufferGeometry(); for (const n in geo.attributes) g2.setAttribute(n, geo.attributes[n]); tiers[2] = mkTier(g2, full, 'm135-lod2'); }
+    if (lite) { const { lo, S } = pack34(T, geo, tiers[L].mesh); if (L) { for (const n in geo.attributes) tiers[2].geo.setAttribute(n, geo.attributes[n]); tiers[2].mesh.position.set(...lo); tiers[2].mesh.scale.setScalar(S); } } }
   O = null;
 
   // ---------------------------------------------------------------- 近景小件的單位幾何

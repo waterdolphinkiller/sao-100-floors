@@ -2,6 +2,7 @@
 // 地面仍只有 m24-ground 一張網格、一個材質；本檔加一張 0.25 m 一格的分區貼圖 c26T：
 //   R＝挖空（明渠與水池，看得到下面的石砌渠壁）、G＝廣場大石板、B＝屋基與門前石（顏色較深、有一圈路緣石）、A＝菜圃土畦。
 // 主道、街巷、草地、空地仍用原本的 c24T（paint24 重畫平原部分）。
+import { free34 } from './m34-phone.js';
 const RES = 0.25, BU = [0, 252], BV = [-250, 250];
 
 export function paint24({ P, px, nu, nv, BOX, RES: S }) { // 改寫 c24T 的平原部分：R＝石板、G＝卵石、B＝草；其餘＝土
@@ -43,7 +44,7 @@ export function zoneTex(T, P) { // c26T
   for (const q of P.pools) each(q.r[0] - 1, q.r[1] + 1, q.r[2] - 1, q.r[3] + 1, (o, u, v) => mx(o, 0, soft(P.poolD(q, u, v) - 0.22)));
   each(P.basin.c[0] - 6, P.basin.c[0] + 6, P.basin.c[1] - 6, P.basin.c[1] + 6, (o, u, v) => mx(o, 0, soft(Math.hypot(u - P.basin.c[0], v - P.basin.c[1]) - P.basin.r - 0.2)));
   for (const c of P.canals) for (let i = 1; i < c.P.length; i++) { const a = c.P[i - 1], b = c.P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), L = { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], t: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; loc(L, l + 0.12, 1.44, 0, 0); }
-  const t = new T.DataTexture(px, nu, nv, T.RGBAFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.name = 'c26T'; return t;
+  const t = new T.DataTexture(px, nu, nv, T.RGBAFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.name = 'c26T'; return free34(t);
 }
 
 export function groundMat(T, m, P) { // 在 m24-ground 的著色器裡加上平原分區；洞內（u>250）輸出不變

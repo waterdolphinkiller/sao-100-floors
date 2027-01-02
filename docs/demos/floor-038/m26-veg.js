@@ -1,8 +1,9 @@
 // AI-assisted（Claude Code，claude-opus-5-6）· 第 38 層 M26 平原城區的樹、草、花、樹籬（由 m21-veg 在建批次之前呼叫）。human_reviewed: false
 // 和 m22-veg 同一種接法：直接加進 m21-veg 的清單，沿用城外同一批實樹與草花零件、同一套距離抖動與視距，不多 draw call。
 // 樹的位置來自 m26-plan 的 trees（碰撞也在那裡）；這裡就緒後，m14 的低面數替身樹由 m26-build 的 treeLod 收起。
+import { phone34 } from './m34-phone.js';
 export async function plants26(api, { kinds, trees, dens, full }) {
-  const { W1, W2 } = api, P = api.M10.PLAN, { rnd, fbm, ss, lerp } = W1, TAU = Math.PI * 2, G = W2.cityFloor, O0 = W2.fromC(0, 0), OU = W2.fromC(1, 0), D = P.data, t0 = performance.now();
+  const { W1, W2 } = api, P = api.M10.PLAN, lite = phone34(api.query), { rnd, fbm, ss, lerp } = W1, TAU = Math.PI * 2, G = W2.cityFloor, O0 = W2.fromC(0, 0), OU = W2.fromC(1, 0), D = P.data, t0 = performance.now();
   let tick = performance.now(), made = 0; const breathe = async () => { if (performance.now() - tick > 8) { await new Promise((r) => setTimeout(r, 0)); tick = performance.now(); } };
   const slope = (u) => { const k = (G(u + 0.5) - G(u - 0.5)); return [k * (OU[0] - O0[0]), k * (OU[1] - O0[1])]; };
   const put = (kind, u, v, sc, sy, tint, s, up = 0, tilt = 0.6) => { if (!kinds[kind]) return; const [x, n] = W2.fromC(u, v); kinds[kind].push({ x, n, y: G(u) + up - 0.04, yaw: TAU * rnd(s, 7), g: slope(u), tilt, sc, sy, tint, seed: rnd(s, 91) }); made++; };
@@ -16,10 +17,10 @@ export async function plants26(api, { kinds, trees, dens, full }) {
     else if (y.kind === 'veg' && y.D >= 2.5) { for (let a = -y.w / 2 + 1.1, k = 0; a < y.w / 2 - 0.9; a += 0.6) for (let b = -y.d / 2 + 0.9; b < y.d / 2 - 0.7; b += 0.86, k++) { const s = 3800000 + i * 300 + k, u = y.c[0] + y.t[0] * a - y.t[1] * b, v = y.c[1] + y.t[1] * a + y.t[0] * b; if (rnd(s, 6) < 0.85 * dens) put(rnd(s, 3) < 0.6 ? 'fern' : 'tuft', u, v, 0.4 + 0.2 * rnd(s, 4), 0.45, [0.9, 1.12, 0.6], s, 0, 0.3); } } // 菜圃：成行
   // ---- 2 主道花床：後排灌木、前排花；靠車道的矮籬
   const FT = [[1, 1, 1], [1.05, 0.95, 1.1], [1.1, 1, 0.85]];
-  for (const [i, b] of P.beds.entries()) { await breathe(); const u0 = b.c[0] - b.w / 2, sg = b.sg; for (let x = 0.5, k = 0; x < b.w - 0.4; x += 0.3, k++) { const s = 3900000 + i * 900 + k * 5, u = u0 + x; put('shrub', u, sg * (8.2 + 0.46 + 0.1 * (rnd(s, 3) - 0.5)), 0.56 + 0.1 * rnd(s, 1), 0.46 + 0.07 * rnd(s, 2), [0.86, 1.02, 0.6], s, 0.16, 0.1); // 矮籬
+  for (const [i, b] of P.beds.entries()) { await breathe(); const u0 = b.c[0] - b.w / 2, sg = b.sg; for (let x = 0.5, k = 0; x < b.w - 0.4; x += 0.3, k++) { const s = 3900000 + i * 900 + k * 5, u = u0 + x; if (!lite || k % 2) put('shrub', u, sg * (8.2 + 0.46 + 0.1 * (rnd(s, 3) - 0.5)), (lite ? 0.72 : 0.56) + 0.1 * rnd(s, 1), 0.46 + 0.07 * rnd(s, 2), [0.86, 1.02, 0.6], s, 0.16, 0.1); // 矮籬
       for (const [j, o] of [1.25, 1.65, 2.05].entries()) { const q = s + 1 + j, a = rnd(q, 3); if (rnd(q, 6) > dens) continue; put(j === 2 && a < 0.3 ? 'shrub' : a < 0.62 ? 'flower' : a < 0.8 ? 'spike' : 'tuft', u + 0.2 * (rnd(q, 1) - 0.5), sg * (8.2 + o + 0.15 * (rnd(q, 2) - 0.5)), j === 2 && a < 0.3 ? 0.5 : 0.75 + 0.35 * rnd(q, 4), 0.75 + 0.3 * rnd(q, 5), a < 0.8 ? FT[(i + j) % 3] : tone(u, 0, q), q, 0.16, 0.3); } } }
   // ---- 3 庭園樹籬（盒狀量體留作芯，外面包灌木）
-  for (const [i, r] of P.rects.entries()) if (r.k === 'hedge') for (let x = 0.2, k = 0; x < r.w; x += 0.34, k++) for (const o of [-0.17, 0.17]) { const s = 4300000 + i * 500 + k * 2 + (o > 0 ? 1 : 0), a = x - r.w / 2; put('shrub', r.c[0] + r.t[0] * a - r.t[1] * o, r.c[1] + r.t[1] * a + r.t[0] * o, 0.72 + 0.1 * rnd(s, 1), 0.8 + 0.1 * rnd(s, 2), [0.84, 1.0, 0.6], s, 0, 0.1); }
+  for (const [i, r] of P.rects.entries()) if (r.k === 'hedge') for (let x = 0.2, k = 0; x < r.w; x += 0.34, k++) for (const o of [-0.17, 0.17]) { if (lite && (k % 2 ? o > 0 : o < 0)) continue; /* 手機：兩排交錯，株數減半 */ const s = 4300000 + i * 500 + k * 2 + (o > 0 ? 1 : 0), a = x - r.w / 2; put('shrub', r.c[0] + r.t[0] * a - r.t[1] * o, r.c[1] + r.t[1] * a + r.t[0] * o, 0.72 + 0.1 * rnd(s, 1), 0.8 + 0.1 * rnd(s, 2), [0.84, 1.0, 0.6], s, 0, 0.1); }
   // ---- 4 池邊與渠邊零星高草；樹腳
   for (let k = 0; k < 150; k++) { const s = 4500000 + k, a = TAU * rnd(s, 1), q = P.pools[2 + (k % 2)], c = [(q.r[0] + q.r[1]) / 2, (q.r[2] + q.r[3]) / 2], r = (q.r[1] - q.r[0]) * (0.5 + 0.3 * rnd(s, 2)), u = c[0] + Math.cos(a) * r, v = c[1] + Math.sin(a) * r, d = P.poolD(q, u, v); if (d > 0.7 && d < 1.3) put(rnd(s, 3) < 0.5 ? 'tall' : 'fern', u, v, 0.7, 0.7, [0.95, 1.08, 0.6], s); }
   for (const [i, t] of P.trees.entries()) if (!t.bed && !t.pit) for (let k = 0; k < 5; k++) { const s = 4600000 + i * 8 + k, a = TAU * rnd(s, 1), r = 0.35 + 0.6 * rnd(s, 2), u = t.u + Math.cos(a) * r, v = t.v + Math.sin(a) * r; if (rnd(s, 6) < 0.8 * dens) put(rnd(s, 3) < 0.6 ? 'tuft' : 'short', u, v, 0.7, 0.6, tone(u, v, s, 0.95), s); }

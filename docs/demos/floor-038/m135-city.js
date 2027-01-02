@@ -8,16 +8,18 @@
 // 且在岩額確定實心的範圍內（|v|、高度上限取自 W2.frontTop）才不提交；相機在洞口附近、飛進岩體或資料缺漏時一律保留。
 // 近景 GLB 與 M13 共用同一次解碼（m13-street 的 loadHouseGLB）；實例名額按街廓分配、離開即回收（只改寫變動的格位）。
 import { loadHouseGLB, releaseHouseGLB } from './m13-street.js';
+import { phone34 } from './m34-phone.js';
 
 const SETS = ['plaster', 'castle_stone', 'roof', 'oak_wood', 'dark_iron'], TILE = { plaster: 2.4, castle_stone: 1.8, roof: 1.6, oak_wood: 1.2, dark_iron: 1.0 };
 const DIST0 = { near: 30, mid: 70, low: 150 }, DIST23 = { near: 30, mid: 1000, low: 1600 }; // DIST23（M23，city=0 關閉）：初見點到洞底約 820 m，整條進城路都用中景級，不再有 150／70 m 的整片換級
 const DIST24 = { near: 26, mid: 100, low: 1600 }; // M24（棟數約為原本四倍）：中景級收到 100 m，之外用低景級——窗、門、簷口都在，只少窗台與牆基
 const DIST25 = { near: 0, mid: 260, low: 1e9 }; // M25（lod=0 關閉）：看得到城的範圍一律用同一個「全程版」（m25-houses；260 m 外只少送不到半像素的側緣面），離城 460 m 外才用超遠版；不再換成 GLB
+const DIST34 = { near: 0, mid: 60, low: 130 }; // M34 手機：60 m 外扣掉細面、130 m 外用超遠版（窗、門、屋頂都在，少的是十幾公分的凸出件）
 const CAPMAX = 10, CELL = 44, EAVE = 3;
 const LV = [0, -79.5, -148.5, 59.5, 113, 175.5, -239.5, 238.5], LU = [10.5, 64.5, 131, 164, 245.5]; // 外城街道中線（決定門面朝向）
 
 export async function buildCity(api, o) {
-  const T = api.THREE, { M10, W2 } = api, { fromC, cityFloor } = W2, { clamp, lerp } = T.MathUtils, C23 = !!o.c23, PL = !!M10.PLAN, L25 = !!api.L25; let DIST = L25 ? DIST25 : PL ? DIST24 : C23 ? DIST23 : DIST0;
+  const T = api.THREE, { M10, W2 } = api, { fromC, cityFloor } = W2, { clamp, lerp } = T.MathUtils, C23 = !!o.c23, PL = !!M10.PLAN, L25 = !!api.L25, LITE = L25 && phone34(api.query); let DIST = L25 ? (LITE ? DIST34 : DIST25) : PL ? DIST24 : C23 ? DIST23 : DIST0;
   const p0 = fromC(0, 0), p1 = fromC(1, 0), p2 = fromC(0, 1), ox = p0[0], oz = -p0[1], ux = p1[0] - p0[0], uz = -(p1[1] - p0[1]), vx = p2[0] - p0[0], vz = -(p2[1] - p0[1]), FLIP = ux * vz - uz * vx < 0;
   const C = (hex) => { const c = new T.Color(hex); return { r: c.r, g: c.g, b: c.b }; }, mul = (c, k) => ({ r: c.r * k, g: c.g * k, b: c.b * k });
   const mixC = (a, b, t) => ({ r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t) }), nearest = (arr, x) => arr.reduce((a, c) => (Math.abs(c - x) < Math.abs(a - x) ? c : a));
@@ -183,7 +185,7 @@ export async function buildCity(api, o) {
   const CIV14 = { guild: ['#dcc79c', '#9c4a34'], hall: ['#f1e8d4', '#b9623a'], chapel: ['#f5efe3', '#c47a52'], bath: ['#e6d2aa', '#c98a5c'], library: ['#dfe4dc', '#7f9c8c'], institute: ['#d8dfe2', '#7f93a3'], vault: ['#d2cab8', '#8a6a58'], stage: ['#ead9b6', null], belfry: ['#efe3c6', '#a8553a'] };
   const LOOK14 = { rubbing: 'shop', antique: 'shop', inn2: 'shop', inn: 'shop', gear: 'shop', tavern: 'shop', restore: 'ind' }, COOL = C('#e4e6e6'), WARMW = C('#ecc58f');
   const N31 = L25 && M10.PLAN && M10.PLAN.n31 ? M10.PLAN.n31 : null, SLATE = ['#8f8a80', '#7f8284', '#9a9080'].map(C); // M31（near=0 關閉）：每棟的行業、隱藏小店、石板頂由 m31-plan 決定
-  const OUT32 = { house: 0, shop: 0, named: 0 }; let LM32 = null; if (L25 && api.stone30 && M10.PLAN && M10.PLAN.m32) { const L = await import('./m32-land.js'); try { const { band31 } = await import('./m31-flag.js'); LM32 = L.land32(T, api, M10.PLAN.m32, o.mats, await api.stone30, band31(api.query, matchMedia('(pointer: coarse)').matches)); api.land32 = LM32; } catch (e) { LM32 = null; M10.PLAN.m32.undo(); L.fallback32(e); } } // M32：失敗時帶 lm=0 重載
+  const OUT32 = { house: 0, shop: 0, named: 0 }; let LM32 = null; if (L25 && api.stone30 && M10.PLAN && M10.PLAN.m32) { const L = await import('./m32-land.js'); try { const { band31 } = await import('./m31-flag.js'); LM32 = L.land32(T, api, M10.PLAN.m32, o.mats, await api.stone30, band31(api.query, LITE || matchMedia('(pointer: coarse)').matches)); api.land32 = LM32; } catch (e) { LM32 = null; M10.PLAN.m32.undo(); L.fallback32(e); } } // M32：失敗時帶 lm=0 重載
   for (const s of M10.SOL) {
     const cls = s.kind === 'house' ? (sel.has(s.id) ? 'house' : null) : s.kind === 'shop' ? 'shop' : s.kind === 'named' ? (s.id === 'belfry' ? 'belfry' : s.id === 'stage' ? 'stage' : IND.test(s.id) ? 'ind' : 'civic') : null;
     if (!cls) continue; if (LM32 && s.lot && s.lot.lm32) { OUT32[s.kind]++; continue; } // M32（lm=0 關閉）：這些地塊由 m32-land 畫，不放佔位也不放投影盒
@@ -249,8 +251,8 @@ export async function buildCity(api, o) {
   if (LM32) { group.add(LM32.group); for (const S of LM32.sites) { const L = S.L; S.k = { cave: false, bb: [L.u0 - 1, L.u1 + 1, L.v0 - 1, L.v1 + 1, S.gMin - 1, S.box[3] + 1] }; } } // k：洞口遮擋判斷用的包圍盒
   let H25 = null, NR = null, NM31 = null, P31 = null; const F31 = { ox, oz, ux, uz, vx, vz, FLIP }; // M25：網格與材質改由 m25-houses 產生；街廓、視錐與洞口遮擋的挑選沿用本檔
   if (N31) try { NM31 = await import('./m31-near.js'); P31 = NM31.prep31(api, list, F31); } catch (e) { P31 = null; M10.PLAN.off31(); window.__m31 = { state: 'fail', error: String(e && e.message ? e.message : e), stat: M10.PLAN.stat31 }; console.warn('[M31] 近景級與增建未啟用，沿用 m25 級', e); }
-  if (L25) try { H25 = (await import('./m25-houses.js')).houses25({ T, list, blocks, frame: { ox, oz, ux, uz, vx, vz, FLIP }, src: S30 ? { ...o.mats, m30: S30 } : o.mats, n31: P31 && P31.opt }); group.add(H25.group); api.h25 = H25;
-    if (P31) try { const { band31 } = await import('./m31-flag.js'); NR = NM31.near31(T, api, P31, H25, band31(api.query, matchMedia('(pointer: coarse)').matches)); if (NR) { group.add(NR.group); api.near31 = NR; } } catch (e) { NR = null; window.__m31 = { state: 'fail', error: String(e && e.message ? e.message : e), stat: M10.PLAN.stat31 }; console.warn('[M31] 近景級未啟用，沿用 m25 級', e); } /* M31 任何一步失敗都只少近景級 */ } catch (e) { H25 = null; api.L25 = false; DIST = PL ? DIST24 : DIST23; window.__m25 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M25] 全程版建物未啟用，沿用原本的分級', e); } // 失敗就地退回，不必重載
+  if (L25) try { H25 = (await import('./m25-houses.js')).houses25({ T, list, blocks, frame: { ox, oz, ux, uz, vx, vz, FLIP }, src: S30 ? { ...o.mats, m30: S30 } : o.mats, n31: P31 && P31.opt, lite: LITE }); group.add(H25.group); api.h25 = H25;
+    if (P31) try { const { band31 } = await import('./m31-flag.js'); NR = NM31.near31(T, api, P31, H25, band31(api.query, LITE || matchMedia('(pointer: coarse)').matches)); if (NR) { group.add(NR.group); api.near31 = NR; } } catch (e) { NR = null; window.__m31 = { state: 'fail', error: String(e && e.message ? e.message : e), stat: M10.PLAN.stat31 }; console.warn('[M31] 近景級未啟用，沿用 m25 級', e); } /* M31 任何一步失敗都只少近景級 */ } catch (e) { H25 = null; api.L25 = false; DIST = PL ? DIST24 : DIST23; window.__m25 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M25] 全程版建物未啟用，沿用原本的分級', e); } // 失敗就地退回，不必重載
   const tiers = H25 ? H25.tiers : [0, 1, 2].map((L) => {
     O = mk();
     for (const k of blocks) { const a = O.i.length; for (const B of k.list) { const s0 = O.i.length; setFrame(B.s.lot); gen(B, L); B.rng[L] = [s0, O.i.length - s0]; } k.rng[L] = [a, O.i.length]; }
@@ -384,7 +386,7 @@ export async function buildCity(api, o) {
   function compose(L) {
     const g = tiers[L], arr = g.idx.array; let n = 0;
     for (const k of blocks) if (k.st === L) {
-      if (L === 2 && k.nn) { for (const B of k.list) if (!B.near) { const q = B.rng[2]; arr.set(g.master.subarray(q[0], q[0] + q[1]), n); n += q[1]; } } else { const q = k.rng[L]; arr.set(g.master.subarray(q[0], q[1]), n); n += q[1] - q[0]; } // 沒有近景實例的街廓整段複製
+      if (L === 2 && k.nn) { for (const B of k.list) if (!B.near) { const q = B.rng[2]; arr.set(g.master.subarray(q[0], q[0] + q[1]), n); n += q[1]; } } else { const q = !L && k.vf ? k.rng[3] : k.rng[L]; arr.set(g.master.subarray(q[0], q[1]), n); n += q[1] - q[0]; } // 沒有近景實例的街廓整段複製
     }
     g.n = n; g.geo.setDrawRange(0, n); g.mesh.visible = n > 0;
     if (!n) return;
@@ -400,6 +402,7 @@ export async function buildCity(api, o) {
     for (const k of blocks) {
       const d = Math.hypot(Math.max(k.u0 - u, 0, u - k.u1), Math.max(k.v0 - v, 0, v - k.v1), Math.max(0, Math.abs(p.y - k.y) - 12));
       k.t = d < (k.t === 2 ? dM + 10 : dM) ? 2 : d < (k.t >= 1 ? dL + 15 : dL) ? 1 : 0;
+      if (LITE) { const f = !k.t && d > (k.vf ? 210 : 220); if (f !== !!k.vf) { k.vf = f; dirty[0] = true; any = true; } }
       const vis = !(k.m13 && (mask >> k.col) & 1) && inView(k), oc = vis && side !== 0 && mouthHides(k, side, u, v, p.y), st = vis && !oc && !gone ? k.t : 3;
       if (oc !== k.oc) { k.oc = oc; any = true; }
       if (st !== k.st) { if (k.st >= 0 && k.st < 3) dirty[k.st] = true; if (st < 3) dirty[st] = true; k.st = st; any = true; }

@@ -5,6 +5,7 @@
 // &art=14｜15｜16（只在 m13=city）：全城量體建好後再載入 M14–M16 美術疊加（m14-art.js／m14-geo.js）；失敗只卸那一層。未帶 art 時不載入、流程與輸出不變。
 // &bench=load：與 rAF 無關的同步繪製負載檢查（固定路線實走＋固定鏡位 18 張，只看 calls／面數與碰撞，不量幀時間、不算 FPS）。
 import { city23 } from './m23-flag.js';
+import { phone34, wait34 } from './m34-phone.js';
 export async function initStreet(api, ex) {
   const { M8, M10, W2, renderer } = api, C = ex.m13, q = api.query, city = C.mode === 'city' && !!C.city, art = C.mode === '1' || city, bench = q.get('bench') === '1', load = q.get('bench') === 'load';
   const CM = city ? await import('./m135-walk.js') : null; // M13.5 全城試作：只在 m13=city 時載入
@@ -14,7 +15,8 @@ export async function initStreet(api, ex) {
   const $ = (id) => document.getElementById(id), msgOf = (e) => String(e && e.message ? e.message : e);
   const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const uvNow = () => { const s = ex.st, fly = s.mode === 'fly'; return toC(fly ? s.fx : s.x, fly ? s.fn : s.n); };
-  const within = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what}逾時（${ms / 1000} 秒）`)), ms))]);
+  const slow = phone34(q); // 手機：慢不算失敗。超過時限只提示、繼續等；真的出錯才走原本的退回流程，免得慢的手機載到一半又從頭重載
+  const within = (p, ms, what) => slow ? wait34(p, ms, () => ex.toast('手機建城比較久，還在進行，請再等一下')) : Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what}逾時（${ms / 1000} 秒）`)), ms))]);
 
   // ---------------------------------------------------------------- 導覽路線（與手動相同的碰撞；以步行速度走）
   const uvs = (a) => a.map(([u, v]) => fromC(u, v));

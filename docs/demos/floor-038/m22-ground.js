@@ -3,6 +3,7 @@
 // 兩張世界座標貼圖（1 m 一格）：T1 線性取樣（R 離農路邊、G 進田塊多深、B 踩實的土、A 樹蔭與屋腳暗部）、T2 最近點取樣（R 田塊種類、G 壟的方向、B 色調）。
 // 掛法和 m21-grass 相同：近景片與遠景地表「目前掛著的那份材質」各插一段，M20 換材質後下一幀跟上。
 import { BOX, TYPES, FORE, ST, distB } from './m22-plan.js';
+import { free34 } from './m34-phone.js';
 
 export async function paintGround(api, O) {
   const T = api.THREE, t0 = performance.now(), W = BOX[1] - BOX[0], H = BOX[3] - BOX[2], A = new Uint8Array(W * H * 4), I = new Uint8Array(W * H * 4), info = { size: [W, H], patched: [] };
@@ -22,7 +23,7 @@ export async function paintGround(api, O) {
   for (const g of O.gates) dirt(g.p[0], g.p[1], 1.6, 0.75, 2.2); for (const q of O.props) if (q.kind !== 'sheaf') { dirt(q.x, q.n, q.r * 0.7, 0.6, 1.8); each(q.x - 2, q.x + 2, q.n - 2, q.n + 2, (k, x, n) => { const d = Math.hypot(x - q.x, n - q.n); if (d < 2) dark(k, 1 - 0.22 * (1 - d / 2)); }); }
   for (const t of O.trees) { const r = Math.max(1.4, t.cr * 1.1); each(t.x - r, t.x + r, t.n - r, t.n + r, (k, x, n) => { const d = Math.hypot(x - t.x, n - t.n) / r; if (d < 1) dark(k, 1 - 0.38 * (1 - d) ** 0.7); }); } await breathe();
   for (const f of O.segs) if (f.k === 'wall') each(Math.min(f.a[0], f.b[0]) - 2, Math.max(f.a[0], f.b[0]) + 2, Math.min(f.a[1], f.b[1]) - 2, Math.max(f.a[1], f.b[1]) + 2, (k, x, n) => { const d = seg(x, n, f.a, f.b); if (d < 1.4) A[k + 3] = Math.min(A[k + 3], Math.round(255 * (0.7 + 0.3 * d / 1.4))); });
-  const tex = (D, lin, name) => { const t = new T.DataTexture(D, W, H, T.RGBAFormat); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.magFilter = lin ? T.LinearFilter : T.NearestFilter; t.minFilter = lin ? T.LinearMipmapLinearFilter : T.NearestFilter; t.generateMipmaps = lin; if (lin) t.anisotropy = 8; t.needsUpdate = true; t.name = name; return t; }, tA = tex(A, true, 'm22-ground-a'), tI = tex(I, false, 'm22-ground-i');
+  const tex = (D, lin, name) => { const t = new T.DataTexture(D, W, H, T.RGBAFormat); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.magFilter = lin ? T.LinearFilter : T.NearestFilter; t.minFilter = lin ? T.LinearMipmapLinearFilter : T.NearestFilter; t.generateMipmaps = lin; if (lin) t.anisotropy = 8; t.needsUpdate = true; t.name = name; return free34(t); }, tA = tex(A, true, 'm22-ground-a'), tI = tex(I, false, 'm22-ground-i');
 
   const U = { o22_a: { value: tA }, o22_i: { value: tI }, o22_b: { value: new T.Vector4(BOX[0], BOX[2], 1 / W, 1 / H) } }, uNA = api.m18kit.tex.uNA;
   const FP = `varying vec3 o22_P;

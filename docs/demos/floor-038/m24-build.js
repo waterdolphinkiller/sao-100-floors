@@ -2,6 +2,7 @@
 // buildMeshes(api)：開頁先用頂點色白盒材質掛上（m10-build 呼叫）；dress(api, ex, { art, street })：街景貼圖就緒後同一批網格換成正式材質，不另疊一層。
 // 地面材質只有一個：遮罩貼圖 c24T（0.5 m 一格，R＝石板、G＝卵石、B＝草、A＝磨損）決定鋪面種類，邊界由雜訊打散。燈光與明暗由 m23-city 的 lit() 接在最後一步。
 import { buildGeo } from './m24-geo.js';
+import { free34 } from './m34-phone.js';
 
 const BOX = [-30, 534, -262, 262], RES = 0.5;
 const WHITE = { ground: 0xd2c6a6, stone: 0xcdc2a8, plaster: 0xeadfc8, roof: 0xc56f47, paint: 0xffffff, glow: 0xffffff };
@@ -44,7 +45,7 @@ function maskTex(T, P, W2, M26, M33 = null) {
   if (!M26) for (const q of P.squares) { if (q.r) { const [a, b, c, d] = q.r, m = q.pool ? 2.4 : 0; for (let u = a - m; u < b + m; u += RES) for (let v = c - m; v < d + m; v += RES) { const o = (Math.floor((v - BOX[2]) / RES) * nu + Math.floor((u - BOX[0]) / RES)) * 4; px[o] = 255; px[o + 2] = 0; } } else put(q.c[0], q.c[1], q.rad + 1.2, (o, d) => { mx(o, 0, fall(d, q.rad)); if (d < q.rad) px[o + 2] = 0; if (Math.abs(d - q.rad + 1.1) < 0.5) px[o] = 90; }); }
   for (const q of P.courts) put(q.c[0], q.c[1], Math.max(q.ru, q.rv) + 2, (o) => { const i = (o / 4) % nu, j = Math.floor(o / 4 / nu), e = Math.sqrt(((BOX[0] + (i + 0.5) * RES - q.c[0]) / q.ru) ** 2 + ((BOX[2] + (j + 0.5) * RES - q.c[1]) / q.rv) ** 2); if (e < 1.02) mx(o, 0, 255); if (Math.abs(e - 0.93) < 0.018) { px[o] = 70; px[o + 1] = 255; } });
   for (let o = 0; o < nu * nv; o++) px[o * 4 + 3] = 255; if (M33) M33.diag = M33.m.paint33(P, W2, px, nu, nv, BOX, RES); // M33：A 頻道改放鋪面區域編號
-  const t = new T.DataTexture(px, nu, nv, T.RGBAFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.name = 'c24T'; void W2; return t;
+  const t = new T.DataTexture(px, nu, nv, T.RGBAFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.name = 'c24T'; void W2; return free34(t);
 }
 
 export async function dress(api, ex, { art }) {

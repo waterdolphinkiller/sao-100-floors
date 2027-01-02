@@ -7,6 +7,7 @@
 // F041 的模組寫死匯入自己那份 three r170。直接 import 會在同頁多載一份 Three.js，所以先以文字取回，把匯入改指本頁的 'three'，再用 Blob 模組載入。
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { isPhone34 } from './m34-phone.js';
 
 const here = (p) => new URL(p, import.meta.url).href;
 
@@ -36,8 +37,8 @@ async function load74(T, U, aniso) {
   const ld = new GLTFLoader(); ld.setMeshoptDecoder(MeshoptDecoder);
   const img = async (f) => { const r = await fetch(here(`../floor-074/world/textures/${f}`)); if (!r.ok) throw new Error(`${f} HTTP ${r.status}`); return createImageBitmap(await r.blob()); };
   const [gltf, a, b] = await Promise.all([ld.loadAsync(here('../floor-074/world/models/trees.glb')), img('foliage_top.webp'), img('foliage_bottom.webp')]);
-  const cv = document.createElement('canvas'); cv.width = a.width; cv.height = a.height * 2; // 與第 74 層的 foliage() 相同：上下兩張拼成一張圖集
-  const c = cv.getContext('2d'); c.drawImage(a, 0, 0); c.drawImage(b, 0, a.height); a.close(); b.close();
+  const cv = document.createElement('canvas'); const k = isPhone34() ? 0.5 : 1, w = a.width * k, h = a.height * k; cv.width = w; cv.height = h * 2; // 與第 74 層的 foliage() 相同：上下兩張拼成一張圖集
+  const c = cv.getContext('2d'); c.drawImage(a, 0, 0, w, h); c.drawImage(b, 0, h, w, h); a.close(); b.close();
   const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = aniso;
   const mat = new T.MeshLambertMaterial({ name: 'm21-tree74', map, alphaTest: 0.4, side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (s) => {

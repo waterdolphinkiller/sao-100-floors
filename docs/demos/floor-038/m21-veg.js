@@ -7,6 +7,7 @@
 //   面數與 draw call 依「上一幀其他物件實際用掉多少」調節（BUDGET），場景已經很滿的視角會自動少種，不會自己把預算頂破。
 // 貼地：取畫面上實際的地表高（近景地表片的 4 m 三角格、M17 地表格網、溪床細格片與洞口岩皮），不是連續的 groundY，避免浮空或埋入。
 // 排除：路面、水面、洞與岩廊、牆與岩塊等（把 m21-road 群組的三角形投影成 0.5 m 占用格）、碰撞物、橋頭、岔口、亭口與各觀景視線。
+import { phone34 } from './m34-phone.js';
 import { loadTrees } from './m21-veg-trees.js';
 import { groundOf } from './m21-ground.js';
 
@@ -25,7 +26,7 @@ const D2R = Math.PI / 180, TAU = Math.PI * 2, CELL = 16;
 
 export async function dress(api, group) {
   const T = api.THREE, { M8, M21, W1 } = api, { ss, lerp, clamp, fbm, rnd } = W1, qs = api.query || new URLSearchParams(location.search); // 用頁面載入時的參數：網址列之後會被改寫，不認識的參數會掉
-  if (qs.get('veg') === '0') return { state: 'off' };
+  if (qs.get('veg') === '0') return { state: 'off' }; const lite = phone34(qs);
   const t0 = performance.now(), qual = Q[qs.get('q17')] ? qs.get('q17') : 'high', V25 = api.L25 ? await import('./m25-veg.js') : null, K = V25 ? { ...Q[qual], cap: V25.VEG25.cap[qual], r: Q[qual].r * V25.VEG25.r } : Q[qual]; // V25：M25 遠近漸變（lod=0 關閉）
   const info = { state: 'loading', quality: qual, plants: 0, byKind: {}, trees: 0, byTree: {}, live: null, errors: [], ms: 0 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -241,7 +242,7 @@ vec4 mvPosition = viewMatrix * mw; gl_Position = projectionMatrix * mvPosition;`
   const batches = {}, M4 = new T.Matrix4(), col = new T.Color();
   const instanced = (geo, mat, cap, name) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, cap)); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.setColorAt(0, col.setRGB(1, 1, 1)); m.instanceColor.setUsage(T.DynamicDrawUsage); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.name = name; m.matrixAutoUpdate = false; root.add(m); return m; };
   if (kitAll) for (const [k, [part]] of Object.entries(KINDS)) {
-    const src = derive(kitAll.kit[part], DERIVE[k]), list = kinds[k]; if (!src || !list.length) continue;
+    const src = derive(kitAll.kit[part], lite && k === 'shrub' ? { ...DERIVE.shrub, copies: [[0, 1.05, 0, 0], [2.6, 0.9, 0.12, 0.05]] } : DERIVE[k]), list = kinds[k]; if (!src || !list.length) continue;
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(src.p, 3)); g.setAttribute('normal', new T.BufferAttribute(src.n, 3)); g.setAttribute('color', new T.BufferAttribute(src.c, 3)); g.setIndex(new T.BufferAttribute(src.idx, 1));
     const pk = kitAll.PLANT[src.kind] || [0, 0], N = list.length, F = new Float32Array(N * 16), Cc = new Float32Array(N * 3), cells = new Map();
     list.forEach((p, i) => { // 矩陣先算好：Y 軸朝「直立與地表法線的混合」，根部順坡
@@ -255,6 +256,7 @@ vec4 mvPosition = viewMatrix * mw; gl_Position = projectionMatrix * mvPosition;`
     info.byKind[k] = N; info.plants += N;
   }
 
+  const CUT = lite ? (await import('./m25-cull.js')).coarse : null; // 手機：投影用的樹再粗一級（陰影圖一格約 3.6 m）
   // 樹：各種類 × LOD 一個 InstancedMesh；另有一個只在陰影重畫時送出的低模投影網格（主畫面 count＝0，不佔 draw call）
   const sets = {}, tickers = [];
   if (trees.length) {
@@ -272,12 +274,12 @@ vec4 mvPosition = viewMatrix * mw; gl_Position = projectionMatrix * mvPosition;`
     for (const [k, o] of Object.entries(sets)) {
       o.tri = o.S.geos.map((g) => g.index.count / 3); if (V25) o.bd = V25.treeBands(o.tri, o.S.geos, K.lod0, Q[qual].r);
       o.lods = o.S.geos.map((g, l) => (l === 2 && o.S.geos[2] === o.S.geos[1] ? null : instanced(g, V25 ? V25.band(o.S.mat, o.bd[l]) : o.S.mat, o.list.length, `m21-tree-${k}-${l}`)));
-      const c = instanced(o.S.geos[2], o.S.mat, o.list.length, `m21-tree-${k}-cast`); c.receiveShadow = false; c.castShadow = true; c.visible = true;
+      const cg = lite ? CUT(T, o.S.geos[2], o.S.h * 0.14) : o.S.geos[2], c = instanced(cg, o.S.mat, o.list.length, `m21-tree-${k}-cast`); c.receiveShadow = false; c.castShadow = true; c.visible = true;
       o.list.forEach((t, i) => { c.instanceMatrix.array.set(t.F, i * 16); }); c.instanceMatrix.needsUpdate = true;
       c.onBeforeShadow = () => { c.count = o.list.length; shadowed = true; }; c.onAfterShadow = () => { c.count = 0; };
     }
     { // 樹下的接觸陰影：貼著地表的小圓片（陰影圖一格約 1.8 m，畫不出樹基的暗部；沒有它，坡上的樹看起來像浮著）。全部合成一個網格
-      const P = [], A = [], I = [], NS = 12, RG = [[0, 0.62], [0.3, 0.5], [0.62, 0.24], [1, 0]];
+      const P = [], A = [], I = [], NS = lite ? 6 : 12, RG = [[0, 0.62], [0.3, 0.5], [0.62, 0.24], [1, 0]];
       for (const t of trees) { if (t.m22) continue; /* 樹下暗部已畫在 m22-ground */ const r = Math.min(3.4, 0.9 + t.cr * 0.62), o0 = P.length / 3; for (const [f, a] of RG) for (let q = 0; q < NS; q++) { const an = (q / NS) * TAU, x = t.x + Math.cos(an) * r * f, n = t.n + Math.sin(an) * r * f; P.push(x, height(x, n) + 0.05, -n); A.push(0.05, 0.06, 0.03, a * (occAt(x, n) & 2 ? 0.5 : 1)); }
         for (let g = 0; g < 3; g++) for (let q = 0; q < NS; q++) { const a = o0 + g * NS + q, b = o0 + g * NS + ((q + 1) % NS); if (g) I.push(a, b, a + NS); I.push(b, b + NS, a + NS); } }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(A, 4)); g.setIndex(I);
