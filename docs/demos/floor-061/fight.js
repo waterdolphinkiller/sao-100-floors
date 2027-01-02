@@ -12,12 +12,15 @@ import { buildHud } from './fighthud.js';
 import { struck, away, reach } from './fighthit.js';
 import { tAt, lag } from './bladeway.js';
 import { isHard, setHard } from './hard.js';
+import { bossLastAttack, createBossParry, createBossPoise, resolveBodyPush, stepBossMovement } from '../../shared/boss-encounter/combat.mjs';
+import { settleRipplewing } from './n02-rewards.js';
 
 const { PI, sin, cos, abs, min, max, hypot, atan2, exp, random } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); }, wrap = (a) => atan2(sin(a), cos(a)), rr = (a, b) => a + (b - a) * random();
 const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;   // 电脑设了「减少动态效果」：镜头不震
 export const RULE = { HP: 20000, BASE: 14927, KING: 420000, BARS: 7, HIT: 500, CRIT: 0.14, POTS: 10, HEAL: 0.45, TRIP: 170, HARD: 1.3, HMUL: 1.3, ST: [0.60, 0.25], STH: [0.85, 0.50], WALK: 6.2, RUN: 9.6, SPRINT: 14, DASH: 8.2,
   // 三个人一起打：TEAM 0＝照旧只有一个人；MATE＝电脑队友打王几成、MPOST＝累积跌倒几成、MHIT＝挨打几成、EVADE＝闪得掉几成（普通、困難）、AID＝每个队友自己带几颗水晶（你的 10 颗他们不碰）、REGEN＝离开危险三秒以后每秒回几成血
   TEAM: 1, MATE: 0.34, MPOST: 0.5, MHIT: 0.6, EVADE: [0.80, 0.74], AID: 3, REGEN: 0.012 };
+const PARRY = { window: 0.16, cooldown: 0.85, recover: 0.33, poise: 55 };
 const WHO = [{ id: 'kirito', name: '桐人', en: 'Kirito', glow: [0.55, 1.35, 2.5] }, { id: 'asuna', name: '亞絲娜', en: 'Asuna', glow: [2.2, 1.35, 1.75] }, { id: 'yuuki', name: '有紀', en: 'Yuuki', glow: [1.55, 0.75, 2.7] }];
 // 每一招的名字、怎么躲
 const TELL = {
@@ -39,7 +42,9 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
   const one = (i) => ({ i, x: 0, z: 0, y: 0, h: PI, vx: 0, vz: 0, vy: 0, act: 'free', t: 0, T: null, n: 0, last: -9, hit: 0, inv: 0, dx: 0, dz: 0, hp: HP, ko: KO, cool: COOL, counter: 0, bonus: 0, sw: 0, dodge: 0, gone: false, foot: 0, safe: 9, see: 1, seen: new Map(), buf: { k: '', t: 0 }, held: false, go: null, run: false, ai: null, old: V9(), at: V9(), h0: PI, ok: null, get pots() { return this.ai ? AID[this.i] : G.pots; }, set pots(v) { if (this.ai) AID[this.i] = v; else G.pots = v; } });
   const TEAM = [0, 1, 2].map(one), SOLO = one(0); let ME = TEAM[lead0], P = ME, CREW = [ME];   // CREW＝现在场上要算的人
   const C = { ca: PI, co: 0, cp: 0, th: 0, d: 6.0, idle: 9, fov: 62, shake: 0, kick: 0, side: 0.5 };
-  const G = { on: false, over: '', t: 0, T: 0, hp: RULE.KING, stage: 1, post: 0, need: RULE.TRIP, mode: '', slow: 0, stop: 0, cd: 0, dmg: [0, 0, 0], hits: 0, best: 0, combo: 0, comboT: 0, deaths: 0, last: 0, stun: false, pots: RULE.POTS, prey: null, same: 0, crack: 0, bot: params.has('bot'), log: [] };
+  const G = { on: false, over: '', t: 0, T: 0, hp: RULE.KING, stage: 1, lastAttack: null, reward: null, parries: 0, poiseBreaks: 0, mode: '', slow: 0, stop: 0, cd: 0, dmg: [0, 0, 0], hits: 0, best: 0, combo: 0, comboT: 0, deaths: 0, last: 0, stun: false, pots: RULE.POTS, prey: null, same: 0, crack: 0, bot: params.has('bot'), log: [] };
+  const poise = createBossPoise({ limit: RULE.TRIP, growth: 1.16, recovery: 0.9 });
+  const parry = createBossParry(PARRY);
   const keys = new Set(), held = { atk: false }, push1 = (k) => { ME.buf.k = k; ME.buf.t = 0.28; if (C.idle < -0.4 && (k === 'atk' || k === 'skill')) C.idle = -0.4; }, hush = () => { keys.clear(); held.atk = false; for (const p of [...TEAM, SOLO]) { p.buf.k = ''; p.held = false; p.go = null; } };
 
   // ───────── 声音（audio/fight_*.mp3，开打才载）─────────
@@ -49,15 +54,15 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
   const say = (n, g = 1, rate = 1) => { if (P !== ME) g *= 0.42 * clamp(1.15 - hypot(P.x - ME.x, P.z - ME.z) / 45, 0.12, 1); /* 队友的：小声一点，越远越小 */ const f = BANK[n] > 1 ? n + '_' + Math.floor(random() * BANK[n]) : n; if (api.onSay) api.onSay(f, g, rate); const s = ctx(); if (!s) return; const b = WAV[f]; if (!b) return; const q = s.ctx.createBufferSource(), v = s.ctx.createGain(); q.buffer = b; q.playbackRate.value = rate * rr(0.96, 1.05); v.gain.value = g; q.connect(v); v.connect(s.s); q.start(); };
 
   // ───────── 画面上的字 ─────────
-  const HUD = buildHud({ who: WHO.map((w) => ({ ...w, pic: pic('ui_face_' + w.id) })), lang, touch, onKing: (k, c) => { if (R.bar) R.bar.set(k, c); }, onKey: (k, down) => key(k, down), onEnd: (a) => (a === 'again' ? restart() : leave('menu')), onExit: () => leave('esc') });
+  const HUD = buildHud({ who: WHO.map((w) => ({ ...w, pic: pic('ui_face_' + w.id) })), lang, touch, onKing: (k, c) => { if (R.bar) R.bar.set(k, c); }, onKey: (k, down) => key(k, down), onEnd: (a) => { if (a === 'retry') commitReward(); else if (a === 'again') restart(); else leave('menu'); }, onExit: () => leave('esc') });
   if (!SK) HUD.el.querySelector('.ac [data-k=skill]').style.display = 'none';
 
   // ───────── 操作 ─────────
   function key(k, down) {
-    if (!G.on) return; if (k === 'atk') { held.atk = down; if (down) push1('atk'); } else if (down && (k === 'dash' || k === 'skill' || k === 'heal')) push1(k); else if (down && /^sw/.test(k)) swap(+k[2]); else if (down && k === 'next') { for (const d of [1, 2]) { const i = (ME.i + d) % 3; if (F[i] && !KO[i]) { swap(i); break; } } }   /* Q＝换下一个站着的人 */
+    if (!G.on) return; if (k === 'atk') { held.atk = down; if (down) push1('atk'); } else if (down && (k === 'dash' || k === 'skill' || k === 'heal' || k === 'parry')) push1(k); else if (down && /^sw/.test(k)) swap(+k[2]); else if (down && k === 'next') { for (const d of [1, 2]) { const i = (ME.i + d) % 3; if (F[i] && !KO[i]) { swap(i); break; } } }   /* Q＝换下一个站着的人 */
   }
-  const MAP = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', shift: 'run' }, typing = (e) => e.target && e.target.closest && e.target.closest('input, select, textarea');
-  const kd = (e) => { if (!G.on || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return; const k = e.key.toLowerCase(); if (G.over) { const hd = k.startsWith('arrow') && e.target && e.target.closest && e.target.closest('.hdP'); if (hd) { stopEv(e); setHard(!isHard()); const on = hd.querySelector('[aria-checked=true]'); if (on) on.focus(); return; }   /* 難度开关：方向键切换 */ if (k === 'escape') { stopEv(e); leave('esc'); } else if (k !== 'enter' && k !== 'tab' && k !== ' ') stopEv(e); else e.stopImmediatePropagation(); return; } if (MAP[k]) keys.add(MAP[k]); else if (k === 'j') { if (!e.repeat) key('atk', true); } else if (k === ' ' || k === 'l') { if (!e.repeat) key('dash', true); } else if (k === 'e' || k === 'k') { if (!e.repeat) key('skill', true); } else if (k === 'r' || k === 'f') { if (!e.repeat) key('heal', true); } else if (k === 'q') { if (!e.repeat) key('next', true); } else if (/^[123]$/.test(k)) key('sw' + (k - 1), true); else if (k === 'escape') leave('esc'); stopEv(e); };
+  const MAP = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', shift: 'run' }, typing = (e) => e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable=true]');
+  const kd = (e) => { if (!G.on || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return; const k = e.key.toLowerCase(); if (G.over) { const hd = k.startsWith('arrow') && e.target && e.target.closest && e.target.closest('.hdP'); if (hd) { stopEv(e); setHard(!isHard()); const on = hd.querySelector('[aria-checked=true]'); if (on) on.focus(); return; }   /* 難度开关：方向键切换 */ if (k === 'escape') { stopEv(e); leave('esc'); } else if (k !== 'enter' && k !== 'tab' && k !== ' ') stopEv(e); else e.stopImmediatePropagation(); return; } if (MAP[k]) keys.add(MAP[k]); else if (k === 'j') { if (!e.repeat) key('atk', true); } else if (k === ' ' || k === 'l') { if (!e.repeat) key('dash', true); } else if (k === 'e' || k === 'k') { if (!e.repeat) key('skill', true); } else if (k === 'g') { if (!e.repeat) key('parry', true); } else if (k === 'r' || k === 'f') { if (!e.repeat) key('heal', true); } else if (k === 'q') { if (!e.repeat) key('next', true); } else if (/^[123]$/.test(k)) key('sw' + (k - 1), true); else if (k === 'escape') leave('esc'); stopEv(e); };
   const stopEv = (e) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); }, ku = (e) => { const k = e.key.toLowerCase(); if (MAP[k]) keys.delete(MAP[k]); if (k === 'j') key('atk', false); if (G.on) e.stopImmediatePropagation(); };
   // 滑鼠：左键按着＝砍（拖着也会转）、右键＝闪、按住滚轮拖＝只转视角（跟外面走路一样，2026-12-27）
   //   几个键一起按时，浏览器只在第一个键按下时发 pointerdown、全部放开才发 pointerup，中间的变化夹在 pointermove 里（e.button >= 0）→ 两边都要看，按着滚轮才照样能砍、能闪
@@ -76,8 +81,30 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
 
   // ───────── 场地 ─────────
   const floorAt = (x, z) => R.floorAt(x, z), obs = R.lair.obstacles;
-  const block = (x, z) => { for (const L of [obs, R.bodies()]) for (const [a, b, r0] of L) { const r = r0 + 0.35, dx = x - a, dz = z - b; if (abs(dx) > r || abs(dz) > r) continue; const d = hypot(dx, dz); if (d < r && d > 1e-4) { x = a + (dx / d) * r; z = b + (dz / d) * r; } } if (R.BR) for (const [a, b, r0] of R.BR.rocks) { const r = r0 + 0.3, dx = x - a, dz = z - b; if (abs(dx) > r || abs(dz) > r) continue; const d = hypot(dx, dz); if (d < r && d > 1e-4) { const k = min(r - d, 0.12) / d; x += dx * k; z += dz * k; } }   // 掉下来的石头：慢慢推开（冲刺穿得过去）
+  const block = (x, z) => { for (const [a, b, r0] of obs) { const r = r0 + 0.35, dx = x - a, dz = z - b; if (abs(dx) > r || abs(dz) > r) continue; const d = hypot(dx, dz); if (d < r && d > 1e-4) { x = a + (dx / d) * r; z = b + (dz / d) * r; } } if (R.BR) for (const [a, b, r0] of R.BR.rocks) { const r = r0 + 0.3, dx = x - a, dz = z - b; if (abs(dx) > r || abs(dz) > r) continue; const d = hypot(dx, dz); if (d < r && d > 1e-4) { const k = min(r - d, 0.12) / d; x += dx * k; z += dz * k; } }   // 掉下来的石头：慢慢推开（冲刺穿得过去）
     const d = hypot(x, z), E = LAIR.EXIT - 0.45, g = LAIR.GATE - 0.4; if (d > E) { if (z > 0 && abs(x) < g + 0.6) { x = clamp(x, -g, g); z = min(z, E); } else { x *= E / d; z *= E / d; } } return [x, z]; };
+
+  function advance(p, vx, vz, dt, push = false) {
+    const bodies = R.bodies();
+    const playerRadius = 0.35;
+    // Existing overlap can ease outward. New overlap can't push a player through scenery.
+    if (push) {
+      let strongest = { x: 0, z: 0 };
+      for (const [x, z, radius] of bodies) {
+        const force = resolveBodyPush(p, { x, z }, playerRadius, radius, S.yaw);
+        if (hypot(force.x, force.z) > hypot(strongest.x, strongest.z)) strongest = force;
+      }
+      vx += strongest.x;
+      vz += strongest.z;
+    }
+    const wouldSink = (circles, margin, x, z, nx, nz) => circles.some(([a, b, radius]) => {
+      const inside = hypot(nx - a, nz - b);
+      return inside < radius + margin && inside < hypot(x - a, z - b) - 1e-6;
+    });
+    [p.x, p.z] = stepBossMovement(p.x, p.z, vx, vz, dt, (x, z, nx, nz) =>
+      R.inside(nx, nz, playerRadius) && !wouldSink(bodies, playerRadius, x, z, nx, nz)
+        && !wouldSink(R.BR?.rocks ?? [], 0.3, x, z, nx, nz));
+  }
 
   // ───────── 打王 ─────────
   // 最近、打得到（离地三米以内）的那一块
@@ -87,15 +114,15 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
     if (G.over || !q) return; const crit = random() < RULE.CRIT + (o.crit || 0), open = S.mode === 'stun', cnt = P.counter > 0 ? 1.8 : 1, d = RULE.HIT * (CREW.length > 1 ? 1 : 1.28) * k * q.w * (open ? 1.25 : 1) * cnt * (P.bonus > 0 ? 1.3 : 1) * (P.ai ? RULE.MATE : 1) * (crit ? 1.6 : 1) * rr(0.93, 1.07), mine9 = P === ME, hv = o.heavy || k > 1.6 || crit; if (!(d > 0)) { if (d !== 0) console.warn('打王：伤害算出坏数字', P.act, WHO[P.i].id, JSON.stringify(q)); return; }
     v1.set(q.x, q.y, q.z).sub(c); const L = v1.length() || 1, p = v2.copy(c).addScaledVector(v1, max(0, L - q.r * 0.92) / L); p.y = clamp(p.y, P.y + 0.35, P.y + (o.high || 3.0)); dir.copy(o.dir || v3.set(sin(P.h), 0, cos(P.h)));
     FX.hit(p, dir, color(), hv ? 1.9 : 1); HUD.num({ x: p.x, y: p.y + 0.35, z: p.z }, d, mine9 ? (crit ? 'c' : '') : 'm'); say(crit ? 'crit' : 'hit', hv ? 0.95 : 0.75); if (cnt > 1 && !o.keep) P.counter = 0;
-    if (G.demo) { G.stop = max(G.stop, hv ? 0.075 : 0.030); return; } G.hp -= d; G.dmg[P.i] += d; if (mine9) { G.hits++; G.last = d; G.best = max(G.best, d); G.combo++; G.comboT = 2.4; G.stop = max(G.stop, hv ? 0.075 : 0.030); C.shake = max(C.shake, hv ? 0.55 : 0.22); } /* 停一下、镜头震：只有你自己砍中才有 */ if (!open) G.post += (mine9 ? (CREW.length > 1 ? 1 : 1.7) : RULE.MPOST) * (o.post ?? 2.4 * k) * (q.n === '腳' || q.n === '關節' ? 1.25 : 1);
-    HUD.king(max(0, G.hp) / RULE.KING); if (G.hp <= 0) { win(); return; }
+    if (G.demo) { G.stop = max(G.stop, hv ? 0.075 : 0.030); return; } const before = G.hp; G.hp = max(0, before - d); G.dmg[P.i] += before - G.hp; if (mine9) { G.hits++; G.last = d; G.best = max(G.best, d); G.combo++; G.comboT = 2.4; G.stop = max(G.stop, hv ? 0.075 : 0.030); C.shake = max(C.shake, hv ? 0.55 : 0.22); } /* 停一下、镜头震：只有你自己砍中才有 */ if (!open) poise.add((mine9 ? (CREW.length > 1 ? 1 : 1.7) : RULE.MPOST) * (o.post ?? 2.4 * k) * (q.n === '腳' || q.n === '關節' ? 1.25 : 1));
+    HUD.king(max(0, G.hp) / RULE.KING); if (G.hp <= 0) { G.lastAttack = bossLastAttack(before, G.hp, WHO[P.i].id, mine9); win(); return; }
     turn();
   }
   // 换阶段、跌倒：剑技还没打完就先等着（不然王突然站起来或倒下，后面几剑全落空）
   function turn() {
     if (G.over || ME.act === 'skill') return;
-    const f = G.hp / RULE.KING, sq = G.hard ? RULE.STH : RULE.ST, st = f < sq[1] ? 3 : f < sq[0] ? 2 : 1; if (st > G.stage) { G.stage = st; G.post = 0; W.stage(st); if (R.BR) R.BR.fell({ x: S.x * Z, z: S.z * Z, wait: 1.4, must: true }); HUD.big(TT(st > 2 ? '第三階段' : '第二階段', st > 2 ? 'Phase 3' : 'Phase 2'), TT(st > 2 ? '彩翼狂舞' : '花落滿湖', st > 2 ? 'Stained-wing frenzy' : 'Petals over the lake'), 'bad', 2.2); H.length = 0; return; }
-    if (G.post >= G.need && S.mode !== 'stun' && S.mode !== 'anger' && S.mode !== 'morph') { G.post = 0; G.need *= 1.16; W.trip(); G.stun = true; }
+    const f = G.hp / RULE.KING, sq = G.hard ? RULE.STH : RULE.ST, st = f < sq[1] ? 3 : f < sq[0] ? 2 : 1; if (st > G.stage) { G.stage = st; poise.clear(); parry.cancel(); W.stage(st); R.bar?.setPhase?.(st); if (R.BR) R.BR.fell({ x: S.x * Z, z: S.z * Z, wait: 1.4, must: true }); HUD.big(TT(st > 2 ? '第三階段' : '第二階段', st > 2 ? 'Phase 3' : 'Phase 2'), TT(st > 2 ? '彩翼狂舞' : '花落滿湖', st > 2 ? 'Stained-wing frenzy' : 'Petals over the lake'), 'bad', 2.2); H.length = 0; return; }
+    if (S.mode !== 'stun' && S.mode !== 'anger' && S.mode !== 'morph' && poise.break()) { W.trip(); G.poiseBreaks++; }
   }
   // 剑扫过的地方：人前面一团；高的（跳起来的劍技）另外给
   const blade = (r = 1.7, y = 1.15, ahead = 1.25) => v3.set(P.x + sin(P.h) * ahead, P.y + y, P.z + cos(P.h) * ahead);
@@ -104,9 +131,18 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
   const go = (a) => { P.act = a; P.t = 0; };
   function attack() { const f = F[P.i], T = f.attack(P.n); P.T = T; P.n++; P.hit = 0; go('atk'); const g = target(9); P.adv = T.adv; if (g) { P.h1 = atan2(g.q.x - P.x, g.q.z - P.z); P.adv = clamp(g.d - 0.75, 0.05, T.adv + 2.0); } else { const m = intent(); P.h1 = m ? atan2(m.x, m.z) : P.h; } FX.cutTrail(P.i); say('swing', 0.5, T.last ? 0.86 : 1); }
   function dash() { const m = intent(), f = F[P.i]; let x, z; if (m) { x = m.x / m.k; z = m.z / m.k; } else { x = -sin(P.h); z = -cos(P.h); } const g = toKing(); if (m) P.h = g.d < 26 ? g.a : atan2(x, z); P.dx = x; P.dz = z; const s = sin(P.h), c = cos(P.h); f.go('dash', { dx: clamp(x * c - z * s, -1, 1), dz: clamp(x * s + z * c, -1, 1), mix: 0.05 }); P.dodge = 0; go('dash'); say('dash', 0.7); if (floorAt(P.x, P.z) < 0) R.step(P.x, P.z, true, P === ME); }
+  function startParry() {
+    if (G.demo || P !== ME || !parry.start(P.i, G.t)) return;
+    P.parried = null;
+    P.vx = P.vz = 0;
+    P.h = toKing().a;
+    F[P.i].go('parry', { mix: 0.045 });
+    go('parry');
+  }
   function heal() { if (P.pots < 1 || P.hp[P.i] >= RULE.HP * 0.995) { say('dash', 0.2, 1.6); return; } P.pots--; F[P.i].go('heal'); go('heal'); P.healed = false; say('heal', 0.8); }
   // 换人：换成操作另一个人（镜头飞过去），原来那个交给电脑接着打；谁都不会不见
   function swap(i, force) {
+    if (!force && ME.act === 'parry') return;
     if (G.demo && CREW.length < 2) { swap1(i, force); return; }
     if (i === ME.i || !F[i] || KO[i] || G.over || (!force && ME.sw > 0)) return; const was = ME, to = TEAM[i], good = !force && (S.mode === 'stun' || ME.dodge > 0 || G.after > 0); if (CREW.length < 2) { swap1(i, force); return; }
     if (!KO[was.i] && !G.demo) was.ai = brain(was.i); was.buf.k = ''; was.held = false; was.go = null; to.ai = null; to.buf.k = ''; to.held = false; to.go = null; ME = P = to; hero.switchTo(i); ME.sw = 0.35; ME.inv = max(ME.inv, 0.7); ME.n = 0; C.fly = 0.7; if (C.idle >= 0) C.idle = 2;
@@ -127,7 +163,7 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
     const f = F[P.i]; P.t += dt; P.inv = max(0, P.inv - dt); P.sw = max(0, P.sw - dt); P.counter = max(0, P.counter - dt); P.bonus = max(0, P.bonus - dt); P.dodge = max(0, P.dodge - dt); P.safe += dt; const buf = P.buf, hold9 = P === ME ? held.atk : P.held; if (buf.t > 0) buf.t -= dt; else buf.k = ''; COOL[P.i] = max(0, COOL[P.i] - dt); if (P.ai && !KO[P.i] && P.safe > 3) HP[P.i] = min(RULE.HP, HP[P.i] + RULE.HP * RULE.REGEN * dt);
     const m = G.over ? null : intent(), can = P.act === 'free' || (P.act === 'atk' && P.t >= P.T.can) || (P.act === 'dash' && P.t > 0.40) || (P.act === 'heal' && P.t > 0.5) || (P.act === 'hurt' && P.t > 0.22), early = can || (P.act === 'atk' && P.t < P.T.a * 0.7) || (P.act === 'atk' && P.t > P.T.b); if (hold9 && !buf.k && P.act !== 'skill') buf.k = 'atk', buf.t = 0.05;
     if (buf.k && !G.over && P.act !== 'ko' && P.act !== 'slide') {
-      if (buf.k === 'dash' && (early || P.act === 'hurt')) { buf.k = ''; dash(); } else if (buf.k === 'skill' && can) { buf.k = ''; if (SK && P.cool[P.i] <= 0) skill(); else say('dash', 0.2, 1.6); } else if (buf.k === 'heal' && can) { buf.k = ''; heal(); } else if (buf.k === 'atk' && can) { buf.k = ''; if (P.act === 'free' && G.t - P.last > 0.45) P.n = 0; attack(); }
+      if (buf.k === 'dash' && (early || P.act === 'hurt')) { buf.k = ''; dash(); } else if (buf.k === 'skill' && can) { buf.k = ''; if (SK && P.cool[P.i] <= 0) skill(); else say('dash', 0.2, 1.6); } else if (buf.k === 'parry' && can) { buf.k = ''; startParry(); } else if (buf.k === 'heal' && can) { buf.k = ''; heal(); } else if (buf.k === 'atk' && can) { buf.k = ''; if (P.act === 'free' && G.t - P.last > 0.45) P.n = 0; attack(); }
     }
     let vx = 0, vz = 0, turn = 10, face = null; const t = P.t;
     if (P.act === 'free') { if (m) { const v = ((P === ME ? keys.has('run') || G.bot === 2 : P.run) ? RULE.SPRINT : RULE.RUN) * m.k; vx = m.x / m.k * v; vz = m.z / m.k * v; face = atan2(m.x, m.z); turn = 13; } else { const g = toKing(); if (g.d < 45) face = g.a; turn = 7; } const e = 1 - exp(-dt * 14); P.vx += (vx - P.vx) * e; P.vz += (vz - P.vz) * e; }
@@ -135,11 +171,12 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
     else if (P.act === 'dash') { const T = 0.46, s0 = 1 - (1 - clamp((t - dt) / T)) ** 2.6, s1 = 1 - (1 - clamp(t / T)) ** 2.6, v = ((s1 - s0) * RULE.DASH) / max(dt, 1e-4); P.vx = P.dx * v; P.vz = P.dz * v; if (t >= 0.54) go('free'); }
     else if (P.act === 'hurt') { const e = exp(-dt * 7); P.vx *= e; P.vz *= e; if (t >= 0.38) go('free'); }
     else if (P.act === 'slide') { const air = P.y > floorAt(P.x, P.z) + 0.02 || P.vy > 0, e = exp(-dt * (air ? 0.4 : 5.5)); P.vx *= e; P.vz *= e; if (t >= 1.22) go('free'); }
+    else if (P.act === 'parry') { if (t >= PARRY.recover) go('free'); }
     else if (P.act === 'heal') { P.vx *= exp(-dt * 9); P.vz *= exp(-dt * 9); if (!P.healed && t > 0.30) { P.healed = true; const v = min(RULE.HP - P.hp[P.i], RULE.HP * RULE.HEAL); P.hp[P.i] += v; if (P === ME) HUD.num({ x: P.x, y: P.y + 2, z: P.z }, v, 'h'); FX.motes(P.x, P.y, P.z, 0.8, 34, [0.4, 2.4, 0.9], 1.0, 2.0); FX.ring(P.x, P.y + 0.08, P.z, 1.8, 0.6, [0.4, 2.2, 0.9]); } if (t >= 0.70) go('free'); }
     else if (P.act === 'skill') { SK.move(ctxS, t, dt); if (t >= P.K.end) go('free'); }
     else if (P.act === 'ko') { P.vx = P.vz = 0; if (t > 1.15 && !P.gone) { P.gone = true; FX.shatter(P.x, P.y, P.z, 0.38, 1.6, 70, [0.5, 1.5, 2.6], 0.10); FX.glow(P.x, P.y + 0.9, P.z, 1.6, 0.35, [0.8, 1.8, 3.0]); } if (t > 2.0 && P === ME) { const n = [1, 2].map((k) => (P.i + k) % 3).find((i) => alive()[i]); if (n === undefined) { if (!G.over) lose(); } else if (CREW.length > 1) { swap(n, true); P.inv = max(P.inv, 1.2); return; } else { P.gone = false; P.inv = 1.6; P.sw = 0; swap(n, true); go('free'); P.inv = 1.8; } } }
     // 移动：一步最多 0.3 米地走，才不会穿过柱子
-    { const L = hypot(P.vx, P.vz) * dt, n = max(1, Math.ceil(L / 0.3)); for (let i = 0; i < n; i++) [P.x, P.z] = block(P.x + (P.vx * dt) / n, P.z + (P.vz * dt) / n); }
+    if (P.act !== 'ko') advance(P, P.vx, P.vz, dt, !G.over);
     const fl = floorAt(P.x, P.z), fy = fl > 0 ? fl : -0.12; if (P.act !== 'skill' || !P.K.fly) { if (P.vy || P.y > fy + 0.3) { P.vy -= 15 * dt; P.y += P.vy * dt; if (P.y <= fy) { if (P.vy < -2) { R.step(P.x, P.z, true, P === ME); if (fl < 0) R.lair.ripple(P.x, P.z, 0.7); } P.y = fy; P.vy = 0; } } else P.y += (fy - P.y) * (1 - exp(-dt * 16)); }
     if (Number.isFinite(P.x + P.y + P.z)) { P.ok = [P.x, P.y, P.z]; } else { console.warn('打王：人物的位置变成坏数字了', P.act, WHO[P.i].id, P.x, P.y, P.z); [P.x, P.y, P.z] = P.ok || [LAIR.SPAWN[0], LAIR.STONE, LAIR.SPAWN[1] - 6]; P.vx = P.vy = P.vz = 0; }   // 坏一次就永远坏下去（人会整个不见），所以马上救回来
     if (face !== null) P.h = wrap(P.h + wrap(face - P.h) * (1 - exp(-dt * turn)));
@@ -159,9 +196,25 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
   }
   function hits(dt) {
     for (let i = H.length - 1; i >= 0; i--) { const q = H[i]; if (G.over || P.act === 'ko') return; if (!q || !struck(q, P, dt, floorAt(P.x, P.z) > 0.2)) continue; const [ax, az] = q.kind === 'wind' ? away(q, P) : [0, 0];
-      if (q.kind === 'wind') { if (P.act !== 'dash' && P.act !== 'skill') { P.x += ax * 9 * q.push * dt; P.z += az * 9 * q.push * dt; [P.x, P.z] = block(P.x, P.z); } if (!q.k) continue; }
-      const id = q.m + q.n + (q.kind === 'ball' || q.kind === 'col' ? 'b' : q.kind); if (P.act === 'dash' && P.t > 0.02 && P.t < 0.42) { if (P.seen.get(id) !== 1 && P.dodge <= 0) { P.seen.set(id, 1); P.dodge = 1.2; P.counter = 2.2; P.cool[P.i] = max(0, P.cool[P.i] - 2.5); FX.ring(P.x, P.y + 0.1, P.z, 3.2, 0.5, [0.6, 1.8, 3.0]); FX.motes(P.x, P.y, P.z, 0.8, P === ME ? 24 : 10, [0.6, 1.7, 2.9], 0.7, 2.4); say('perfect', 0.9); if (P === ME) { G.slow = max(G.slow, 0.42); G.post += 7; HUD.big(TT('完美閃避', 'Perfect Dodge'), TT('下一刀傷害 1.8 倍', 'Your next hit deals 1.8x damage'), 'sw', 0.9); if (R.sfx) R.sfx('muffle', 0.46); } } continue; }   /* 慢动作、大字：只有你自己闪过才有 */
-      if (P.inv > 0 || (P.act === 'skill' && P.K.safe && P.t > P.K.safe[0] && P.t < P.K.safe[1])) continue; hurt(q); }
+      if (q.kind === 'wind') { if (P.act !== 'dash' && P.act !== 'skill') { advance(P, ax * 9 * q.push, az * 9 * q.push, dt); } if (!q.k) continue; }
+      const id = q.m + q.n + (q.kind === 'ball' || q.kind === 'col' ? 'b' : q.kind); if (P.act === 'dash' && P.t > 0.02 && P.t < 0.42) { if (P.seen.get(id) !== 1 && P.dodge <= 0) { P.seen.set(id, 1); P.dodge = 1.2; P.counter = 2.2; P.cool[P.i] = max(0, P.cool[P.i] - 2.5); FX.ring(P.x, P.y + 0.1, P.z, 3.2, 0.5, [0.6, 1.8, 3.0]); FX.motes(P.x, P.y, P.z, 0.8, P === ME ? 24 : 10, [0.6, 1.7, 2.9], 0.7, 2.4); say('perfect', 0.9); if (P === ME) { G.slow = max(G.slow, 0.42); poise.add(7); HUD.big(TT('完美閃避', 'Perfect Dodge'), TT('下一刀傷害 1.8 倍', 'Your next hit deals 1.8x damage'), 'sw', 0.9); if (R.sfx) R.sfx('muffle', 0.46); } } continue; }   /* 慢动作、大字：只有你自己闪过才有 */
+      if (P.inv > 0 || (P.act === 'skill' && P.K.safe && P.t > P.K.safe[0] && P.t < P.K.safe[1])) continue;
+      if (P.parried === q) continue;
+      if (P === ME && P.act === 'parry' && parry.hit({
+        who: P.i, time: G.t, parryable: q.parry === true, facing: abs(wrap(toKing().a - P.h)) <= PI * 0.4,
+      })) {
+        P.parried = q;
+        G.parries++;
+        poise.add(PARRY.poise);
+        P.counter = 2.2;
+        G.stop = max(G.stop, 0.09);
+        FX.hit(v1.set(P.x + sin(P.h), P.y + 1.2, P.z + cos(P.h)), dir.set(sin(P.h), 0, cos(P.h)), [0.65, 2.2, 2.0], 2);
+        say('perfect', 0.95);
+        HUD.big(TT('精準彈反', 'Just Parry'), TT('破勢累積 · 下一刀強化', 'Poise damage · next hit empowered'), 'sw', 0.9);
+        continue;
+      }
+      hurt(q);
+    }
     if (P.seen.size > 40) P.seen.clear();
   }
 
@@ -206,7 +259,7 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
     if (free) { const c = cam.position, bx = ME.x - c.x, bz = ME.z - c.z, l = hypot(bx, bz) || 1, u = ((P.x - c.x) * bx + (P.z - c.z) * bz) / (l * l), w = ((P.x - c.x) * bz - (P.z - c.z) * bx) / l; if (u > -0.2 && u < 1.3 && abs(w) < 1.0) { const e = w < 0 ? -1 : 1; to(bz * e, -bx * e); } }
   }
   // 彼此不叠在一起（只推电脑，不推你）；站到镜头前面的淡掉
-  function apart(dt) { for (const p of CREW) { if (!p.ai || KO[p.i]) continue; for (const o of CREW) { if (o === p || KO[o.i]) continue; const x = p.x - o.x, z = p.z - o.z, d = hypot(x, z); if (d < 0.95 && d > 1e-3) { const k = (0.95 - d) * (o.ai ? 0.5 : 1) / d; [p.x, p.z] = block(p.x + x * k, p.z + z * k); } } const c = cam.position, bx = ME.x - c.x, bz = ME.z - c.z, l = hypot(bx, bz) || 1, u = ((p.x - c.x) * bx + (p.z - c.z) * bz) / (l * l), w = abs(((p.x - c.x) * bz - (p.z - c.z) * bx) / l), want = (u > 0 && u < 0.96 && w < 0.75) || hypot(p.x - c.x, p.z - c.z) < 1.4 ? 0.22 : 1; p.see += (want - p.see) * (1 - exp(-dt * 9)); } }
+  function apart(dt) { for (const p of CREW) { if (!p.ai || KO[p.i]) continue; for (const o of CREW) { if (o === p || KO[o.i]) continue; const x = p.x - o.x, z = p.z - o.z, d = hypot(x, z); if (d < 0.95 && d > 1e-3) { const k = (0.95 - d) * (o.ai ? 0.5 : 1) / d; advance(p, x * k, z * k, 1); } } const c = cam.position, bx = ME.x - c.x, bz = ME.z - c.z, l = hypot(bx, bz) || 1, u = ((p.x - c.x) * bx + (p.z - c.z) * bz) / (l * l), w = abs(((p.x - c.x) * bz - (p.z - c.z) * bx) / l), want = (u > 0 && u < 0.96 && w < 0.75) || hypot(p.x - c.x, p.z - c.z) < 1.4 ? 0.22 : 1; p.see += (want - p.see) * (1 - exp(-dt * 9)); } }
 
   // ───────── 镜头 ─────────
   function camera(dt) {
@@ -230,17 +283,32 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
   }
 
   // ───────── 开始、结束 ─────────
-  function win() { if (G.over) return; G.over = 'win'; G.hp = 0; G.T0 = 0; HUD.king(0); HUD.posture(0); HUD.move(''); H.length = 0; W.kill(); G.slow = 1.3; if (R.sfx) R.sfx('muffle', 1.0); if (R.tune) R.tune(''); G.crack = 0; hush(); if (KO[ME.i]) { const n = CREW.find((p) => !KO[p.i]); if (n) { G.over = ''; swap(n.i, true); G.over = 'win'; } }   /* 你刚倒下、队友打赢：先换到还站着的人 */ const q9 = P; for (const p of CREW) { P = p; if (P.act !== 'skill' && P.act !== 'ko') go('free'); } P = q9; }
+  function commitReward() {
+    if (G.demo || G.over !== 'win' || !G.lastAttack || G.reward?.pending || G.reward?.ok) return;
+    if (params.has('bot')) { G.reward = { practice: true }; return; }
+    const attempt = { pending: true };
+    G.reward = attempt;
+    HUD.reward(attempt);
+    const done = (receipt) => {
+      if (G.reward !== attempt) return;
+      G.reward = receipt;
+      HUD.reward(receipt);
+    };
+    settleRipplewing(G.lastAttack).then(done, () => done({ ok: false }));
+  }
+  function win() { if (G.over) return; G.over = 'win'; G.hp = 0; G.T0 = 0; commitReward(); HUD.king(0); HUD.posture(0); HUD.move(''); H.length = 0; W.kill(); G.slow = 1.3; if (R.sfx) R.sfx('muffle', 1.0); if (R.tune) R.tune(''); G.crack = 0; hush(); if (KO[ME.i]) { const n = CREW.find((p) => !KO[p.i]); if (n) { G.over = ''; swap(n.i, true); G.over = 'win'; } }   /* 你刚倒下、队友打赢：先换到还站着的人 */ const q9 = P; for (const p of CREW) { P = p; if (P.act !== 'skill' && P.act !== 'ko') go('free'); } P = q9; }
   function lose() { G.over = 'lose'; G.T0 = 0; say('lose', 0.9); if (R.tune) R.tune('lose'); HUD.move(''); HUD.big(TT('全滅', 'Party Wiped'), '', 'bad', 1.6); hush(); }
-  function result(w) { HUD.end({ win: w, hard: G.hard, left: w ? 0 : G.hp / RULE.KING, time: G.t, best: G.best, falls: G.deaths, dmg: [...G.dmg], ko: P.ko.map(Boolean) }); }
+  function result(w) { HUD.end({ win: w, hard: G.hard, left: w ? 0 : G.hp / RULE.KING, time: G.t, best: G.best, falls: G.deaths, dmg: [...G.dmg], ko: P.ko.map(Boolean), party: CREW.map(p => p.i), winner: G.lastAttack, reward: G.reward }); }
   function after(dt) {
     G.T0 += dt; const t = G.T0; if (G.over === 'win') { if (S.crack && !G.crack) { G.crack = 1; const x = S.x * Z, z = S.z * Z; FX.shatter(x, 0.2, z, 9, 11, lo ? 120 : 300, [0.7, 1.7, 3.0], 0.55); FX.shatter(x + sin(S.yaw) * 8, 0.2, z + cos(S.yaw) * 8, 5, 8, lo ? 50 : 120, [1.6, 1.0, 2.9], 0.42); FX.glow(x, 5, z, 12, 0.7, [0.30, 0.52, 0.90]); FX.motes(x, 0.2, z, 9, 90, [0.5, 1.3, 2.4], 1.6, 5); FX.fling(x, 0.3, z, S.yaw); } if (S.crack && !G.T1) G.T1 = t; if (!G.said && ((t > 5.6 && G.T1 && t > G.T1 + 1.0) || t > 14)) { G.said = t; HUD.big('CONGRATULATIONS!!', TT('守層王已擊破', 'Floor boss defeated'), '', 3.6); say('win', 0.9); if (R.tune) R.tune('win'); for (const p of CREW) if (p.act === 'free' && !KO[p.i]) F[p.i].go('win', { mix: 0.3 }); } if (G.said && t > G.said + 3.6 && !G.shown) { G.shown = 1; result(true); } } else if (t > 1.9 && !G.shown) { G.shown = 1; result(false); }
   }
   function reset() {
+    poise.reset();
+    parry.reset();
     if (R.tune) R.tune(null);   // 音乐回去照房间自己决定
     for (let i = 0; i < 3; i++) { HP[i] = RULE.HP; KO[i] = !F[i]; COOL[i] = 0; AID[i] = RULE.AID; }
-    for (const p of [...TEAM, SOLO]) { Object.assign(p, { act: 'free', t: 0, T: null, n: 0, last: -9, inv: 1.2, vx: 0, vz: 0, vy: 0, counter: 0, bonus: 0, sw: 0, dodge: 0, gone: false, foot: 0, safe: 9, see: 1, run: false, ai: null }); p.seen.clear(); } hush(); CREW = [ME]; G.prey = null; R.prey = null; C.fly = 0;
-    Object.assign(G, { over: '', t: 0, hp: RULE.KING, stage: 1, post: 0, need: RULE.TRIP, mode: '', slow: 0, stop: 0, dmg: [0, 0, 0], hits: 0, best: 0, combo: 0, deaths: 0, crack: 0, said: 0, T1: 0, shown: 0, stun: false, after: 0, same: 0, pots: RULE.POTS, log: [] }); H.length = 0; HUD.end(null); HUD.king(1); FX.clear();
+    for (const p of [...TEAM, SOLO]) { Object.assign(p, { act: 'free', t: 0, T: null, n: 0, last: -9, inv: 1.2, vx: 0, vz: 0, vy: 0, counter: 0, bonus: 0, sw: 0, dodge: 0, parried: null, gone: false, foot: 0, safe: 9, see: 1, run: false, ai: null }); p.seen.clear(); } hush(); CREW = [ME]; G.prey = null; R.prey = null; C.fly = 0;
+    Object.assign(G, { over: '', t: 0, hp: RULE.KING, stage: 1, lastAttack: null, reward: null, parries: 0, poiseBreaks: 0, mode: '', slow: 0, stop: 0, dmg: [0, 0, 0], hits: 0, best: 0, combo: 0, deaths: 0, crack: 0, said: 0, T1: 0, shown: 0, stun: false, after: 0, same: 0, pots: RULE.POTS, log: [] }); H.length = 0; HUD.end(null); HUD.king(1); FX.clear();
   }
   // 另外两个人站到你左右两边、稍微后面一点（撞到东西就往里收），交给电脑
   function crew() {
@@ -257,7 +325,7 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
     // 三个人站一排（教学「換人」）：另外两个站在左右两边不动，按 1 2 3 换成操作另一个
     line(v, gap9 = 1.75) { rig.team(false); if (!v || F.some((f) => !f)) { ME = P = SOLO; CREW = [SOLO]; return; } const x = SOLO.x, z = SOLO.z; ME = P = TEAM[SOLO.i]; TEAM.forEach((p, i) => { const k = [0, 1, -1][(i - SOLO.i + 3) % 3]; Object.assign(p, { x: x + gap9 * k, z: z - (k ? 0.5 : 0), y: SOLO.y, h: 0.12 * k, act: 'free', t: 0, ai: null, inv: 0, vx: 0, vz: 0, vy: 0, gone: false, sw: 0, see: 1, ok: [x, SOLO.y, z] }); F[i].show(true); }); CREW = [...TEAM]; rig.team(true); }, gap() { const g = target(60); return g ? g.d : 99; }, soon: () => H.reduce((m, q) => min(m, soon(q)), 9), king(m) { if (m === 'stun') W.trip(); else AI.play(m); },
     on(i, x, z, h) { G.on = G.demo = true; G.hard = false; loadWav(); ME = P = SOLO; reset(); CREW = [SOLO]; rig.team(false); W.on(1); demo.put(i, x, z, h); },
-    put(i, x, z, h) { HUD.wipe(); rig.team(false); ME = P = SOLO; CREW = [SOLO]; for (const f of F) if (f) f.show(false); P.i = has(i); hero.switchTo(P.i); F[P.i].show(true); Object.assign(P, { x, z, y: floorAt(x, z), h, vx: 0, vz: 0, vy: 0, act: 'free', t: 0, n: 0, last: -9, inv: 0, sw: 0, dodge: 0, counter: 0, bonus: 0, pots: RULE.POTS, gone: false }); COOL.fill(0); demo.S.wait = 99; hush(); H.length = 0; SOLO.seen.clear(); G.slow = G.stop = G.post = 0; me.x = x; me.z = z; me.y = P.y; const g = toKing(); C.ca = g.a; C.co = C.cp = 0; at.set(P.x, P.y, P.z); AI.K.bone('頭').getWorldPosition(foc); FX.clear(); F[P.i].step(0.016, { v: 0, lx: 0, lz: 1, wy: 0 }); at0.set(P.x, P.y, P.z); rig.pose(at0, P.h, true); },
+    put(i, x, z, h) { HUD.wipe(); rig.team(false); ME = P = SOLO; CREW = [SOLO]; for (const f of F) if (f) f.show(false); P.i = has(i); hero.switchTo(P.i); F[P.i].show(true); Object.assign(P, { x, z, y: floorAt(x, z), h, vx: 0, vz: 0, vy: 0, act: 'free', t: 0, n: 0, last: -9, inv: 0, sw: 0, dodge: 0, counter: 0, bonus: 0, pots: RULE.POTS, gone: false }); COOL.fill(0); demo.S.wait = 99; hush(); H.length = 0; SOLO.seen.clear(); G.slow = G.stop = 0; poise.clear(); parry.reset(); me.x = x; me.z = z; me.y = P.y; const g = toKing(); C.ca = g.a; C.co = C.cp = 0; at.set(P.x, P.y, P.z); AI.K.bone('頭').getWorldPosition(foc); FX.clear(); F[P.i].step(0.016, { v: 0, lx: 0, lz: 1, wy: 0 }); at0.set(P.x, P.y, P.z); rig.pose(at0, P.h, true); },
     swap(i) { P.sw = 0; if (P.act !== 'free') go('free'); swap(i); },
     off() { if (!G.demo) return; G.demo = false; api.stop(); rig.team(false); ME = P = TEAM[SOLO.i]; CREW = [ME]; },
   };
@@ -274,17 +342,17 @@ export async function buildFight({ R, hero, cam, me, lang = 'zh', touch = false,
       G.T += dt; let kw = 1, kp = 1; if (G.stop > 0) { G.stop -= dt; kw = 0.06; kp = 0.10; } else if (G.slow > 0) { G.slow -= dt; kw = G.over ? 0.35 : 0.20; kp = G.over ? 0.5 : 0.55; } const dk = dt * kw, dp = dt * kp; if (!G.over) G.t += dk; PT9 = null; P = ME; sync(); if (G.bot) bot(dt);
       for (const p of CREW) { p.old.set(p.x, p.y, p.z); p.h0 = p.h; } G.after = max(0, (G.after || 0) - dp); danger(dk * (R.pace ?? 1));   /* pace＝房间砸中那一下会顿一下：判定也跟着慢，才不会刀还没到就先扣血 */ for (const p of [...CREW]) { P = p; if (P.ai) mate(dp); if (!(P.ai && P.gone)) body(dp); } P = ME; if (CREW.length > 1 && !G.demo) { apart(dp); hunt(false); } turn(); me.x = P.x; me.z = P.z; me.y = P.y; if (G.over) after(dt);
       // 王换招：显示名字和躲法；跌倒了提醒快打
-      if (S.mode !== G.mode) { const was = G.mode; G.mode = S.mode; const q = TELL[S.mode]; if (!G.over) { if (q) HUD.move(EN ? q[2] : q[0], EN ? q[3] : q[1]); else if (S.mode === 'stun') { HUD.big('Switch!', TT('牠跌倒了，打牠的頭！', 'It is down: hit the head!'), 'sw', 2.0); say('ready', 0.7); } else if (S.mode === 'stalk') { if (TELL[was]) G.after = 1.4; hunt(true); } } } G.comboT -= dk; if (G.comboT < 0) G.combo = 0; if (S.mode === 'stalk') G.post = max(0, G.post - dk * 0.9);
+      if (S.mode !== G.mode) { const was = G.mode; G.mode = S.mode; const q = TELL[S.mode]; if (!G.over) { if (q) { const hint = ['slam', 'bite', 'cluster', 'press'].includes(S.mode) && !G.demo ? TT(touch ? '爪／口器命中前點彈反' : '爪／口器命中前按 G 彈反', touch ? 'Tap Parry just before contact' : 'Press G just before contact') : (EN ? q[3] : q[1]); HUD.move(EN ? q[2] : q[0], hint); } else if (S.mode === 'stun') { HUD.big('Switch!', TT('牠跌倒了，打牠的頭！', 'It is down: hit the head!'), 'sw', 2.0); say('ready', 0.7); } else if (S.mode === 'stalk') { if (TELL[was]) G.after = 1.4; hunt(true); } } } G.comboT -= dk; if (G.comboT < 0) G.combo = 0; if (S.mode === 'stalk' && poise.ratio < 1) poise.recover(dk);
       // 摆人物
       const dress = (p) => { P = p; const f = F[P.i], v = hypot(P.vx, P.vz), s = sin(P.h), c = cos(P.h), wy = wrap(P.h - P.h0) / max(dt, 1e-3), on9 = !(P.act === 'ko' && P.gone); if (!on9 && P !== ME) { rig.mate(P.i, P.at, P.h, false); return; } f.step(dp, { v: P.act === 'free' ? v : v * 0.35, lx: v > 0.1 ? (P.vx * c - P.vz * s) / v : 0, lz: v > 0.1 ? (P.vx * s + P.vz * c) / v : 1, wy }); P.at.set(P.x, P.y, P.z);
         if (P === ME) { rig.pose(P.at, P.h + f.spin, on9); rig.fade(1); rig.shade(P.at, P.h, dp, true); } else rig.mate(P.i, P.at, P.h + f.spin, on9, P.see);
         if (f.ARC.length) { const a = f.ARC.map(([b, q, ago]) => { const k = dp > 0 ? clamp(1 - ago / dp) : 1, w = (p9) => V().set(p9.x * c + p9.z * s, p9.y, -p9.x * s + p9.z * c).add(v1.lerpVectors(P.old, P.at, k)); return [w(b), w(q), ago]; }); const m = P.act === 'skill' ? 1.5 : P.T && P.T.last ? 1.25 : 1; FX.ribbon(a, color().map((q) => q * m), P.act === 'skill' ? 0.34 : 0.19, P.i); }
         if (P.act === 'skill' && SK) SK.glow(ctxS, P.t, dp); };
       dress(ME); for (const p of CREW) if (p !== ME) dress(p); P = ME;   // 先摆你操作的那个（另外两个的位置是跟他比的）
-      FX.step(dt * max(kw, 0.35)); camera(dt); AI.K.U.uKS.value.set(P.x, P.y + 1.0, P.z, G.over ? 0 : 1.3); if (R.lair && R.lair.men) R.lair.men(CREW); if (R.men) R.men(CREW); HUD.party(P.i, P.hp, RULE.HP, P.ko, CREW.length > 1 ? TEAM.map((p) => ({ auto: !!p.ai, cool: SK ? COOL[p.i] / SK.SKILL[WHO[p.i].id].cool : 1, act: p.act })) : undefined); HUD.posture(S.mode === 'stun' || G.over ? 0 : G.post / G.need); HUD.btn({ skill: { cool: SK ? P.cool[P.i] / SK.SKILL[WHO[P.i].id].cool : 1 }, heal: { n: P.pots, cool: P.pots ? 0 : 1 } }); HUD.step(dt, cam, v3);
+      FX.step(dt * max(kw, 0.35)); camera(dt); AI.K.U.uKS.value.set(P.x, P.y + 1.0, P.z, G.over ? 0 : 1.3); if (R.lair && R.lair.men) R.lair.men(CREW); if (R.men) R.men(CREW); HUD.party(P.i, P.hp, RULE.HP, P.ko, CREW.length > 1 ? TEAM.map((p) => ({ auto: !!p.ai, cool: SK ? COOL[p.i] / SK.SKILL[WHO[p.i].id].cool : 1, act: p.act })) : undefined); HUD.posture(S.mode === 'stun' || G.over ? 0 : poise.ratio); HUD.btn({ skill: { cool: SK ? P.cool[P.i] / SK.SKILL[WHO[P.i].id].cool : 1 }, heal: { n: P.pots, cool: P.pots ? 0 : 1 }, parry: { cool: clamp((parry.readyAt - G.t) / PARRY.cooldown) } }); HUD.step(dt, cam, v3);
       if (P.z > LAIR.EXIT - 1.2 && abs(P.x) < LAIR.GATE && !G.over) { if (P.act === 'free' && intent()) leave('door'); else P.z = LAIR.EXIT - 1.2; }   /* 自己走出门才算离开，被打飞不算 */ return dk;
     },
-    get over() { return G.over; }, restart, probe: () => ({ on: G.on, hard: !!G.hard, over: G.over, t: +G.t.toFixed(1), hp: P.hp.map(Math.round), ko: P.ko, king: Math.round(G.hp), stage: G.stage, act: P.act, who: WHO[P.i].id, mode: S.mode, hits: G.hits, pots: P.pots, crew: CREW.map((p) => ({ who: WHO[p.i].id, ai: !!p.ai, act: p.act, hp: Math.round(HP[p.i]), aid: AID[p.i], at: [+p.x.toFixed(1), +p.z.toFixed(1)] })), prey: G.prey ? WHO[G.prey.i].id : '', at: [+P.x.toFixed(1), +P.y.toFixed(2), +P.z.toFixed(1)], k: [+(S.x * Z).toFixed(1), +(S.z * Z).toFixed(1)] }),
+    get over() { return G.over; }, restart, probe: () => ({ on: G.on, hard: !!G.hard, over: G.over, t: +G.t.toFixed(1), hp: P.hp.map(Math.round), ko: P.ko, king: Math.round(G.hp), stage: G.stage, crack: Boolean(G.crack), poise: poise.ratio, poiseBreaks: G.poiseBreaks, parries: G.parries, lastAttack: G.lastAttack, reward: G.reward, act: P.act, who: WHO[P.i].id, mode: S.mode, hits: G.hits, pots: P.pots, crew: CREW.map((p) => ({ who: WHO[p.i].id, ai: !!p.ai, act: p.act, hp: Math.round(HP[p.i]), aid: AID[p.i], at: [+p.x.toFixed(1), +p.z.toFixed(1)] })), prey: G.prey ? WHO[G.prey.i].id : '', at: [+P.x.toFixed(1), +P.y.toFixed(2), +P.z.toFixed(1)], k: [+(S.x * Z).toFixed(1), +(S.z * Z).toFixed(1)] }),
     dispose() { api.stop(); HUD.dispose(); FX.dispose(); },
   };
   const at0 = V(); function leave(why) { const won = G.over === 'win'; api.stop(); onLeave(why, won); }

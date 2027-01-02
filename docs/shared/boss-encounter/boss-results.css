@@ -1,0 +1,232 @@
+/* S54 supplies the colours and font. Floor styles may set --boss-result-* on this dialog. */
+/* 樓層的全域元素樣式不影響結算窗。層主用下面的變數換色，或傳自己的 theme。 */
+.boss-results, .boss-results * { all: revert; }
+.boss-results {
+  --boss-result-accent: var(--us-accent, #387570);
+  --boss-result-paper: var(--us-window, #f8fafb);
+  --boss-result-ink: var(--us-ink, #24313b);
+  --boss-result-muted: var(--us-ink-2, #53616a);
+  --boss-result-line: var(--us-rule, #bac8ce);
+  --boss-result-radius: .45rem;
+  --boss-result-mark: var(--boss-result-accent);
+  --boss-result-edge: color-mix(in srgb, var(--boss-result-accent) 38%, var(--boss-result-ink));
+  box-sizing: border-box;
+  inline-size: min(42rem, calc(100% - 2rem));
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 0;
+  border: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: var(--boss-result-ink);
+  font: 500 .98rem/1.42 var(--us-font, system-ui, sans-serif);
+  text-align: start;
+  text-shadow: none;
+  border-radius: var(--boss-result-radius);
+}
+
+.boss-results::backdrop { background: #071b29b8; }
+.boss-results-card {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  gap: .9rem;
+  border: 1px solid var(--boss-result-line);
+  border-radius: var(--boss-result-radius);
+  padding: clamp(.9rem, 4vw, 2rem);
+  background: var(--boss-result-paper);
+}
+.boss-results-card::before {
+  position: absolute;
+  content: '';
+  inset: 0 auto auto clamp(.9rem, 4vw, 2rem);
+  block-size: 3px;
+  background: var(--boss-result-mark);
+  transform-origin: left;
+  inline-size: var(--boss-result-mark-width, 3.4rem);
+}
+
+:is([data-ui-skin="holo"] .boss-results:not([data-ui-skin="white"]), .boss-results[data-ui-skin="holo"]) {
+  --boss-result-paper:
+    var(--us-corners, none),
+    repeating-linear-gradient(0deg, transparent 0 3px, #3572900a 4px, transparent 5px),
+    linear-gradient(118deg, #f5fcfff2 4%, transparent 84%), var(--us-window, #dbeff7e8);
+  --boss-result-radius: 0;
+  --boss-result-line: color-mix(in srgb, var(--boss-result-accent) 48%, #758f9e);
+  --boss-result-mark: linear-gradient(90deg, var(--boss-result-edge), var(--boss-result-accent) 45%, transparent);
+  --boss-result-mark-width: min(55%, 18rem);
+  --boss-result-shape: var(--us-shape, polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)));
+}
+.boss-results-card { clip-path: var(--boss-result-shape, none); }
+.boss-results[data-outcome="defeat"] {
+  --boss-result-mark: #98494f;
+  --boss-result-edge: #98494f;
+}
+
+.boss-results :is(h2, h3, p, ul, dl, dd) { margin: 0; }
+.boss-results [hidden] { display: none !important; }
+.boss-results-header {
+  display: grid;
+  justify-items: center;
+  gap: .2rem;
+  padding-block: .5rem .9rem;
+  text-align: center;
+}
+.boss-results-floor {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--boss-result-muted);
+  font-size: .85rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.boss-results-floor::before {
+  content: '';
+  inline-size: .42rem;
+  block-size: .42rem;
+  border: 1px solid var(--boss-result-edge);
+  transform: rotate(45deg);
+}
+.boss-results-header h2 { font: 700 clamp(1.7rem, 6vw, 2.9rem)/1.2 var(--us-font, system-ui, sans-serif); letter-spacing: .06em; color: inherit; }
+.boss-results-name { color: inherit; font-size: 1.1rem; font-weight: 650; }
+.boss-results-detail { color: var(--boss-result-muted); font-size: .9rem; text-align: center; }
+.boss-results :is(h2, p, dd, li, button) { overflow-wrap: anywhere; }
+
+.boss-results-stats, .boss-results-party ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr));
+  gap: .45rem;
+}
+.boss-results-party ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.boss-results-stats > div, .boss-results-party li {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: .1rem .7rem;
+}
+/* 一列數字用細線隔開，不再各放一個框。 */
+.boss-results-stats { padding-block: .6rem; border-block: 1px solid var(--boss-result-line); text-align: center; }
+.boss-results-stats > div + div { border-inline-start: 1px solid var(--boss-result-line); }
+.boss-results-party li { border-inline-start: 2px solid var(--boss-result-line); }
+.boss-results-stats dt, .boss-results-party small { color: var(--boss-result-muted); font-size: .8rem; }
+.boss-results-stats dd { font-size: 1.3rem; font-weight: 750; line-height: 1.25; }
+.boss-results :is(dd, .boss-results-party li > span, .boss-results-receipt li) { font-variant-numeric: tabular-nums; }
+.boss-results ul { list-style: none; padding: 0; }
+.boss-results h3 { color: inherit; font-size: .92rem; margin-block-end: .35rem; }
+.boss-results-party li { display: grid; gap: .15rem; }
+/* 最後一擊是這一窗的重點，光從中間往兩側亮開。 */
+.boss-results-last {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .2rem 1rem;
+  padding-block: .6rem;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--boss-result-accent) 24%, transparent) 30% 70%, transparent);
+}
+.boss-results-last::before, .boss-results-last::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 1px;
+  background: linear-gradient(90deg, transparent, var(--boss-result-edge) 30% 70%, transparent);
+}
+.boss-results-last::after { inset: auto 0 0; }
+.boss-results-last span { color: var(--boss-result-muted); }
+.boss-results-last strong { font-size: 1.35rem; letter-spacing: .04em; }
+.boss-results-receipt {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+  padding: .5rem .72rem;
+  color: var(--boss-result-muted);
+  text-align: center;
+}
+.boss-results-receipt[data-state="committed"] { color: var(--boss-result-ink); }
+.boss-results-receipt h3 { color: var(--boss-result-muted); font-size: .85rem; letter-spacing: .1em; margin: 0; }
+.boss-results-receipt ul { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.boss-results-receipt li {
+  position: relative;
+  padding: .45rem 1rem .5rem;
+  background: color-mix(in srgb, var(--boss-result-accent) 10%, #fafdffe6);
+  box-shadow: inset 0 0 0 1px var(--boss-result-line);
+  font-weight: 700;
+}
+/* 存檔確認後，光由中間往兩側劃過獎勵上緣。 */
+.boss-results-receipt[data-state="committed"] li::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--boss-result-edge), transparent);
+}
+.boss-results-receipt li small { display: block; color: var(--boss-result-muted); font-size: .85em; font-weight: 500; }
+.boss-results-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.boss-results button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: .36rem .8rem;
+  background: #f6fafb;
+  border: 1px solid var(--boss-result-line);
+  border-radius: .24rem;
+  color: var(--boss-result-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.boss-results button[data-boss-primary] { background: color-mix(in srgb, var(--boss-result-accent) 27%, #101d29); color: #fff; }
+.boss-results button:focus-visible { outline: 2px solid color-mix(in srgb, var(--boss-result-accent) 60%, #172935); outline-offset: 2px; }
+.boss-results button:disabled { opacity: .6; cursor: default; }
+
+/* 矮螢幕放不下整張時，按鈕固定在底部。 */
+@media (max-height: 700px) {
+  .boss-results-card { gap: .5rem; padding-block: .6rem 0; }
+  .boss-results-header { padding-block: .2rem .4rem; }
+  .boss-results-actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    margin-inline: calc(clamp(.9rem, 4vw, 2rem) * -1);
+    padding-block: .5rem .7rem;
+    background: color-mix(in srgb, var(--boss-result-accent) 14%, #f3f8fa);
+  }
+}
+
+/* 依序亮出：外框由中線展開 → 擊破 → 戰績 → 隊伍 → 最後一擊 → 說明與按鈕。一秒半內放完，按鍵或點一下就全部顯示。
+   獎勵等存檔確認後才亮，不跟這個順序。 */
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.still) .boss-results[open] { animation: boss-result-open .34s cubic-bezier(.2,.7,.2,1); }
+  body:not(.still) .boss-results[open] .boss-results-card::before { animation: boss-result-line .42s .1s ease-out backwards; }
+  body:not(.still) .boss-results[open] .boss-results-header > * { animation: boss-result-sweep .4s .24s cubic-bezier(.2,.7,.2,1) backwards; }
+  body:not(.still) .boss-results[open] .boss-results-header > h2 { animation-duration: .5s; animation-delay: .3s; }
+  body:not(.still) .boss-results[open] .boss-results-name { animation-delay: .46s; }
+  body:not(.still) .boss-results[open] .boss-results-stats > div { animation: boss-result-in .26s calc(.58s + var(--i, 0) * .05s) ease-out backwards; }
+  body:not(.still) .boss-results[open] .boss-results-party { animation: boss-result-in .28s .78s ease-out backwards; }
+  body:not(.still) .boss-results[open] .boss-results-last { animation: boss-result-sweep .46s .95s cubic-bezier(.2,.7,.2,1) backwards; }
+  body:not(.still) .boss-results[open] .boss-results-detail { animation: boss-result-in .28s 1.15s ease-out backwards; }
+  body:not(.still) .boss-results[open] .boss-results-receipt[data-state="committed"] li::before { animation: boss-result-line .4s calc(.25s + var(--i, 0) * .12s) ease-out backwards; }
+  body:not(.still) .boss-results[open] .boss-results-receipt[data-state="committed"] li { animation: boss-result-gain .4s calc(.12s + var(--i, 0) * .12s) cubic-bezier(.2,.7,.2,1) backwards; }
+}
+@keyframes boss-result-in {
+  from { opacity: 0; transform: translateY(.3rem); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes boss-result-open {
+  from { opacity: 0; clip-path: inset(49% 0 49% 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+@keyframes boss-result-sweep {
+  from { opacity: 0; clip-path: inset(0 50% 0 50%); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+@keyframes boss-result-line {
+  from { transform: scaleX(.04); }
+  to { transform: none; }
+}
+@keyframes boss-result-gain {
+  from { opacity: 0; transform: translateY(.5rem) scale(.96); }
+  to { opacity: 1; transform: none; }
+}

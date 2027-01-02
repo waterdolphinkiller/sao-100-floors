@@ -142,6 +142,20 @@ export function buildFighter(H, animate) {
     // 冲刺闪开：身体往那边倒、腿跨开、剑拖在后面。(dx, dz)＝往自己的哪个方向
     dash(t, a) { const u = ss(0, 0.10, t) * (1 - ss(0.30, 0.52, t)), x = S.dx, z = S.dz; a.set(base); const m = (i, v) => { a[i] = mix(a[i], v, u); }; m(0, 0.04 * x); const sf = SAFE && z < -0.2 ? 0.30 : 1; m(1, -0.25 * (SAFE && z < -0.2 ? 0.30 : 1)); m(2, 0.03 * z); m(3, 0.30 * z); m(4, 0.30 * x); m(5, -0.24 * x); m(6, 0.20 * z + 0.08); m(7, 0.18 * x); m(8, -0.16 * x); m(9, 0.08); m(10, 0.08 * x); m(12, -0.30 * z); m(13, -0.45 * x);
       m(15, 0.05 + 0.24 * x * sf); m(17, 0.10 + 0.34 * z * sf); m(19, z < 0 ? 0.5 : 0); m(20, -0.05 + 0.22 * x * sf); m(22, -0.10 - 0.34 * z * sf); m(24, 0.65 * max(0, z) + 0.3 * abs(x)); m(25, -0.36 - 0.05 * x); m(26, -0.34); m(27, -0.14 * z + 0.05); a[28] = mix(a[28], -0.35 - 0.5 * x, u); a[29] = mix(a[29], -0.08, u); a[30] = mix(a[30], -0.85 * z - 0.25 * (1 - abs(z)), u); m(31, 0.34 - 0.10 * x); m(32, -0.24); m(33, 0.22 * z - 0.12); const L = hypot(a[28], a[29], a[30]) || 1; a[28] /= L; a[29] /= L; a[30] /= L; put(a); },
+    parry(t, a) {
+      const u = ss(0, 0.06, t) * (1 - ss(0.17, 0.33, t));
+      a.set(base);
+      a[25] = mix(a[25], -0.19, u);
+      a[26] = mix(a[26], -0.04, u);
+      a[27] = mix(a[27], 0.36, u);
+      a[28] = mix(a[28], 0.91, u);
+      a[29] = mix(a[29], 0.38, u);
+      a[30] = mix(a[30], 0.16, u);
+      const length = hypot(a[28], a[29], a[30]) || 1;
+      for (let i = 28; i <= 30; i++) a[i] /= length;
+      a[6] += 0.12 * u;
+      put(a);
+    },
     hurt(t, a) { const u = bell(t, 0.05, 0.34); a.set(base); a[1] -= 0.05 * u; a[2] -= 0.12 * u; a[6] -= 0.34 * u; a[9] -= 0.18 * u; a[12] += 0.30 * u; a[7] += 0.20 * u * S.dx; a[25] -= 0.10 * u; a[27] += 0.05 * u; a[31] += 0.12 * u; a[32] += 0.12 * u; a[33] += 0.10 * u; put(a); },
     // 被撞飞：先在半空缩着往后飘 → 落地蹲低、左手撑地滑出去 → 站起来。air＝几秒落地
     slide(t, a) { const q = S.air || 0.34, f = 1 - ss(q - 0.05, q + 0.06, t), g = ss(q - 0.05, q + 0.05, t) * (1 - ss(q + 0.42, q + 0.72, t)); a.set(base); const m = (i, v, u) => { a[i] = mix(a[i], v, u); };
@@ -168,7 +182,7 @@ export function buildFighter(H, animate) {
     } else if (S.k === 'atk') {
       const T = S.m, p = place(T, t); between(KEY[T.m], p, tmp); const back = ss(T.c, T.e, t); if (back > 0) { for (let i = 0; i < N; i++) if (i !== 34) tmp[i] = mix(tmp[i], base[i], back); const L = hypot(tmp[28], tmp[29], tmp[30]) || 1; tmp[28] /= L; tmp[29] /= L; tmp[30] /= L; } put(tmp);
       if (t > T.a && t - dt < T.b + 0.10) trace(KEY[T.m], (x) => place(T, x), max(T.a, t - dt), min(t, T.b + 0.10)); if (t >= T.e) go('ready', { mix: 0.12 });
-    } else if (typeof S.k === 'function') S.k(t, dt, api); else { POSE[S.k](t, tmp); const end = { dash: 0.56, hurt: 0.40, slide: (S.air || 0.34) + 0.74, heal: 0.72 }[S.k]; if (end && t >= end) go('ready', { mix: 0.14 }); }
+    } else if (typeof S.k === 'function') S.k(t, dt, api); else { POSE[S.k](t, tmp); const end = { dash: 0.56, parry: 0.33, hurt: 0.40, slide: (S.air || 0.34) + 0.74, heal: 0.72 }[S.k]; if (end && t >= end) go('ready', { mix: 0.14 }); }
     if (S.mixT < 1) { S.mixT = min(1, S.mixT + dt / max(0.001, S.mixD)); blend(A, S.mixT * S.mixT * (3 - 2 * S.mixT)); }
     coat(); r.seat(); if (H.flow) H.flow.step(dt); finish(dt);
   }

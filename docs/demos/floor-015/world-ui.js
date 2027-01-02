@@ -16,7 +16,7 @@ import {
 import { phoneReady } from './phone-ready.js';
 import { HEROES } from './hero-cast.js';
 import { glyph, paintGlyphs } from '../../shared/ui-skin/glyphs.js';
-import { floorSkin } from './floor-skin.js';
+import { floorSkin, readUiPrefs, UI_PREFS_KEY } from './floor-skin.js';
 import { fieldRewardText, mountFieldXp } from '../../shared/status-hud/field-xp.js';
 import { createCraftDialog, enhanceLevel, enhanceMult, yieldOf, HAND_BONUS, MAX_ENHANCE } from './world-crafts.js';
 import { report, openWhenReady, showFailure } from './arrival-screen.js';
@@ -103,9 +103,7 @@ const damageLayer = $('damage-layer');
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const roomBeside = matchMedia('(min-width: 1081px)'); // an open menu leaves part of the scene free
-const PREFS_KEY = 'f015.ui.prefs.v1';
-let savedPrefs = {};
-try { savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch {}
+const savedPrefs = readUiPrefs();
 
 const prefs = {
   quality: Object.hasOwn(quality, savedPrefs.quality) ? savedPrefs.quality : 'auto',
@@ -120,7 +118,7 @@ const prefs = {
 };
 
 function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+  try { localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs)); } catch {}
 }
 
 let playerName = 'KIRITO';

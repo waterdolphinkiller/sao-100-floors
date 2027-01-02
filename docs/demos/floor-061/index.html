@@ -5,6 +5,8 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>第 061 層｜湖心城堡賽爾姆堡（未完成）| SAO 100 Floors</title>
+<link rel="stylesheet" href="../../shared/ui-skin/skin.css">
+<link rel="stylesheet" href="../../shared/ui-skin/holo.css">
 <style>
 /* ───────── 颜色：旗子的深蓝珐琅、金线、烛光、银夜（2026-12-24 界面重做；2026-12-25 改成网游的排版）───────── */
 :root {
@@ -129,7 +131,9 @@ body.walking #labels, body.indoor #labels, body.gallery #labels, body.clean #lab
 #menu > .frame { position: absolute; inset: 0; } #menu .frame svg { width: 100%; height: 100%; filter: drop-shadow(0 .5rem 1.1rem rgba(3, 8, 24, .55)); } #menu > :not(.frame) { position: relative; } #menu h2 { margin: 0 -.3em .6rem 0; text-align: center; font-size: 1.4rem; line-height: 1.3; letter-spacing: .3em; }
 #ui #menu .cx { position: absolute; right: 1rem; top: 4.2rem; width: 44px; justify-content: center; height: 44px; } #menu .cx svg { width: 1.3rem; height: 1.3rem; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-bottom: .55rem; } .seg button { display: flex; align-items: center; justify-content: center; gap: .45rem; height: max(2.8rem, 44px); font-size: 1.05rem; font-weight: 600; letter-spacing: .06em; background: rgba(6, 13, 32, .5); box-shadow: inset 0 0 0 1px rgba(216, 181, 102, .5); transition: background .2s, box-shadow .2s; } .seg .ic { width: 1.3rem; height: 1.3rem; } .seg button:hover { box-shadow: inset 0 0 0 1px var(--pale); } .seg button[aria-pressed=true] { color: #2A1704; background: linear-gradient(180deg, #F6D690, #CE9640); box-shadow: inset 0 1px 0 rgba(255, 246, 214, .8), inset 0 0 0 1px #FBE9B8; }
-#ui #menu .niche.wide { display: flex; flex-direction: row; gap: .7rem; width: 100%; height: 3.4rem; padding: 0; margin: 0 0 .45rem; } #menu .wide .ic { width: 1.7rem; height: 1.7rem; } #ui #menu .wide kbd { top: 50%; transform: translateY(-50%); right: .7rem; }
+#menuQuick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-block-end: .45rem; }
+#ui #menuQuick .niche { flex-direction: row; gap: .4rem; height: 3.4rem; padding: 0; }
+#menuQuick .ic { width: 1.6rem; height: 1.6rem; }
 #niches { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; } .niche { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; height: 5.7rem; padding-top: .35rem; background: linear-gradient(180deg, rgba(20, 41, 90, .55), rgba(6, 13, 32, .5)); box-shadow: inset 0 0 0 1px rgba(216, 181, 102, .42); transition: background .2s, box-shadow .2s; }
 .niche .ic { width: 2.05rem; height: 2.05rem; color: #FFE7AE; } .niche .cap { font-size: 1.05rem; font-weight: 600; letter-spacing: .06em; white-space: nowrap; } #ui .niche kbd { position: absolute; right: .3rem; top: .3rem; font-size: .78rem; } .niche:hover, .niche:focus-visible { background: linear-gradient(180deg, rgba(128, 88, 30, .8), rgba(70, 42, 12, .72)); box-shadow: inset 0 0 0 1px var(--pale); }
 
@@ -563,6 +567,21 @@ body.m[data-open] > #sao-seo-backlink, body.touch[data-open] > #sao-seo-backlink
 </dialog>
 <script src="./ui_geo.js" defer></script>
 <script src="./ui.js"></script>
+<script type="module">
+  import { createUiSkin, isSkin } from '../../shared/ui-skin/skin.js';
+
+  const search = new URLSearchParams(location.search);
+  const oldLook = search.get('bossSkin');
+  // S54 的預覽參數優先，舊版 Boss 預覽連結仍能使用。
+  if (!isSkin(search.get('skin')) && isSkin(oldLook)) search.set('skin', oldLook);
+  const skin = createUiSkin({
+    floor: 61, accent: '#477f71', fallback: 'holo', lean: false,
+    lang: document.documentElement.lang, search: search.toString(),
+  });
+  await skin.ready;
+  const toggle = document.querySelector('#menuQuick [data-ui-skin-next]');
+  if (toggle) toggle.disabled = !skin.on;
+</script>
 <script type="module" src="./map.js" onerror="window.__boot && __boot.bad(document.documentElement.lang === 'en' ? 'Cannot load the 3D engine. Please check the network and refresh.' : '載不到 3D 引擎，請檢查網路，再重新整理一次。')"></script>
 </body>
 </html>

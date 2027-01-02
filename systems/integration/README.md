@@ -74,6 +74,7 @@ status: integration_guide
 |S53|大場景首幀慢、切區時著色器與貼圖第一次上傳卡頓，要背景預熱並顯示進度|可用|docs/shared/preheat/README.md docs/shared/preheat/preheat.js#createPreheat,PREHEAT_DEFAULTS|
 |S54|介面風格：共用選單、狀態層與觸控鍵的兩款外觀（白色浮列、全息投影）與切換開關，另附 HUD、選單頁與 NPC 對話的外觀元件|可用|docs/shared/ui-skin/README.md docs/shared/ui-skin/skin.js#createUiSkin,SKINS,KEY,skinKey,DEFAULT_ACCENT,isSkin,inkOn,firstSkin docs/shared/ui-skin/glyphs.js#glyph,glyphNames,paintGlyphs docs/shared/ui-skin/skin.css docs/shared/ui-skin/holo.css docs/shared/ui-skin/talk.css docs/shared/ui-skin/bridge.css docs/shared/ui-skin/check.js#checkPage,tryPage,shows,slides,taller,worstContrast,parseColour,filled docs/shared/ui-skin/example.html|
 |S55|N03：讀全塔物品定義，或在存檔交易中使用回復、解毒及轉移結晶|可用+原型|systems/items/README.md systems/items/id-history.json systems/items/legacy-issued.json docs/shared/items/README.md scripts/build_item_catalog.py scripts/browser_n03_crystal_travel.py docs/shared/items/catalog.mjs#loadItemCatalog,resolveItem,resolveFloorItem docs/shared/items/crystals.mjs#createCrystalEngine,crystalCount,consumeCrystal,newCrystalOperation docs/shared/items/test-gym.html docs/shared/items/test-gym.mjs docs/shared/items/test-gym.css|
+|S56|N02 共用首領戰鬥：多段血條、韌性、彈反、碰撞推離、尾刀與換皮結算窗|可用|docs/shared/boss-encounter/README.md docs/shared/boss-encounter/encounter.mjs#createBossEncounter docs/shared/boss-encounter/combat.mjs#createBossPoise,createBossParry,resolveBodyPush,stepBossMovement,bossLastAttack docs/shared/boss-encounter/boss-hud.mjs#mountBossHud,barShares docs/shared/boss-encounter/boss-hud.css docs/shared/boss-encounter/boss-results.mjs#createBossResults,bossResultView,bossReceiptView,paintBossReceipt docs/shared/boss-encounter/boss-results.css docs/shared/boss-encounter/settlement.mjs#settleBossVictory docs/shared/boss-encounter/test-gym.html docs/shared/boss-encounter/test-gym.mjs docs/shared/boss-encounter/test-gym.css|
 |S57|野外擊殺獎勵：經驗、Col、材料與裝備，同次重送防重、重生可重領|可用|docs/shared/field-rewards/README.md docs/shared/field-rewards/rewards.mjs#createFieldRewards,advanceFieldGrowth|
 |S58|WebGL 樓層的離場／換區清理、中斷復原提示與自動畫質|可用|docs/shared/gfx-guard/README.md docs/shared/gfx-guard/device-check.html docs/shared/gfx-guard/gfx-guard.js#createGfxGuard,disposeObjectSubtree,detectHardwareTier,GFX_TIERS,TIER_PRESETS,FLOOR_GFX_DISPOSE_EVENT docs/shared/gfx-guard/resources.js#disposeObjectSubtree docs/shared/gfx-guard/recovery-ui.js#createRecoveryUi|
 
@@ -409,6 +410,10 @@ F040、059 引用 F1/town-assets.js 的 createTownPBRMaterials。檢查風場參
 ### S55　共用物品目錄與結晶
 
 目錄適用於道具名稱、翻譯、分類與樓層命名對照。先讀 [維護規則](../items/README.md#n03-共用物品目錄)，確認正式發放 ID 和樓層草稿。結晶先讀 [S06/S40 接入與驗證](../../docs/shared/items/README.md)。S40 第 10、80 層城鎮在實際進場就緒後，同一筆存檔寫入扣物、回執和續玩位置。其他玩法可接共用執行期傳入 S16 狀態和目的地載入接點；一般路石仍可用 S29。執行 `python scripts/test_build_item_catalog.py`、`node --test docs/shared/items/tests/*.test.mjs` 和 `python scripts/browser_n03_crystal_travel.py`，驗證失敗、連點、雙向轉移與重新載入。
+
+### S56　N02 共用首領戰鬥與結算
+
+適用：任何有首領戰的樓層，不限血條數、階段數與隊伍人數，血條、結算、韌性、彈反、推離與尾刀可以分開接。樓層只提供血量、階段、參戰名單與獎勵，位置由樓層決定，配色跟著 S54，沒接 S54 也有預設配色。戰鬥端沿用 S36 多段判讀與 S54 皮膚，共用層處理韌性、一次性彈反視窗、水平推離速度與尾刀歸屬；場景負責現有碰撞、失衡與碎裂。S06 將首通、獎勵與解鎖原子寫入，玩家尾刀以獨立領取鍵去重。共用結算窗依 S54 提供白色與全息款，依參戰名單與交易回執顯示資料，發放確認後才亮回執。接入範例：第 61 層是整套接入加自訂結算主題，第 15 層是只接結算窗。依[N02 接法與復測](../../docs/shared/boss-encounter/README.md)檢查皮膚切換、減少動態、破條、轉階、擊破、寫入回滾與重整後的重複領取。
 
 ### S57　野外擊殺獎勵
 

@@ -1,0 +1,152 @@
+/* ai_assisted: true · human_reviewed: false */
+/* 樓層常有 header、small、i 這類全域樣式。先還原成瀏覽器預設，血條在每一層長得一樣。 */
+.n02-boss, .n02-burst, .n02-boss *, .n02-burst * { all: revert; }
+/* 浮在畫面上的光：沒有整塊底板，只留細線、字和一疊血條。動畫只用位移、縮放、裁切和透明度。 */
+.n02-boss {
+  --n02-line: color-mix(in srgb, var(--us-accent, #7fd6e8) 45%, #fff);
+  --n02-ink: #f4fbfd;
+  --n02-muted: #c9dce4;
+  --n02-life: #7fd957;
+  --n02-empty: #1b2a36b8;
+  /* 正在打的那條最粗，其他各留一條細線。總高度不隨破條改變。 */
+  --n02-current: 10px;
+  --n02-rest: clamp(2px, calc(1.9rem / var(--n02-bars, 5) - 2px), 5px);
+  isolation: isolate;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: min(36rem, calc(100vw - 2rem));
+  padding: .5rem .9rem .6rem;
+  color: var(--n02-ink);
+  font: 600 .85rem/1.25 var(--us-font, system-ui, sans-serif);
+  text-align: start;
+  /* 亮的場景靠字的暗邊，暗的場景靠字本身 */
+  text-shadow: 0 0 3px #04101ae6, 0 1px 5px #04101ad9;
+  pointer-events: none;
+}
+.n02-boss[hidden] { display: none; }
+.n02-boss[data-inactive] { visibility: hidden; }
+/* 兩端淡出的暗帶，不擋住首領。 */
+.n02-boss::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -.6rem -1.5rem;
+  background: linear-gradient(90deg, transparent, #06101a80 18% 82%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 30% 70%, transparent);
+  mask-image: linear-gradient(transparent, #000 30% 70%, transparent);
+}
+.n02-boss[data-health="low"] { --n02-life: #f2c94c; }
+.n02-boss[data-health="critical"] { --n02-life: #ff6257; }
+
+.n02-edge {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 1px;
+  background: linear-gradient(90deg, var(--n02-line) 70%, transparent);
+  transform-origin: left center;
+}
+.n02-edge:first-child { inset-block-start: 0; }
+.n02-edge + .n02-edge {
+  inset-block: auto 0;
+  background: linear-gradient(270deg, var(--n02-line) 70%, transparent);
+  transform-origin: right center;
+}
+
+.n02-heading { display: flex; align-items: baseline; gap: .7rem; }
+.n02-title { display: flex; flex: 1; align-items: baseline; gap: .7rem; min-inline-size: 0; }
+.n02-title strong {
+  overflow: hidden;
+  font: 700 clamp(1.05rem, 2.4vw, 1.4rem)/1.3 var(--us-serif, Georgia, "Noto Serif TC", "Microsoft JhengHei", serif);
+  letter-spacing: .06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.n02-title [data-boss-phase] { overflow: hidden; color: var(--n02-muted); text-overflow: ellipsis; white-space: nowrap; }
+.n02-reading { display: flex; align-items: baseline; gap: .55rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.n02-reading [data-boss-health] { color: var(--n02-muted); }
+.n02-reading [data-boss-count] { font: 700 1.2rem/1 var(--us-font, system-ui, sans-serif); }
+.n02-reading [data-boss-cue] { color: #ffb3aa; font-size: .78rem; }
+.n02-reading [data-boss-cue][hidden] { display: none; }
+
+.n02-stack { display: grid; gap: 2px; margin-block-start: .4rem; }
+.n02-track {
+  --n02-size: var(--n02-rest);
+  --n02-cut: calc(var(--n02-size) * .7);
+  position: relative;
+  block-size: var(--n02-size);
+  overflow: hidden;
+  background: var(--n02-empty);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--n02-cut)) 100%, 0 100%);
+}
+/* 擊破以後沒有正在打的那條，由最後一條撐住高度。 */
+.n02-track[data-state="current"], .n02-boss[data-health="empty"] .n02-track:last-child { --n02-size: var(--n02-current); }
+.n02-trail, .n02-fill { position: absolute; inset: 0; transform-origin: left center; }
+.n02-trail { background: #fff; }
+.n02-fill {
+  background: linear-gradient(180deg, #ffffff73, transparent 55%), var(--n02-life);
+  transition: transform .12s ease-out, background-color .3s;
+}
+.n02-track[data-state="reserve"] .n02-fill { opacity: .75; }
+.n02-track[data-state="reserve"] .n02-trail { opacity: 0; }
+.n02-snap .n02-fill { transition: none; }
+
+/* 破掉的血條和擊破時的碎片。放在血條外層，血條收起來以後還能飄完。 */
+.n02-burst { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.n02-burst i {
+  position: absolute;
+  inline-size: 1.25rem;
+  block-size: 1.1rem;
+  margin: -.55rem 0 0 -.625rem;
+  background: linear-gradient(140deg, #fff 45%, var(--n02-shard, #9fe9ff));
+}
+.n02-burst i:nth-child(3n) { clip-path: polygon(0 21%, 91% 0, 63% 100%); }
+.n02-burst i:nth-child(3n + 1) { clip-path: polygon(50% 0, 100% 90%, 0 70%); }
+.n02-burst i:nth-child(3n + 2) { clip-path: polygon(10% 0, 100% 35%, 40% 100%); }
+
+/* 換階段的警告：血條下方，只出現一下。 */
+.n02-alert {
+  position: absolute;
+  inset: calc(100% + .5rem) 0 auto;
+  color: #ffc2ba;
+  font: 700 1rem/1.3 var(--us-font, system-ui, sans-serif);
+  letter-spacing: .28em;
+  text-align: center;
+  opacity: 0;
+}
+
+/* 白色浮列：只有名字那一列有淺底，血條照樣浮著。 */
+[data-ui-skin="white"] .n02-boss { --n02-line: #ffffffd9; }
+[data-ui-skin="white"] .n02-heading {
+  padding: .18rem .7rem .22rem;
+  border-radius: .3rem;
+  background: #f8fafbe6;
+  color: #17262f;
+  text-shadow: none;
+}
+[data-ui-skin="white"] .n02-boss :is([data-boss-phase], [data-boss-health]) { color: #435561; }
+[data-ui-skin="white"] .n02-boss [data-boss-cue] { color: #9a2d26; }
+[data-ui-skin="white"] .n02-edge { display: none; }
+[data-ui-skin="white"] .n02-boss::before { background: none; }
+[data-ui-skin="white"] .n02-stack { padding: 3px; background: #06101a66; }
+
+.n02-live {
+  position: absolute;
+  box-sizing: border-box;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px), (max-height: 500px) {
+  .n02-boss { --n02-current: 7px; --n02-rest: clamp(1.5px, calc(1.2rem / var(--n02-bars, 5) - 1px), 3px); padding: .32rem .6rem .42rem; }
+  .n02-heading, .n02-title { gap: .45rem; }
+  .n02-title strong { font-size: 1rem; }
+  .n02-title [data-boss-phase] { font-size: .72rem; }
+  .n02-stack { gap: 1.5px; margin-block-start: .25rem; }
+  .n02-reading [data-boss-count] { font-size: 1.02rem; }
+}
+@media (prefers-reduced-motion: reduce) { .n02-fill { transition: none; } .n02-burst { display: none; } }
+body.still .n02-fill { transition: none; }
+body.still .n02-burst { display: none; }
