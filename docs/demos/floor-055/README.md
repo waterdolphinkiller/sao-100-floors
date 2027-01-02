@@ -274,3 +274,9 @@ BGM 與 NPC 作息跟著同一時鐘走；跨層導航時刻由 sessionStorage �
 入口：頂欄「日常 · 生活」面板（今日/生活技能/NPC 三頁），或互動廣場特價牌、巡邏商隊車、雪原篝火（烹飪）、釣魚池（使魔）。純邏輯在 `js/systems/ext55-logic.js`（Node 可測）；手機 FPS 維持 PENDING，未實測不宣稱達標。
 
 - human_reviewed: true（層主 jimmy77733 已於 2026-12-31 逐字審校 2026-12-31 交易野外/延伸/導航新增內容）。
+
+## S57 野怪獎勵試接（2027-01-02，feat/s57-pilot-55-20270102）
+
+西側雪原白狼（Lv.73，spawnId `floor055-snow-wolf-west-01`）試接 S57 共用野怪獎勵：EXP 420 與白狼毛皮 ×1 走 `settle()` 本層隔離模式（`shareGrowth/shareItems=false`，等級/經驗留 `floor055_world.growth55`，Lv.74 起始、每級門檻 4,200），Col 440 維持現行 `addCol(repeat:true)` 計入每日上限 8,800、不進全塔錢包。S06 橋接在 `js/systems/shared-save.js`（舊鍵 `w.once` 遷移登記保留舊鍵、claimReward 同寫、onReplaced 停寫提示）；經驗細光槽用 S36 `mountFieldXp` 掛血條下方。其他怪維持現行路徑。測試：`tests/field-loot.test.mjs`。手機 FPS 維持 PENDING。
+
+- human_reviewed: false（S57 試接新增內容待層主逐字審校）。

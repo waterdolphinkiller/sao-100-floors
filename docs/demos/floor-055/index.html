@@ -119,7 +119,8 @@
 <link rel="stylesheet" href="./css/nav-guide.css" />
 <link rel="stylesheet" href="./css/responsive-055.css" /><!-- fix29b 小螢幕左欄不重疊 -->
 <link rel="stylesheet" href="./css/s54-skin.css" /><!-- S54 HUD 換裝＋選單覆寫修正 -->
-<link rel="stylesheet" href="./css/s54-talk.css" /><!-- S54 talk.css 對話接線，最後載入 -->
+<link rel="stylesheet" href="./css/s54-talk.css" />
+<link rel="stylesheet" href="../../shared/status-hud/field-xp.css" /><!-- S36 經驗細光槽 --><!-- S54 talk.css 對話接線，最後載入 -->
 </head>
 <body class="ui-modal modal-open"><!-- modal-open: 介紹卡開啟時隱藏周邊操作列，startGame 後移除 -->
 <canvas id="gl"></canvas>
@@ -129,6 +130,7 @@
   <div id="hpname">旅人 <span class="lv">Lv.74　單手劍</span></div>
   <div id="hpbar"><div id="hpfill"></div><div id="hpnum">14200 / 14200</div></div>
   <div id="stbar"><div id="stfill"></div></div>
+  <div class="field-xp" data-field-xp id="field-xp" hidden><b>Lv.74</b><span class="field-xp-track" role="progressbar" aria-label="EXP" aria-valuemin="0" aria-valuemax="100"><i></i></span><small></small></div>
   <div id="rep">
     <span><i class="dot" style="background:#d63a2e"></i>血盟騎士團 <b id="repK">0</b></span>
     <span><i class="dot" style="background:#3d6fb8"></i>神聖龍聯合 <b id="repD">0</b></span>

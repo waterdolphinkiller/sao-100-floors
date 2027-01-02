@@ -33,6 +33,8 @@ import * as m18 from './characters/garments.js';
 import * as m19 from './characters/weapons.js';
 import * as m20 from './ui/labels.js';
 import * as m21 from './characters/npcs.js';
+import * as mSharedSave from './systems/shared-save.js'; /* S06 共用存檔橋接（A 方案） */
+import * as mFieldLoot from './systems/field-loot.js'; /* S57 野怪獎勵試接：雪原白狼 */
 import * as m22 from './characters/monsters.js';
 import * as m23 from './characters/white-wyrm.js';
 import * as m24 from './systems/audio.js';
@@ -71,7 +73,7 @@ import * as mSharedHud from './ui/shared-hud.js';
 import * as mSharedModels from './world/shared-models.js';
 import * as mBeautify from './world/beautify-055.js';
 
-const modules = [mSharedMenu, m0, m1, m2, m3, m4, mFlame, m5, m6, m7, m8, m9, m10, m11, m12, m13, mArt, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, mNavGuide, m30, mSky, mSkyBridge, x1, x2, x3, x4, x5, mFurniture, mInteriors, m32, m33, mWeapon, mArmor, mTrade, mTradeUi, mWildMonsters, mWild, mExt55, mExt55Ui, mSkillVfx, m31, mSharedHud, mSharedModels, mBeautify];
+const modules = [mSharedMenu, m0, m1, m2, m3, m4, mFlame, m5, m6, m7, m8, m9, m10, m11, m12, m13, mArt, m14, m15, m16, m17, m18, m19, m20, m21, mSharedSave, mFieldLoot, m22, m23, m24, m25, m26, m27, m28, m29, mNavGuide, m30, mSky, mSkyBridge, x1, x2, x3, x4, x5, mFurniture, mInteriors, m32, m33, mWeapon, mArmor, mTrade, mTradeUi, mWildMonsters, mWild, mExt55, mExt55Ui, mSkillVfx, m31, mSharedHud, mSharedModels, mBeautify];
 
 // 原單檔把 Three.js 與 addons 打包成全域 THREE；模組版用 importmap 載入，
 // 再組回同形狀的物件，場景程式碼一行不用改。

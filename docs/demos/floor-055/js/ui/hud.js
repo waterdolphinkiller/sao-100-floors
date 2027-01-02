@@ -117,10 +117,14 @@ function applyHit(){
     if(m.hp<=0){
       m.dead=26;m.rig.g.visible=false;kernel.sfx("shatter");
       kernel.burst(m.x,1.3,m.z,64,0x9fd4f0,6,3.5);
-      var col=kernel.addCol?kernel.addCol(Math.round(kernel.rr(330,550)),{repeat:true}):0;
-      if(kernel.addMaterial)kernel.addMaterial(m.def.xp,1);
-      kernel.toast("擊破　"+m.def.name,"素材 "+m.def.xp+" 入庫　·　"+col.toLocaleString("en-US")+" 珂爾"+(col?"":"（今日上限，素材照掉）"),2.4);
-      kernel.refreshHUD();
+      if(m.def.pilot57&&m.ticket&&kernel.fieldLoot55){
+        void kernel.fieldLoot55.settlePilot(m); /* S57：paid 才發 EXP/素材/Col */
+      }else{
+        var col=kernel.addCol?kernel.addCol(Math.round(kernel.rr(330,550)),{repeat:true}):0;
+        if(kernel.addMaterial)kernel.addMaterial(m.def.xp,1);
+        kernel.toast("擊破　"+m.def.name,"素材 "+m.def.xp+" 入庫　·　"+col.toLocaleString("en-US")+" 珂爾"+(col?"":"（今日上限，素材照掉）"),2.4);
+        kernel.refreshHUD();
+      }
     }
   });
   if(kernel.dragon.dead<=0&&inArc(kernel.dragon.x,kernel.dragon.z,3.4)){

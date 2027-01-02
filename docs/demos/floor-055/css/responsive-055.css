@@ -10,7 +10,7 @@
   #stbar{height:5px;margin-top:3px}
   #rep{margin-top:5px;gap:4px;font-size:9.5px;flex-wrap:wrap}
   #rep span{padding:2px 6px}
-  #objective{top:88px;left:10px;max-width:min(232px,42vw);padding:6px 9px 6px 8px}
+  #objective{top:214px;left:10px;max-width:min(232px,42vw);padding:6px 9px 6px 8px}
   #objective .t{font-size:9px}
   #objective .b{font-size:11px;line-height:1.45;margin-top:2px;
     display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
