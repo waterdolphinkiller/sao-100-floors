@@ -40,7 +40,7 @@ export function buildPiazza(THREE, scene, M, { eco = false, groundAt = () => .1 
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = 'piazza-paving'; group.add(mesh); }
 
   // ── 雙噴泉：四葉池、海豚托盤、頂上立像；水面與水簾會動 ──
-  const uT = { value: 0 }, water = new THREE.MeshStandardMaterial({ color: 0x9fd6e0, roughness: .08, metalness: .1, transparent: true, opacity: .82, depthWrite: false, side: THREE.DoubleSide });
+  const uT = { value: 0 }, water = new THREE.MeshStandardMaterial({ color: 0x9fd6e0, roughness: .08, metalness: .1, transparent: true, opacity: .82, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   water.onBeforeCompile = (s) => { s.uniforms.uT = uT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vWy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = uv; vWy = normal.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec2 vW; varying float vWy;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float fall = 1.0 - abs(vWy); float st = .5 + .5 * sin(vW.x * 190.0 + sin(vW.y * 9.0 - uT * 7.0) * 1.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .98, 1.0), fall * st * .8 + (1.0 - fall) * .16 * (.5 + .5 * sin(length(vW - .5) * 70.0 - uT * 4.0))); diffuseColor.a *= mix(1.0, .35 + .5 * st, fall); }'); };
   const W = (geo, f, y) => { const m = new THREE.Mesh(geo, water); m.position.set(f.x, y, f.z); m.renderOrder = 2; m.name = 'piazza-water'; group.add(m); };

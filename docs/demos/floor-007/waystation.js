@@ -19,6 +19,7 @@ import { curveRoad } from './road-curve.js'; // 曲線路心單一實作
 import { eastRoadInfo } from './east-plain.js';
 import { addGroundDetail } from './ground-detail.js';
 import { groundTint } from './ground-tint.js';
+import { SKULL } from './map-sites.js'; // 骸骨唯一座標（2027-01-02 兩處合一）
 
 export const WAYSTATION = { name: 'Mountain Waystation', name_zh: '山路驛站', center: [128, -118], plazaY: 1.5 };
 // 支路控制點：起點落在之字山路曲線路心（133.2,-85.1，路面 y5.9），
@@ -33,9 +34,9 @@ export const WAYSTATION_WELL = { x: 113, z: -114 };
 export const WAYSTATION_SHED = { x: 144, z: -112, ry: -0.4 };
 export const WAYSTATION_SIGN = { x: 121, z: -104 };
 export const WAYSTATION_VIEWPOINT = { x: 128, z: -135 }; // 屋後隱藏觀景點
-// 骸骨草原（迷宮塔前巨型獸骨，舊遠景地標）：頭骨在可走半徑內，
-// 本包順手賦探索調查點＋頭骨碰撞（肋骨拱門保留可穿行）。
-export const BONE_PLAIN = { skullX: -88, skullZ: 2, skullR: 3.4, x: -82.5, z: 5.5 };
+// 骸骨草原（白崖以西台地的巨型獸骨）：調查點與頭骨碰撞都跟 map-sites SKULL 同一組座標，
+// 舊版這裡另記 (-88,2)，與畫面上的獸骨差 30m 以上、還留了一顆看不見的碰撞球；2027-01-02 合一。
+export const BONE_PLAIN = { skullX: SKULL.x, skullZ: SKULL.z, skullR: SKULL.r + .4, x: SKULL.x + 4.5, z: SKULL.z + 3.5 };
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -122,8 +123,8 @@ export const DISCOVERY_POINTS = [
     text_en: '🔭 A bench hides among the olives behind the house. East: the river, the stone bridge and Lectio\'s bell tower. Southwest: Volupta\'s blue dome. Northwest — Tribula\'s church tower, a small silhouette. Seven notches are carved into the armrest.' },
   { id: 'bone-plain', kind: 'bone', x: BONE_PLAIN.x, z: BONE_PLAIN.z, r: 4.2,
     label_zh: '🦴 調查骸骨草原', label_en: '🦴 Investigate the bone plain',
-    text_zh: '🦴 迷宮塔前的巨型獸骨，肋骨拱成一排門框。頭骨眼窩裡放著一小包鹽，和驛站補給棚裡那包一模一樣——有人把往特里布拉的鹽，先放在這裡。',
-    text_en: '🦴 Giant bones before the labyrinth tower, ribs arched like doorframes. In the skull\'s eye socket sits a small packet of salt, identical to the one in the waystation shed — someone leaves the Tribula salt here first.' },
+    text_zh: '🦴 白崖以西台地上的巨型獸骨，肋骨拱成一排門框。頭骨眼窩裡放著一小包鹽，和驛站補給棚裡那包一模一樣——有人把往特里布拉的鹽，先放在這裡。',
+    text_en: '🦴 Giant bones on the tableland west of the White Cliffs, ribs arched like doorframes. In the skull\'s eye socket sits a small packet of salt, identical to the one in the waystation shed — someone leaves the Tribula salt here first.' },
 ];
 
 // 發現紀錄（等價稀有魚圖鑑：id 清單持久化、首次登錄提示、零獎勵）
@@ -350,7 +351,7 @@ export function buildWaystation(THREE, scene, { eco = false, mainHeightAt = null
   im(new THREE.OctahedronGeometry(.24),
     new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xd9a441, emissiveIntensity: .9 }),
     DISCOVERY_POINTS.map((p) => ({
-      p: [p.x, (p.id === 'bone-plain' ? 3.4 : groundY(p.x, p.z) + 2.9), p.z],
+      p: [p.x, groundY(p.x, p.z) + 2.9, p.z], // 骸骨已搬上台地，不再寫死 3.4m
     })), { shadow: false });
 
   // ── 非建築景觀取代 14 棟背景圓屋：橄欖林新月＋柏樹＋灌木草岩＋矮石牆 ──

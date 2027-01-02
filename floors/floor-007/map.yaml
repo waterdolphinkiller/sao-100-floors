@@ -3,7 +3,7 @@
 # Three.js 轉換：X = map.x、Y = map.floor_z、Z = -map.y（北為 -Z）
 # 座標對齊 3D Demo（docs/demos/floor-007）既有地標位置；遠景地標為壓縮呈現，標 provisional
 floor: 7
-map_version: "1.2"
+map_version: "1.3"
 name_zh: "第 7 層：常夏賭場都市沃爾普塔與怪物鬥技場"
 name_en: "Floor 7: Volupta, the Ever-Summer Casino City"
 human_curator: "@kttcat"
@@ -54,21 +54,21 @@ landmarks:
   - id: "labyrinth_tower"
     name_zh: "迷宮塔"
     kind: "labyrinth_tower"
-    x: -150
-    y: 30
-    floor_z: 0
-    top_z: 48
-    provisional: true
-    note: "西端；塔頂露天競技場 Ø38m 為 Boss 戰場地，見 environment.yaml boss_arena_variant"
+    x: -151
+    y: 220
+    floor_z: 38
+    top_z: 86
+    provisional: false
+    note: "2027-01-02 層主定版：搬到哈林樹宮西北的高山山肩，再隨西北擴圖沿原方位外移 1.35 倍（座標登記 3D 場景值 Three (-151,-220)，塔基 y38、塔頂戰場 y81、石柱頂 y86）。山勢越往西北越高，主峰約 165m 與 84m 以上積雪帶只是遠景、不可到達；塔頂露天競技場 Ø38m 為 Boss 戰場地，見 environment.yaml boss_arena_variant；舊址 (-150,30) 已撤"
   - id: "harin_tree_palace"
     name_zh: "哈林樹宮"
     kind: "elf_palace"
-    x: -60
-    y: 150
-    floor_z: 0
-    top_z: 40
-    provisional: true
-    note: "西北部森林、韋爾迪亞草原北緣、特里布拉村東北方；巨樹與藍頂亭，精靈巡邏隊警戒旗標的門控點，座標 provisional"
+    x: -81
+    y: 202.5
+    floor_z: 10.8
+    top_z: 50
+    provisional: false
+    note: "西北部森林、韋爾迪亞草原北緣、特里布拉村東北方；巨樹與藍頂亭，精靈巡邏隊警戒旗標的門控點。2027-01-02 西北擴圖沿原方位外移 1.35 倍（3D 場景值 Three (-81,-202.5)）"
   - id: "tribra_village"
     name_zh: "特里布拉村"
     kind: "village"
@@ -81,21 +81,138 @@ landmarks:
   - id: "skeleton_prairie"
     name_zh: "骸骨草原"
     kind: "prairie"
-    x: -118
-    y: 18
-    floor_z: 0
-    top_z: 8
-    provisional: true
-    note: "迷宮塔前開闊地，順風與逆風兩路在此合流；巨型獸骨半埋乾草，座標 provisional 待實測"
+    x: -268
+    y: -122
+    floor_z: 16
+    top_z: 24
+    provisional: false
+    note: "2027-01-02 層主定版：白崖西延段的平坦崖頂，沿原方位外移 1.35 倍（座標登記 3D 場景值 Three (-268,122)），高難刷怪區（標記見 docs/demos/floor-007/spawn-zones.json，刷怪實作留戰鬥 PR）；巨型獸骨與調查點同一組座標，由燈塔一帶崖頂步道往西、或由登山口沿西谷徑南下步行可達。不再是兩路合流點"
   - id: "shaking_rock_forest"
     name_zh: "搖晃巨岩之森"
     kind: "boundary_forest"
-    x: -84
-    y: 134
-    floor_z: 0
-    top_z: 28
-    provisional: true
-    note: "哈林樹宮外圍邊界保護區，精靈巡邏與門控所及之處；本版只作邊界地帶敘事，不開放進入，座標 provisional 待實測"
+    x: -112
+    y: 172
+    floor_z: 9
+    top_z: 20
+    provisional: false
+    note: "哈林樹宮外圍邊界保護區，精靈巡邏與門控所及之處；平原河西南支由巨礫之間流過（3D 場景值 Three (-112,-172)）"
+  - id: "tower_trailhead"
+    name_zh: "迷宮塔登山口"
+    kind: "trailhead"
+    x: -126
+    y: 172.2
+    floor_z: 9.4
+    top_z: 12
+    provisional: false
+    note: "2027-01-02 新增：巨岩小徑上的登山口，順風／逆風兩路合流處；登山路只到塔門與 Boss 入口，峰頂不設路（座標登記 3D 場景值 Three (-126,-172.2)）"
+  - id: "site_bend_fields"
+    name_zh: "西灣農田"
+    kind: "field_site"
+    x: -150
+    y: 11
+    floor_z: 2.4
+    top_z: 5.4
+    provisional: false
+    note: "城外近郊・難度低（距主城 150m）；麥田與石田埂；無人設施，不設村莊與 NPC"
+  - id: "site_ridge_orchard"
+    name_zh: "逆風果園"
+    kind: "field_site"
+    x: 14
+    y: 143
+    floor_z: 10.9
+    top_z: 13.9
+    provisional: false
+    note: "城外近郊・難度低（距主城 144m）；成行橄欖與工具棚；無人設施，不設村莊與 NPC"
+  - id: "site_east_sluice"
+    name_zh: "城東水閘"
+    kind: "field_site"
+    x: 165
+    y: 21
+    floor_z: 2.2
+    top_z: 5.2
+    provisional: false
+    note: "城外近郊・難度低（距主城 166m）；攔水堰、閘門與暗渠口；無人設施，不設村莊與 NPC"
+  - id: "site_hill_pasture"
+    name_zh: "草原牧場"
+    kind: "field_site"
+    x: 46
+    y: 192
+    floor_z: 9.9
+    top_z: 12.9
+    provisional: false
+    note: "郊外・難度中（距主城 197m）；木柵欄、飲水槽與草堆；無人設施，不設村莊與 NPC"
+  - id: "site_riverside_shelter"
+    name_zh: "河岸休憩棚"
+    kind: "field_site"
+    x: 88
+    y: 204
+    floor_z: 8.6
+    top_z: 11.6
+    provisional: false
+    note: "郊外・難度中（距主城 222m）；四柱涼棚與長凳；無人設施，不設村莊與 NPC"
+  - id: "site_west_ford"
+    name_zh: "西灣渡口"
+    kind: "field_site"
+    x: -205
+    y: 33
+    floor_z: 2.6
+    top_z: 5.6
+    provisional: false
+    note: "郊外・難度中（距主城 208m）；踏石與繫船樁；無人設施，不設村莊與 NPC"
+  - id: "site_river_bend"
+    name_zh: "西谷河灣"
+    kind: "field_site"
+    x: -231
+    y: -2
+    floor_z: 2.8
+    top_z: 5.8
+    provisional: false
+    note: "郊外・難度中（距主城 231m）；礫石灘與擱淺漂木；無人設施，不設村莊與 NPC"
+  - id: "site_wood_clearing"
+    name_zh: "林緣空地"
+    kind: "field_site"
+    x: -26
+    y: 202
+    floor_z: 10.9
+    top_z: 13.9
+    provisional: false
+    note: "郊外・難度中（距主城 204m）；樹樁圍成的空地；無人設施，不設村莊與 NPC"
+  - id: "site_river_fork"
+    name_zh: "分流點"
+    kind: "field_site"
+    x: -73
+    y: 239
+    floor_z: 10.8
+    top_z: 13.8
+    provisional: false
+    note: "野外・難度高（距主城 250m）；分水尖礫石洲與水位標；無人設施，不設村莊與 NPC"
+  - id: "site_herb_markers"
+    name_zh: "北岸採集標記"
+    kind: "field_site"
+    x: 20
+    y: 256
+    floor_z: 10.3
+    top_z: 13.3
+    provisional: false
+    note: "野外・難度高（距主城 257m）；綁布條的採集樁；無人設施，不設村莊與 NPC"
+  - id: "site_old_quarry"
+    name_zh: "舊礦口"
+    kind: "field_site"
+    x: -236
+    y: 159
+    floor_z: 14.9
+    top_z: 17.9
+    provisional: false
+    note: "野外・難度高（距主城 285m）；封木條的坑口與廢石堆；無人設施，不設村莊與 NPC"
+  - id: "site_west_outcrop"
+    name_zh: "採石場外圍"
+    kind: "field_site"
+    x: -271
+    y: 113
+    floor_z: 8.1
+    top_z: 11.1
+    provisional: false
+    note: "野外・難度高（距主城 294m）；切割過的石塊與石階；無人設施，不設村莊與 NPC"
   - id: "teleport_gate"
     name_zh: "萊克西奧轉移門廣場"
     kind: "teleport_gate"
@@ -116,13 +233,14 @@ landmarks:
 
 routes:
   # 路線定義以 README lore 為準（2026-12-15 層主拍板 a）：雙路線終點同為迷宮塔，
-  # 順風經沃爾普塔與草原南緣，逆風經特里布拉村與草原北緣陡坡，骸骨草原合流。
+  # 順風經沃爾普塔與草原南緣，逆風經特里布拉村與草原北緣陡坡。
+  # 2027-01-02 搬遷：合流點由骸骨草原改為巨岩小徑登山口 (-126,172)，末段走迷宮塔登山路；骸骨草原改為白崖以西支線。
   # 多段 waypoints 座標 provisional 待實測；Demo 只畫島內起段石板，遠段純規格。
   - id: "tailwind_road"
     name_zh: "順風之路"
     from: "lexio"
     to: "labyrinth_tower"
-    waypoints: [[255, 150], [209, -1], [177, 4], [146, 7], [118, 11], [92, 7], [0, 0], [-36, -62], [-78, -44], [-104, -6], [-118, 18], [-136, 29]] # 東段登記 3D 商隊大道控制點（map-sites SITE_ROADS caravan，1:1）
+    waypoints: [[255, 150], [209, -1], [177, 4], [146, 7], [118, 11], [92, 7], [0, 0], [-36, -62], [-78, -44], [-104, -6], [-120, 19], [-118, 78], [-85, 156], [-126, 172.2], [-166, 207], [-151, 220]] # 2027-01-02 末段改經鞍部、登山口上塔；東段登記 3D 商隊大道控制點（map-sites SITE_ROADS caravan，1:1）
     width_m: 7
     provisional: true
     segments:
@@ -133,17 +251,17 @@ routes:
         to: "volupta_harbor"
         note: "穿城往西南海濱平坦帶，地形平坦、怪物稀少"
       - from: "volupta_harbor"
-        to: "skeleton_prairie"
-        note: "沿韋爾迪亞草原南緣西行，路程長但安全，座標 provisional 待實測"
-      - from: "skeleton_prairie"
+        to: "tower_trailhead"
+        note: "沿西岸低地北上，經鞍部山口與特里布拉到巨岩小徑登山口，路程長但安全"
+      - from: "tower_trailhead"
         to: "labyrinth_tower"
-        note: "骸骨草原合流後進塔，攻略組整隊清點藥水"
+        note: "登山口合流後走迷宮塔登山路上山肩進塔，攻略組整隊清點藥水"
     note: "平坦少怪、路程長；經沃爾普塔人潮與物價，主線雙路線抉擇之一"
   - id: "headwind_road"
     name_zh: "逆風之路"
     from: "volupta_arena"
     to: "labyrinth_tower"
-    waypoints: [[-30, 34], [-52, 58], [-72, 82], [-88, 104], [-107, 98], [-122, 64], [-118, 18], [-136, 29]]
+    waypoints: [[-30, 34], [-52, 58], [-72, 82], [-88, 104], [-107, 98], [-85, 101], [-85, 156], [-126, 172.2], [-166, 207], [-151, 220]]
     width_m: 7
     provisional: true
     segments:
@@ -151,12 +269,20 @@ routes:
         to: "tribra_village"
         note: "往西北陡坡，特里布拉村為全程唯一補給點；補給價格受香料斷供旗標影響"
       - from: "tribra_village"
-        to: "skeleton_prairie"
-        note: "草原北緣陡坡南下，怪物高密度埋伏，座標 provisional 待實測"
-      - from: "skeleton_prairie"
+        to: "tower_trailhead"
+        note: "村口接巨岩小徑往北，樹林刷怪區外緣，怪物高密度埋伏"
+      - from: "tower_trailhead"
         to: "labyrinth_tower"
-        note: "骸骨草原合流後進塔，與順風之路共用末段"
+        note: "登山口合流後走迷宮塔登山路進塔，與順風之路共用末段"
     note: "險峻多怪、路程短；攻略組趕進度走這條，主線雙路線抉擇之一"
+  - id: "nw_trails"
+    name_zh: "西北野徑環線"
+    from: "tower_trailhead"
+    to: "skeleton_prairie"
+    waypoints: [[-126, 172.2], [-170, 147], [-222, 101], [-236, 60], [-231, 14], [-221, -50], [-262, -117]]
+    width_m: 2.8
+    provisional: false
+    note: "2027-01-02 擴圖新增：西谷徑（登山口→骸骨草原）為主幹，西灣渡口、舊礦徑、草原河岸步道、北岸林緣徑、白崖西段步道接成環線；控制點見 docs/demos/floor-007/map-sites.js SITE_ROADS，踏石渡口不架橋"
   - id: "casino_street"
     name_zh: "賭場街"
     from: "volupta_arena"
@@ -165,3 +291,24 @@ routes:
     width_m: 10
     provisional: true
     note: "鬥技場北門至賭場高台石階，料理攤活動帶；情報商灰帽駐點為鬥技場貴賓席東側第三排（npc-informant），不在此街"
+
+# 水系：同一條平原河，源自西北雪山，在山前扇頂分流成兩支。逐點水面、河寬見 docs/demos/floor-007/river-branches.js
+waterways:
+  - id: "plain_river_trunk"
+    name_zh: "平原河・雪山源流"
+    waypoints: [[-186, 346], [-157, 303], [-121, 268], [-94, 247]]
+    surface_from_m: 72
+    surface_to_m: 10.6
+    note: "雪線下融雪溪出露，V 形谷急流往東南，到山前沖積扇頂點分流"
+  - id: "plain_river_southeast"
+    name_zh: "平原河・東南支"
+    waypoints: [[-94, 247], [-16, 233], [84, 215], [161, 199], [183.4, 163]]
+    surface_from_m: 10.6
+    surface_to_m: 6.8
+    note: "沿草原北側與風車台北方緩降，匯入既有平原河河槽出海；城東水閘以暗渠接城內水道，不改水道本身"
+  - id: "plain_river_southwest"
+    name_zh: "平原河・西南支"
+    waypoints: [[-94, 247], [-111, 192], [-152, 139], [-206, 92], [-219, 55], [-194, -16], [-138, -36], [-114.6, -47]]
+    surface_from_m: 10.6
+    surface_to_m: -0.2
+    note: "繞塔腳山嘴、沿白崖背坡坡腳的谷地南行，匯入西溪，由既有沖溝出海，不切崖面"

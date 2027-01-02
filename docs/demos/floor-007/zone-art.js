@@ -23,7 +23,11 @@ export const ZONE_ART = Object.freeze({
   tribula: { name: 'Tribula', role: '非安全區的草藥村', mood: ['安靜', '潮濕', '不安'], materials: ['剝落灰泥', '藤蔓', '陶盆', '木架'],
     palette: { plaster: 0xcfc6b2, moss: 0x68785a, wood: 0x63503c, herb: 0x7d7690 }, info: 0xd8c23a,
     criteria: ['植物佔庭院視覺一半以上', '只有佈告牌是亮色'] },
-  treepalace: { name: '樹宮', role: '未拍板', status: 'pending', mood: [], materials: [], palette: {}, info: null, criteria: ['只留地，不建'] },
+  // 樹宮：2027-01-02 層主放開外觀／氛圍發揮，設定源在 spawn-zones.json tree_palace（tests/relocation.test.mjs 核對兩邊同值）；
+  // 本支只定色與氛圍骨架、地圖標記，庭院與建物仍不建（courtyards.js 維持 pending）。
+  treepalace: { name: '哈林樹宮', role: '高難區：樹林外環（中）包著樹宮內核（高）', status: 'marked', mood: ['幽暗', '濕冷', '被注視'], materials: ['老樹皮', '苔', '藍釉瓦', '青銅燈'],
+    palette: { bark: 0x5a4a3a, moss: 0x56684e, canopy: 0x4f6b4a, pavilion: 0x4a5f7e }, info: 0xd8b45a,
+    criteria: ['從山路看過去，樹宮比迷宮塔低、偏南', '高飽和只留給燈色一種', '地圖上內核與外環分兩層標示'] },
 });
 
 /** sRGB 飽和度（HSV），測試用來把關環境色。 */

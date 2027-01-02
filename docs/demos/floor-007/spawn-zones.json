@@ -1,0 +1,383 @@
+{
+ "_doc": "floor-007 刷怪區與安全圈標記（2027-01-02 層主定版，西北擴圖 1.35 倍後）。本檔只給地圖／圖鑑標記與氛圍骨架，刷怪實作留戰鬥大 PR；不含任何數值（無 HP、掉落、機率）。座標：x 東、z 南、公尺，3D 場景為真相源。",
+ "version": 2,
+ "difficulty_order": [
+  "safe",
+  "low",
+  "mid",
+  "high"
+ ],
+ "zones": [
+  {
+   "id": "safe-circle",
+   "kind": "safe",
+   "name_zh": "安全圈",
+   "name_en": "Safe Zone",
+   "shape": "circle",
+   "x": 0,
+   "z": 0,
+   "r": 113,
+   "spawn": false,
+   "note": "東南沃爾普塔城鎮、中央廣場、水道與賭場一帶；不放任何刷怪標記",
+   "ring": "safe"
+  },
+  {
+   "id": "verdia-north",
+   "kind": "spawn",
+   "tier": "mid",
+   "name_zh": "韋爾迪亞草原（風車以北）",
+   "name_en": "Verdia Prairie (north of the windmills)",
+   "shape": "ellipse",
+   "x": 165,
+   "z": -205,
+   "rx": 46,
+   "rz": 34,
+   "spawn": true,
+   "bands": [
+    {
+     "band": "A",
+     "tier": "low"
+    },
+    {
+     "band": "B",
+     "tier": "mid"
+    },
+    {
+     "band": "C",
+     "tier": "mid"
+    }
+   ],
+   "note": "主刷怪區；分帶 A/B/C 由南往北，種類表層主已拍板、實作留戰鬥大 PR",
+   "ring": "far",
+   "dist_m": 263,
+   "y_m": 7.7,
+   "tier_source": "rule"
+  },
+  {
+   "id": "harin-forest",
+   "kind": "spawn",
+   "tier": "mid",
+   "name_zh": "哈林樹林",
+   "name_en": "Harin Woods",
+   "shape": "ellipse",
+   "x": -119,
+   "z": -178,
+   "rx": 26,
+   "rz": 20,
+   "spawn": true,
+   "note": "樹林刷怪區（含搖晃巨岩之森）；沿原方位外移 1.35 倍，西南支由林中穿過；樹宮本體另列高難",
+   "ring": "mid",
+   "dist_m": 214,
+   "y_m": 9.5,
+   "tier_source": "rule"
+  },
+  {
+   "id": "tree-palace",
+   "kind": "spawn",
+   "tier": "high",
+   "name_zh": "哈林樹宮",
+   "name_en": "Harin Tree Palace",
+   "shape": "ellipse",
+   "x": -81,
+   "z": -204.5,
+   "rx": 24,
+   "rz": 20,
+   "spawn": true,
+   "note": "高難區；位置、比迷宮塔低且偏南、與樹林的內外層次照原作骨架，外觀與氛圍見 tree_palace",
+   "ring": "mid",
+   "dist_m": 220,
+   "y_m": 10.9,
+   "tier_source": "override",
+   "tier_override_zh": "距離＋高程算出來是中；層主定版樹宮內核為高難（外環樹林中、內核高），以定版為準"
+  },
+  {
+   "id": "bone-plain",
+   "kind": "spawn",
+   "tier": "high",
+   "name_zh": "骸骨草原",
+   "name_en": "Skeleton Prairie",
+   "shape": "ellipse",
+   "x": -268,
+   "z": 122,
+   "rx": 24,
+   "rz": 20,
+   "spawn": true,
+   "note": "白崖西延段平坦崖頂的高難刷怪區；標記中心與邊界都在台面上，不落崖面與深水（tests/relocation.test.mjs 把關）",
+   "ring": "far",
+   "dist_m": 294,
+   "y_m": 16.1,
+   "tier_source": "rule"
+  }
+ ],
+ "rings": [
+  {
+   "id": "safe",
+   "name_zh": "安全圈",
+   "name_en": "Safe Zone",
+   "r0": 0,
+   "r1": 113,
+   "spawn": false
+  },
+  {
+   "id": "near",
+   "name_zh": "城外近郊",
+   "name_en": "Outskirts",
+   "r0": 113,
+   "r1": 185,
+   "difficulty": "low"
+  },
+  {
+   "id": "mid",
+   "name_zh": "郊外",
+   "name_en": "Countryside",
+   "r0": 185,
+   "r1": 240,
+   "difficulty": "mid"
+  },
+  {
+   "id": "far",
+   "name_zh": "野外",
+   "name_en": "Wilds",
+   "r0": 240,
+   "r1": 352,
+   "difficulty": "high"
+  }
+ ],
+ "difficulty_rule": {
+  "_doc": "難度分＝離安全圈邊的距離（每 150m 加 1，正西北全額、正東南四成）＋高程（每 40m 加 1）；低 <0.55、中 <1.06、其餘高。公式在 field-sites.js siteScore，tests/field-sites.test.mjs 逐點重算核對。",
+  "order_zh": "越往西北越遠越高，難度越高；安全圈內沒有任何刷怪標記"
+ },
+ "sites": [
+  {
+   "id": "bend-fields",
+   "kind": "site",
+   "name_zh": "西灣農田",
+   "name_en": "West Bend Fields",
+   "x": -150,
+   "z": -11,
+   "y_m": 2.4,
+   "dist_m": 150,
+   "ring": "near",
+   "tier": "low",
+   "landmark_zh": "麥田與石田埂",
+   "route": "ford",
+   "spawn": false
+  },
+  {
+   "id": "ridge-orchard",
+   "kind": "site",
+   "name_zh": "逆風果園",
+   "name_en": "Headwind Orchard",
+   "x": 14,
+   "z": -143,
+   "y_m": 10.9,
+   "dist_m": 144,
+   "ring": "near",
+   "tier": "low",
+   "landmark_zh": "成行橄欖與工具棚",
+   "route": "headwind",
+   "spawn": false
+  },
+  {
+   "id": "east-sluice",
+   "kind": "site",
+   "name_zh": "城東水閘",
+   "name_en": "East Sluice",
+   "x": 165,
+   "z": -21,
+   "y_m": 2.2,
+   "dist_m": 166,
+   "ring": "near",
+   "tier": "low",
+   "landmark_zh": "攔水堰、閘門與暗渠口",
+   "route": "caravan",
+   "spawn": false
+  },
+  {
+   "id": "hill-pasture",
+   "kind": "site",
+   "name_zh": "草原牧場",
+   "name_en": "Prairie Pasture",
+   "x": 46,
+   "z": -192,
+   "y_m": 9.9,
+   "dist_m": 197,
+   "ring": "mid",
+   "tier": "mid",
+   "landmark_zh": "木柵欄、飲水槽與草堆",
+   "route": "verdia",
+   "spawn": false
+  },
+  {
+   "id": "riverside-shelter",
+   "kind": "site",
+   "name_zh": "河岸休憩棚",
+   "name_en": "Riverside Shelter",
+   "x": 88,
+   "z": -204,
+   "y_m": 8.6,
+   "dist_m": 222,
+   "ring": "mid",
+   "tier": "mid",
+   "landmark_zh": "四柱涼棚與長凳",
+   "route": "verdia",
+   "spawn": false
+  },
+  {
+   "id": "west-ford",
+   "kind": "site",
+   "name_zh": "西灣渡口",
+   "name_en": "West Ford",
+   "x": -205,
+   "z": -33,
+   "y_m": 2.6,
+   "dist_m": 208,
+   "ring": "mid",
+   "tier": "mid",
+   "landmark_zh": "踏石與繫船樁",
+   "route": "ford",
+   "spawn": false
+  },
+  {
+   "id": "river-bend",
+   "kind": "site",
+   "name_zh": "西谷河灣",
+   "name_en": "West Valley Bend",
+   "x": -231,
+   "z": 2,
+   "y_m": 2.8,
+   "dist_m": 231,
+   "ring": "mid",
+   "tier": "mid",
+   "landmark_zh": "礫石灘與擱淺漂木",
+   "route": "westvalley",
+   "spawn": false
+  },
+  {
+   "id": "wood-clearing",
+   "kind": "site",
+   "name_zh": "林緣空地",
+   "name_en": "Woodland Clearing",
+   "x": -26,
+   "z": -202,
+   "y_m": 10.9,
+   "dist_m": 204,
+   "ring": "mid",
+   "tier": "mid",
+   "landmark_zh": "樹樁圍成的空地",
+   "route": "verdia",
+   "spawn": false
+  },
+  {
+   "id": "river-fork",
+   "kind": "site",
+   "name_zh": "分流點",
+   "name_en": "River Fork",
+   "x": -73,
+   "z": -239,
+   "y_m": 10.8,
+   "dist_m": 250,
+   "ring": "far",
+   "tier": "high",
+   "landmark_zh": "分水尖礫石洲與水位標",
+   "route": "north-bank",
+   "spawn": false
+  },
+  {
+   "id": "herb-markers",
+   "kind": "site",
+   "name_zh": "北岸採集標記",
+   "name_en": "Gathering Markers",
+   "x": 20,
+   "z": -256,
+   "y_m": 10.3,
+   "dist_m": 257,
+   "ring": "far",
+   "tier": "high",
+   "landmark_zh": "綁布條的採集樁",
+   "route": "north-bank",
+   "spawn": false
+  },
+  {
+   "id": "old-quarry",
+   "kind": "site",
+   "name_zh": "舊礦口",
+   "name_en": "Old Quarry",
+   "x": -236,
+   "z": -159,
+   "y_m": 14.9,
+   "dist_m": 285,
+   "ring": "far",
+   "tier": "high",
+   "landmark_zh": "封木條的坑口與廢石堆",
+   "route": "quarry",
+   "spawn": false
+  },
+  {
+   "id": "west-outcrop",
+   "kind": "site",
+   "name_zh": "採石場外圍",
+   "name_en": "Quarry Edge",
+   "x": -271,
+   "z": -113,
+   "y_m": 8.1,
+   "dist_m": 294,
+   "ring": "far",
+   "tier": "high",
+   "landmark_zh": "切割過的石塊與石階",
+   "route": "quarry",
+   "spawn": false
+  }
+ ],
+ "sites_doc": "城外、郊外、野外的無人設施與地貌點：不設村莊、不設 NPC；只標難度帶，刷怪實作留戰鬥大 PR",
+ "tree_palace": {
+  "_doc": "層主放開樹宮外觀／氛圍／高難標記的發揮（2027-01-02）。這裡只放可讀的設定鍵，不寫死在程式；戰鬥大 PR 接高難刷怪時沿用。",
+  "concept_zh": "暮色樹冠：樹宮是一棵把藍頂亭抱在枝幹裡的巨樹，白天像林地裡的陰影，傍晚樹冠縫裡才亮起燈。高難感來自『看不清』而不是紅光。",
+  "concept_en": "Dusk canopy: a giant tree holding a blue-roofed pavilion in its branches. By day it reads as a shadow in the woods; at dusk lanterns show through the gaps in the crown. Difficulty reads as 'hard to see', not as red glow.",
+  "palette": {
+   "bark": "0x5a4a3a",
+   "moss": "0x56684e",
+   "canopy": "0x4f6b4a",
+   "pavilion": "0x4a5f7e"
+  },
+  "mood": [
+   "幽暗",
+   "濕冷",
+   "被注視"
+  ],
+  "materials": [
+   "老樹皮",
+   "苔",
+   "藍釉瓦",
+   "青銅燈"
+  ],
+  "marker": {
+   "glyph": "leaf-ring",
+   "ring_zh": "外環：樹林（中）",
+   "core_zh": "內核：樹宮（高）",
+   "map_label_zh": "哈林樹宮・高難",
+   "map_label_en": "Harin Tree Palace - High"
+  },
+  "layers": [
+   {
+    "id": "forest-ring",
+    "tier": "mid"
+   },
+   {
+    "id": "palace-core",
+    "tier": "high"
+   }
+  ],
+  "atmosphere": {
+   "canopy_gap_light": true,
+   "ground_mist": "low",
+   "ambient_sound_key": "forest_hush"
+  },
+  "criteria_zh": [
+   "從山路看過去，樹宮比迷宮塔低、偏南",
+   "高飽和只留給燈色一種",
+   "地圖上內核與外環分兩層標示"
+  ],
+  "info": "0xd8b45a"
+ }
+}

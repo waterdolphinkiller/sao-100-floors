@@ -5,10 +5,13 @@
 // 腳就會浮空或沉進山裡；讀同一張網格，兩者一定相同。橋面、階梯另列一層，依腳的高度選層。
 import { createTerrainField } from './terrain.js';
 import { hillHeightAt, hillRoadInfo, HILL_TOWN, HILL_PATCH, inHillWalkable, city2StairInfo, city2RampInfo, city2LaneDeck, city2PierDeck, hillKeepDecks, hillKeepBlocks } from './second-city.js';
-import { plainHeightAt, carveRiver, gradeRoads, bridgeDeckAt, eastRoadInfo, riverInfo, RIVER_HALF, SEA_Y, PLAIN } from './east-plain.js';
+import { plainHeightAt, carveRiver, gradeRoads, bridgeDeckAt, eastRoadInfo, riverInfo, RIVER_HALF, RIVER_REACHES, EAST_ROADS, SEA_Y, PLAIN } from './east-plain.js';
 import { siteLand, inSiteWalkable, pierDeckAt, coastDeckAt, inCove, brookInfo, BROOK_HALF } from './map-sites.js';
 import { megaDecks, megaBlocks } from './mega-data.js';
 import { tribulaHeightAt, tribulaMaskAt, inTribulaWalkable, TRIBULA_PATCH } from './tribula.js';
+import { inMassifWalkable, inNorthwest, NW_MASSIF, TOWER_BASE, BONE_LAND } from './relocation.js';
+import { createLodGrid, MAIN_GRID } from './terrain-grid.js'; // 主地形非均勻格網：畫面與走路同一份
+import { WHITE_CLIFFS } from './white-cliffs.js';
 import { waystationHeightAt, waystationMaskAt, inWaystationWalkable, WAYSTATION_PATCH } from './waystation.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -18,7 +21,6 @@ const insetOf = (p, x, z) => Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z);
 const smax = (a, b, k) => { const t = clamp01(.5 + (a - b) / (2 * k)); return lerp(b, a, t) + k * t * (1 - t); };
 
 export const WORLD_HEIGHT = {
-  mainHalf: 180,       // 主島面片半寬
   rim: [112, 126],     // 主島內圈維持原高；此帶之外低於平原處由平原補上
   islandEnd: 205,      // 超過此半徑主島只剩海床，省略計算
   handX: [128, 134, 140, 146], // 主島／平原面片交接：平原先浮上來，主島再沉下去
@@ -61,6 +63,26 @@ function sheet(xs, zs, fn) {
   };
 }
 
+// ── 主地形格距分級 ──
+const rectD = (cx, cz, half, x, z) => Math.hypot(Math.max(0, Math.abs(x - cx) - half), Math.max(0, Math.abs(z - cz) - half));
+const near = (pts, cx, cz, half, d) => pts.some(([x, z]) => rectD(cx, cz, half, x, z) < d);
+/** 回傳區塊格距倍率：近景 1（省電檔 2）、可走郊野 ×2、不可達山體與深海 ×4～×8；被其他面片蓋滿的區塊回 0。 */
+function mainCell(eco, hidden, heightAt) {
+  const roads = EAST_ROADS.flatMap((r) => r.pts.filter((_, i) => i % 2 === 0)), rivers = RIVER_REACHES.flatMap((r) => r.line.filter((_, i) => i % 2 === 0)), k = eco ? 2 : 1;
+  const cliffs = WHITE_CLIFFS.line.slice(1).flatMap(([bx, bz], i) => { const [ax, az] = WHITE_CLIFFS.line[i]; return Array.from({ length: 9 }, (_, q) => [ax + (bx - ax) * q / 8, az + (bz - az) * q / 8]); });
+  return (cx, cz, half) => {
+    const probe = [-1, -.5, 0, .5, 1].flatMap((a) => [-1, -.5, 0, .5, 1].map((b) => [cx + a * half, cz + b * half]));
+    if (probe.every(([x, z]) => hidden(x, z) >= .999)) return 0;
+    const r = rectD(cx, cz, half, 0, 0), hs = probe.filter((_, i) => i % 2 === 0).map(([x, z]) => heightAt(x, z)), lo = Math.min(...hs), hi = Math.max(...hs);
+    if (eco && near([[-99.6, 106.2], [-102, 112]], cx, cz, half, 3)) return 1; // 東觀景台支線貼著沖溝壁上坡：省電檔 4.5m 格會把坡折成跨不過的階
+    if (r < 122 || near(roads, cx, cz, half, 7) || near(cliffs, cx, cz, half, 12) || Math.hypot(cx - TOWER_BASE.x, cz - TOWER_BASE.z) < 34 || Math.hypot(cx - BONE_LAND.x, cz - BONE_LAND.z) < (eco ? 20 : 32)) return hi < -2.5 ? 4 : k; // 主城、主路線、崖線、塔基、骸骨草原：維持原格距
+    if (near(rivers, cx, cz, half, 6)) return k; // 河道：河床與岸坡要切得出來
+    if (hi < -2.5 || cz + half < -395 || cx - half < -365) return 8; // 深海與外圈背坡
+    if (lo > NW_MASSIF.walkTop + 4) return eco ? 8 : 4; // 不可達山體：低面剪影
+    return eco ? 4 : 2;
+  };
+}
+
 export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt, eco = false } = {}) {
   const W = WORLD_HEIGHT;
   const hillW = (x, z) => smoothstep(W.hillFade[0], W.hillFade[1], insetOf(HILL_WORLD, x, z));
@@ -88,7 +110,8 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
   // 面片分工：每處一定有一張正好在 heightAt，其餘沉到下面。
   const [px0, px1, mx0, mx1] = W.handX, [pz0, pz1, mz0, mz1] = W.handZ;
   const plainOwns = (x, z) => Math.max(smoothstep(px0, px1, x), x >= PLAIN.x0 ? smoothstep(pz0, pz1, -z) : 0);
-  const mainGone = (x, z) => Math.max(smoothstep(mx0, mx1, x), x >= PLAIN.x0 ? smoothstep(mz0, mz1, -z) : 0);
+  const tuck = (d) => (d < 0 ? 0 : d < 13 ? .85 : 1); // 面片邊緣往內 13m（最粗一格）只略沉、藏在平原下，過了才深沉：邊界外不會露出下沉的斜面
+  const mainGone = (x, z) => Math.min(tuck(z - PLAIN.z0), Math.max(smoothstep(mx0, mx1, x), Math.min(tuck(x - PLAIN.x0), smoothstep(mz0, mz1, -z)))); // 平原面片北緣以外（山腳背坡）仍由主地形負責
   const patchCover = (x, z) => Math.max(
     tribulaMaskAt(x, z) * smoothstep(1, 5, insetOf(TRIBULA_PATCH, x, z)),
     waystationMaskAt(x, z) * smoothstep(1, 5, insetOf(WAYSTATION_PATCH, x, z)));
@@ -104,19 +127,20 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
     - sunk(cover.plain(x, z));
   const hillMeshAt = (x, z) => heightAt(x, z) - sunk(cover.hill(x, z));
   /** 退場邊緣的法線改用真正地面的坡度：面片往下收的那一格若照自身法線打光，會被當成陡崖塗上岩色。 */
+  const RIM = [0, 3, 6].flatMap((r) => (r ? [[r, 0], [-r, 0], [0, r], [0, -r]] : [[0, 0]]));
   const rimNormals = (geo, name, dx = 0, dz = 0) => {
     const p = geo.attributes.position, n = geo.attributes.normal, e = 1.4;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i) + dx, z = p.getZ(i) + dz;
-      if (cover[name](x, z) < .01) continue;
+      if (!RIM.some(([ox, oz]) => cover[name](x + ox, z + oz) >= .01)) continue; // 緊鄰退場格的那一排頂點也要修，否則接縫旁會出現一條岩色直線
       const gx = (heightAt(x - e, z) - heightAt(x + e, z)) / (2 * e), gz = (heightAt(x, z - e) - heightAt(x, z + e)) / (2 * e), l = Math.hypot(gx, 1, gz);
       n.setXYZ(i, gx / l, 1 / l, gz / l);
     }
   };
 
-  const n = eco ? 96 : 128, g = plainGridLines(eco);
+  const g = plainGridLines(eco);
   const sheets = {
-    main: sheet(evenLines(-W.mainHalf, W.mainHalf, n), evenLines(-W.mainHalf, W.mainHalf, n), (x, z) => terrainMeshAt(x, z)),
+    main: createLodGrid(eco ? MAIN_GRID.eco : MAIN_GRID.full, (x, z) => terrainMeshAt(x, z), mainCell(eco, cover.main, heightAt)),
     plain: sheet(g.xs, g.zs, plainMeshAt),
     hill: sheet(evenLines(HILL_WORLD.x0, HILL_WORLD.x1, eco ? 100 : 160), evenLines(HILL_WORLD.z0, HILL_WORLD.z1, eco ? 98 : 156), hillMeshAt),
     tribula: sheet(evenLines(TRIBULA_PATCH.x0, TRIBULA_PATCH.x1, eco ? 84 : 132), evenLines(TRIBULA_PATCH.z0, TRIBULA_PATCH.z1, eco ? 62 : 98),
@@ -175,8 +199,9 @@ export function createWorldHeight({ mainHeightAt = createTerrainField().heightAt
   const walkable = (x, z) => {
     if (city2PierDeck(x - HILL_TOWN.dx, z - HILL_TOWN.dz) !== null || pierDeckAt(x, z) !== null || coastDeckAt(x, z) !== null) return true;
     if (inCove(x, z)) return waterDepthAt(x, z) < W.wadeM;
+    if (inNorthwest(x, z) && Math.hypot(x, z) > MAIN_R) { const h = heightAt(x, z); if (h > NW_MASSIF.walkTop) return false; if (inMassifWalkable(x, z, h)) return waterDepthAt(x, z) < W.wadeM; } // 西北：低地、丘陵與塔基山肩以下可走，高山草甸以上的峰體與雪線不可到達
     if (Math.hypot(x, z) <= MAIN_R || inTribulaWalkable(x, z) || inWaystationWalkable(x, z) || eastRoadInfo(x, z).d < 6 || inHillWalkable(x, z) || inSiteWalkable(x, z)) return bridgeDeckAt(x, z) !== null || Math.hypot(x, z) <= MAIN_R || waterDepthAt(x, z) < W.wadeM;
-    return x > 100 && x < 438 && z > -226 && Math.hypot(x, z) < 436 && waterDepthAt(x, z) < W.wadeM;
+    return x > 100 && x < 438 && z > (x < 200 ? -305 : -226) && Math.hypot(x, z) < 436 && waterDepthAt(x, z) < W.wadeM;
   };
   return { heightAt, walkAt, surfaceAt, decksAt, canStep, walkable, waterDepthAt, terrainMeshAt, plainMeshAt, hillMeshAt, rimNormals, belowTribula, belowWaystation, sheets };
 }

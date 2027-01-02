@@ -1,10 +1,12 @@
 // map-sites.js — 地圖地標的唯一座標來源（世界座標，x 東、z 南，公尺）。純資料與純函式，無 Three 依賴。
 // 每個地標同時記下「規劃圖該在哪」與「Demo 蓋在哪」，差多少、為什麼差，由 tests/map-position.test.mjs 逐項檢查。
 // 地形成因：地標旁的整地、鞍部兩側的丘、西溪溝谷、走廊坡地的梯田，都在 siteLand() 一次合成。
-import { curveRoad } from './road-curve.js';
 import { leisureDeckAt } from './leisure-data.js'; // 沃爾普塔看台、舞台、聖堂基座
 import { megaLand, inMega } from './mega-data.js'; // 萊克西奧行政巨構：基座整地與切崖缺口
-import { cliffLand, onCliffTop } from './white-cliffs.js'; // 西南岸白堊崖：座標與剖面在 white-cliffs.js，高度在此合成
+import { cliffLand, onCliffTop } from './white-cliffs.js';
+import { relocationLand, inBoneLand, TOWER_BASE, TOWER_DOOR, TRAILHEAD_SITE, TREE_PALACE_SITE, BONE_LAND } from './relocation.js'; // 西北擴圖：山體、沖積扇、骸骨草原
+import { BROOK, BROOK_HALF, brookHalfAt } from './river-branches.js'; // 平原河水系：西溪下段＝西南支下游
+export { BROOK, BROOK_HALF };
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -13,13 +15,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // 規劃圖對位：want＝規劃圖座標換算值，at＝Demo 實作位置，tol＝容許偏差（公尺），why＝偏差原因。
 // 東半部依規劃圖等比換算；西半部依 floors/floor-007/map.yaml 的公尺座標（z＝-y）。
 export const MAP_SITES = [
-  { pin: 1, id: 'tower', name_zh: '迷宮塔', name_en: 'Labyrinth Tower', want: [-136, -29], at: [-150, -30], tol: 15, why: '沿用既有塔位，塔前留 21m 場地' },
-  { pin: 2, id: 'skeleton', name_zh: '骸骨草原', name_en: 'Skeleton Prairie', want: [-118, -18], at: [-119, -24], tol: 10, why: '頭骨落在兩路交會點，身軀順逆風路往北' },
-  { pin: 3, id: 'boulders', name_zh: '搖晃巨岩之森', name_en: 'Shaking Rocks', want: [-84, -134], at: [-86, -132], tol: 6 },
-  { pin: 4, id: 'treePalace', name_zh: '哈林樹宮', name_en: 'Halin Tree Palace', want: [-60, -150], at: [-60, -150], tol: 1 },
+  { pin: 1, id: 'tower', name_zh: '迷宮塔', name_en: 'Labyrinth Tower', want: [TOWER_BASE.x, TOWER_BASE.z], at: [TOWER_BASE.x, TOWER_BASE.z], tol: 1, why: '層主定版：樹宮西北方、雪線下的山肩（擴圖後沿原方位外移 1.35 倍）' },
+  { pin: 2, id: 'skeleton', name_zh: '骸骨草原', name_en: 'Skeleton Prairie', want: [BONE_LAND.x, BONE_LAND.z], at: [BONE_LAND.x + 3, BONE_LAND.z + 4], tol: 8, why: '層主定版：白崖西延段的平坦崖頂（擴圖後沿原方位外移 1.35 倍）；標點落在獸骨正中' },
+  { pin: 3, id: 'boulders', name_zh: '搖晃巨岩之森', name_en: 'Shaking Rocks', want: [-116, -178], at: [-112, -172], tol: 8, why: '擴圖後沿原方位外移 1.35 倍；巨礫落在扇頂出山口的河岸兩側' },
+  { pin: 4, id: 'treePalace', name_zh: '哈林樹宮', name_en: 'Halin Tree Palace', want: [TREE_PALACE_SITE.x, TREE_PALACE_SITE.z], at: [TREE_PALACE_SITE.x, TREE_PALACE_SITE.z], tol: 1 },
   { pin: 5, id: 'tribula', name_zh: '特里布拉', name_en: 'Tribula', want: [-107, -98], at: [-107, -98], tol: 1 },
   { pin: 6, id: 'saddle', name_zh: '鞍部山口', name_en: 'Saddle Pass', want: [-125, -82], at: [-126, -70], tol: 14, why: '讓開村莊墓園與環路，移到村南第一個鞍點' },
-  { pin: 7, id: 'prairie', name_zh: '韋爾迪亞草原', name_en: 'Verdia Prairie', want: [25, -107], at: [40, -142], tol: 40, why: '面狀地名，標在北側開闊處' },
+  { pin: 7, id: 'prairie', name_zh: '韋爾迪亞草原', name_en: 'Verdia Prairie', want: [34, -144], at: [54, -191.7], tol: 54, why: '面狀地名，標在逆風山脊以北、東南支南岸的開闊處' },
   { pin: 8, id: 'arena', name_zh: '沃爾普塔', name_en: 'Volupta', want: [0, 0], at: [0, 0], tol: 1 },
   { pin: 9, id: 'saltpans', name_zh: '港灣鹽田', name_en: 'Salt Pans', want: [-72, 80], at: [-60, 104], tol: 28, why: '讓出主城環港步道 r99，移到步道外的低平岸' },
   { pin: 10, id: 'pavilion', name_zh: '驛站涼亭', name_en: 'Waystation Pavilion', want: [128, -20], at: [131, -20], tol: 5 },
@@ -30,7 +32,8 @@ export const MAP_SITES = [
 ];
 export const site = (id) => { const s = MAP_SITES.find((q) => q.id === id); return { x: s.at[0], z: s.at[1] }; };
 
-// ── 路線骨架（[x, z, 路面 y]）：順風走低地、逆風翻北側山脊，兩條在骸骨草原會合到迷宮塔 ──
+// ── 路線骨架（[x, z, 路面 y]）：順風走低地、逆風翻北側山脊，兩條在巨岩小徑的登山口會合，登山路上山肩到迷宮塔 ──
+// （2027-01-02 搬遷：骸骨草原改為白崖以西的支線高難區，不再是合流點）
 export const SITE_ROADS = [
   { id: 'caravan', name_zh: '商隊大道', name_en: 'Caravan Road', width: 6.2, blend: 19, grade: .13, route: 'fair',
     control: [[92, -7, .15], [104, -8, 1.7], [118, -11, 3.5], [131, -10, 4.3], [146, -7, 4.3], [160, -5, 4.4], [177, -4, 4.5], [194, -3, 4.6], [209, 1, 4.5]] },
@@ -41,16 +44,29 @@ export const SITE_ROADS = [
   { id: 'saddle', name_zh: '逆風之路南段', name_en: 'Headwind South', width: 3.8, blend: 11, grade: .27, route: 'head',
     control: [[-118, -78, 1.1], [-126, -70, 3.1], [-124, -58, 2.6], [-121, -46, 1.2], [-119.5, -33, .7], [-120, -19, .75]] },
   { id: 'fairwest', name_zh: '順風之路西段', name_en: 'Tailwind West', width: 4.6, blend: 13, grade: .1, route: 'fair',
-    control: [[-88, 38, .1], [-99, 23, .6], [-106, 4, 1.1], [-109.5, -10, 1.3], [-115, -17, 1.15], [-121, -20, .75], [-129, -25.5, .2]] },
-  { id: 'boulder', name_zh: '巨岩小徑', name_en: 'Boulder Trail', width: 3, blend: 8, grade: .3, route: 'minor',
-    control: [[-78, -109, 4.1], [-87, -118, 2.8], [-90, -130, 3.4], [-81, -141, 1.6], [-67, -145, .1]] },
+    control: [[-88, 38, .1], [-99, 23, .6], [-106, 4, 1.1], [-109.5, -10, 1.3], [-115, -17, 1.15], [-121, -20, .75]] }, // 終點接逆風之路南段北上，經特里布拉到登山口
+  { id: 'boulder', name_zh: '巨岩小徑', name_en: 'Boulder Trail', width: 3.2, blend: 8, grade: .16, route: 'minor', trail: true,
+    control: [[-78, -109, 4.1], [-82, -130, 6.4], [-85, -156, 9], [-88, -176, 9.6], [-100, -176.5, 9.6], [-112, -174, 9.6], [TRAILHEAD_SITE.x, TRAILHEAD_SITE.z, 9.4]] },
+  // 登山路：登山口起，沿塔座支稜西坡等高線緩升，到西谷沖溝旁折返一次，再由塔基西側上到塔門；只到 Boss 入口，峰頂不設路
+  { id: 'summit', name_zh: '迷宮塔登山路', name_en: 'Tower Climb', width: 3.4, blend: 7.4, grade: .18, route: 'climb', trail: true, even: true, // even：路面高沿弧長等坡，不留陡段
+    control: [[TRAILHEAD_SITE.x, TRAILHEAD_SITE.z, 9.4], [-147, -180, 12.8], [-168, -195, 16.8], [-185, -207, 20], [-200, -217, 22.8], [-219, -238, 27.3], [-204, -237.5, 29.6], [-191, -231, 31.8], [-181, -229, 33.3], [-178, -219, 34.9], [-173, -209.5, 36.7], [TOWER_DOOR.x, TOWER_DOOR.z, 38]] },
+  // ── 擴圖新增的野徑（無人設施與地貌點之間的環線）：土石路面、順等高線；過河處是踏石渡口（ford），不架橋、不改河槽 ──
+  { id: 'westvalley', name_zh: '西谷徑', name_en: 'West Valley Trail', width: 2.8, blend: 8, grade: .16, route: 'trail', trail: true, // 登山口 → 西南支右岸 → 骸骨草原
+    control: [[TRAILHEAD_SITE.x, TRAILHEAD_SITE.z, 9.4], [-146, -161, 7.6], [-170, -147, 6.3], [-196, -131, 5.5], [-222, -101, 4.5], [-236, -60, 3.6], [-231, -14, 2.8], [-224, 22, 2.9], [-221, 50, 4.6], [-231, 74, 8], [-243, 94, 11.8], [-262, 117, 16.2]] },
+  { id: 'ford', name_zh: '西灣渡口', name_en: 'West Ford', width: 2.6, blend: 7, grade: .16, route: 'trail', trail: true, ford: true, // 西谷徑 ↔ 順風之路西段
+    control: [[-236, -60, 3.6], [-226, -48, 2.9], [-215.5, -42, 2.24], [-205, -39, 2.8], [-180, -30, 3.3], [-150, -24, 2.3], [-121, -20, .75]] },
+  { id: 'verdia', name_zh: '草原河岸步道', name_en: 'Riverside Walk', width: 3, blend: 8, grade: .16, route: 'trail', trail: true, // 樹宮南 → 東南支左岸 → 風車台 → 平原路
+    control: [[-88, -176, 9.6], [-52, -181, 10.8], [-40, -204, 11.1], [0, -213, 10.1], [46, -207, 9.2], [96, -195, 8.8], [138, -189, 8.2], [152, -172, 7.6], [156, -150, 6.9], [158, -124, 5.9], [160, -104, 6.1], [164, -88.5, 6.75]] },
+  { id: 'north-bank', name_zh: '北岸林緣徑', name_en: 'North Bank Trail', width: 2.6, blend: 7, grade: .18, route: 'trail', trail: true, ford: true, // 分流點踏石 → 北岸林緣 → 下游渡口，接回河岸步道
+    control: [[-41, -203, 11.1], [-50, -218, 10.9], [-52, -236, 10.3], [-53.6, -243, 9.92], [-56, -250.5, 9.92], [-52, -260, 11.2], [-20, -252, 10.6], [40, -246, 9.9], [88, -233, 9.1], [106, -222, 8.5], [113, -213.6, 7.72], [118, -206, 8.3], [122, -191.5, 8.5]] },
+  { id: 'quarry', name_zh: '舊礦徑', name_en: 'Old Quarry Trail', width: 2.6, blend: 8, grade: .2, route: 'trail', trail: true, // 西谷徑 → 支稜山腳舊礦口 → 西麓草坡 → 西谷徑
+    control: [[-196, -131, 5.5], [-213, -143, 8.4], [-232, -152, 11.8], [-252, -152, 12.4], [-267, -128, 9.2], [-262, -94, 6.4], [-236, -60, 3.6]] },
+  { id: 'clifftop', name_zh: '白崖西段步道', name_en: 'West Clifftop Walk', width: 2.6, blend: 7, grade: .2, route: 'trail', trail: true, // 骸骨草原 → 平坦崖頂 → 燈塔，接既有白崖步道
+    control: [[-262, 117, 16.2], [-238, 124, 17.2], [-210, 106, 16.9], [-182, 84, 15.9], [-168, 93, 18.4], [-156, 106.5, 22.4]] },
 ];
-// ── 西溪：村南泉眼 → 骸骨草原東側 → 西南海 ──
-export const BROOK = (() => {
-  const pts = curveRoad([[-110, -73, 1.2], [-113, -58, .85], [-111.6, -44, .5], [-111.6, -28, .3], [-113.6, -12, .15], [-118, 10, 0], [-116, 36, -.12], [-109, 56, -.22], [-107, 72, -.31], [-110, 94, -.34], [-112, 114, -.36], [-110, 134, -.37]], { radius: 14, bow: 2, step: 3 });
-  let y = Infinity; return pts.map(([x, z, h]) => [x, z, y = Math.min(y - .001, h)]);
-})();
-export const BROOK_HALF = 2.3;
+export const TRAILHEAD = TRAILHEAD_SITE; // 雙路線合流的登山口
+// ── 西溪：村南泉眼（扇端湧泉）→ 與平原河西南支匯流 → 白崖沖溝 → 西南海。河道資料在 river-branches.js ──
+/** d 已按河寬換算：水邊恆為 BROOK_HALF，匯流點以下河面較寬，既有的「離溪多遠」門檻不用改。 */
 export function brookInfo(x, z) {
   if (x < -140 || x > -88 || z < -96 || z > 142) return { d: 1e9, y: 0 };
   let q = Infinity, y = 0;
@@ -58,13 +74,13 @@ export function brookInfo(x, z) {
     const a = BROOK[i - 1], b = BROOK[i], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp01(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1));
     const e = (x - a[0] - dx * t) ** 2 + (z - a[1] - dz * t) ** 2; if (e < q) { q = e; y = lerp(a[2], b[2], t); }
   }
-  return { d: Math.sqrt(q), y };
+  return { d: Math.max(0, Math.sqrt(q) - brookHalfAt(z) + BROOK_HALF), y };
 }
 
 // ── 白崖瀑布：崖線西段的崖壁泉。s 為離崖緣的水平距離（往海為正），落點是一池淺水 ──
-export const CLIFF_FALL = { x: -136.7, z: 120.04, s0: 3.5, s1: 7.4, top: 18.5, foot: .1, half: 1.5 };
+export const CLIFF_FALL = { x: -136.7, z: 120.04, s0: 5, s1: 9.6, top: 18.5, foot: .1, half: 1.5 };
 // ── 樹宮擴展帶：未拍板，只保留地。庭院、路牌、裝飾都不得進入（tests/zone-dressing.test.mjs 把關）──
-export const TREE_PALACE_BAND = Object.freeze({ x: -60, z: -152, hw: 24, hd: 20, status: 'reserved' });
+export const TREE_PALACE_BAND = Object.freeze({ x: TREE_PALACE_SITE.x, z: TREE_PALACE_SITE.z - 2, hw: 24, hd: 20, status: 'reserved' });
 export const inTreePalaceBand = (x, z, pad = 0) => Math.abs(x - TREE_PALACE_BAND.x) < TREE_PALACE_BAND.hw + pad && Math.abs(z - TREE_PALACE_BAND.z) < TREE_PALACE_BAND.hd + pad;
 
 // ── 整地：[x, z, 半寬, 半長, 轉角, 漸變, 高度] ──
@@ -81,7 +97,7 @@ const PADS = [[SALT.x, SALT.z, SALT.hw + 2, SALT.hd + 2, SALT.ry, 7, SALT.y], [Q
   ...CLIFF_PADS, ...ESTATE_PADS, [CASTLE.x, CASTLE.z, CASTLE.hw + 1, CASTLE.hd + .6, 0, 4.5, CASTLE.y], ...BASTIONS.filter((b) => b.id !== 'mid').map((b) => [b.x, b.z - 2, 4, 2.5, 0, 5, b.y - .12])];
 const boxD = (x, z, p) => { const dx = x - p[0], dz = z - p[1], c = Math.cos(p[4]), s = Math.sin(p[4]); return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - p[2]), Math.max(0, Math.abs(dx * s + dz * c) - p[3])); };
 // 鞍部兩肩：西肩新起一丘，東肩是既有支脈，路從兩者之間最低處過
-const KNOLLS = [[-143, -73, 11, 14], [-139, -50, 5.5, 11], [-104, -140, 4, 13]];
+const KNOLLS = [[-143, -73, 11, 14], [-139, -50, 5.5, 11]];
 export const TERRACE = { x0: 116, x1: 154, z0: -88, z1: -27, step: 1.6, base: 2.6 };
 export const terraceMask = (x, z) => smoothstep(0, 9, Math.min(x - TERRACE.x0, TERRACE.x1 - x, z - TERRACE.z0, TERRACE.z1 - z));
 // ── 南灣：木棧道外的白沙灘與港灣，海水真的進到城腳；古堡岬角因此成為隔灣相望的半島 ──
@@ -97,7 +113,8 @@ export function coveInside(x, z) {
 /** 西溪切穿白崖的沖溝：溝底是溪床，兩側約 45 度草坡，人可以沿溪走到海邊。回傳此點允許的最高高度。 */
 export function chineCap(x, z) {
   if (z < 40) return Infinity; const b = brookInfo(x, z); if (b.d > 30) return Infinity;
-  const bed = b.y - .55 + .4 * smoothstep(1.1, BROOK_HALF + .4, b.d), bank = lerp(bed, b.y + .5, smoothstep(BROOK_HALF, BROOK_HALF + 2.4, b.d)), wall = Math.max(0, b.d - BROOK_HALF - 3.2);
+  const wide = brookHalfAt(z) - BROOK_HALF; // 匯流後河面變寬：只切寬坡腳、加深河床，溝壁上緣與崖頂步道維持原位
+  const bed = b.y - .55 * (1 + wide / BROOK_HALF) + .4 * smoothstep(1.1, BROOK_HALF + .4, b.d), bank = lerp(bed, b.y + .5, smoothstep(BROOK_HALF, BROOK_HALF + 2.4, b.d)), wall = Math.max(0, b.d + wide - BROOK_HALF - 3.2);
   return bank + wall * (.55 + .5 * smoothstep(0, 5, wall));
 }
 /** 在底面 h 上疊加地標整地：丘、梯田、溪溝、整平。 */
@@ -122,7 +139,7 @@ export function siteLand(x, z, h) {
   h = megaLand(x, z, h);
   for (const p of PADS) { const d = boxD(x, z, p); if (d < p[5]) h = lerp(p[6], h, smoothstep(0, p[5], d)); }
   if (x > -104 && x < -91 && Math.abs(z - CLIFF_STAIR.z) < 4.4) { const S = CLIFF_STAIR, t = clamp01((x - S.x0) / (S.x1 - S.x0)); h = Math.min(h, lerp(S.y0, S.y1, t) - .25 + Math.max(0, Math.abs(z - S.z) - 2.6) * 2); } // 東觀景台石階嵌進溝壁
-  return h;
+  return relocationLand(x, z, h);
 }
 /** 主城圓區外新增的可走範圍（道路兩側 6m 由 eastRoadInfo 另計）。 */
 export const PIER_HALF = 1.7;
@@ -145,18 +162,19 @@ export function coastDeckAt(x, z) {
 }
 export function inSiteWalkable(x, z) {
   return coastDeckAt(x, z) !== null || onCliffTop(x, z) || boxD(x, z, [CASTLE.x, CASTLE.z, 0, 0, 0]) < 21 || boxD(x, z, PADS[0]) < 3 || boxD(x, z, PADS[1]) < .4 || pierDeckAt(x, z) !== null
-    || Math.hypot(x + 120, z + 40) < 15 || Math.hypot(x + 86, z + 132) < 19 || Math.hypot(x + 60, z + 150) < 15;
+    || inBoneLand(x, z);
 }
 
 /** 隨機散佈的樹石要讓開的地方：鹽田、魚市、溪床、獸骨、岩柱。 */
-export const siteClear = (x, z) => !inMega(x, z, 3) && !inCove(x, z) && ESTATE_PADS.every((p) => boxD(x, z, [p[0], p[1], p[2] + 1, p[3] + 8, 0]) > 2) && !(Math.abs(x - CASTLE.x) < 17 && Math.abs(z - CASTLE.z) < 13) && BASTIONS.every((b) => Math.hypot(x - b.x, z - b.z) > b.r + 2) && boxD(x, z, PADS[0]) > 4 && boxD(x, z, PADS[1]) > 2 && brookInfo(x, z).d > 3 && !(Math.abs(x + 120) < 9 && z > -64 && z < -14) && !BOULDERS.some((b) => Math.hypot(x - b[0], z - b[1]) < 3.4 * b[2]);
+export const siteClear = (x, z) => Math.hypot(x - TOWER_BASE.x, z - TOWER_BASE.z) > 24 && !inMega(x, z, 3) && !inCove(x, z) && ESTATE_PADS.every((p) => boxD(x, z, [p[0], p[1], p[2] + 1, p[3] + 8, 0]) > 2) && !(Math.abs(x - CASTLE.x) < 17 && Math.abs(z - CASTLE.z) < 13) && BASTIONS.every((b) => Math.hypot(x - b.x, z - b.z) > b.r + 2) && boxD(x, z, PADS[0]) > 4 && boxD(x, z, PADS[1]) > 2 && brookInfo(x, z).d > 3 && !(Math.abs(x - SKULL.x - 3) < 9 && z > SKULL.z - 34 && z < SKULL.z + 6) && !BOULDERS.some((b) => Math.hypot(x - b[0], z - b[1]) < 3.4 * b[2]);
 
 // ── 擺放資料（畫面與碰撞共用）──
-export const BOULDERS = [ // [x, z, 尺度, 是否會搖]
-  [-97, -126, 1.15, 1], [-80, -127, 1.35, 1], [-98, -137, .95, 0], [-82.5, -134, .8, 1], [-92, -143, 1.25, 1], [-74, -135, 1.05, 0],
-  [-101, -131, .7, 0], [-76, -122.5, .85, 1], [-86, -149, .9, 0], [-72, -128.5, .75, 1], [-96, -118.5, .8, 0], [-103, -142, 1.1, 1]];
-export const SKULL = { x: -116.7, z: -24.5, r: 3 };
-export const RIBS = Array.from({ length: 8 }, (_, i) => { const t = i / 7, z = -30 - i * 3.3; return { x: -119.6 - 1.7 * Math.sin(t * 2.2), z, r: 5.6 * (1 - .42 * t * t) * (.9 + .1 * Math.sin(t * 3.1)), t }; });
+export const BOULDERS = [ // [x, z, 尺度, 是否會搖]：西南支出山口兩岸，讓開河面、小徑與樹宮保留帶
+  [-107.7, -167, 1.25, 1], [-110.9, -160.5, 1.15, 1], [-116.9, -179.8, 1.1, 0], [-101, -163.9, 1.35, 1], [-120.8, -165.5, 1.05, 1], [-102.1, -171.1, .95, 0],
+  [-123.9, -178.9, .9, 0], [-104.9, -157.1, .85, 1], [-103.9, -181.4, .8, 1], [-113.6, -153.4, .8, 0], [-115.8, -186.3, .75, 1], [-125.2, -160.9, .7, 0]];
+// 獸骨（沿骸骨草原軸外移 1.35 倍，到白崖西延段的平坦崖頂）：頭骨在南、身軀往北，形狀不變只整體平移；調查點與碰撞都讀這組數
+export const SKULL = { x: -264.6, z: 137.7, r: 3 };
+export const RIBS = Array.from({ length: 8 }, (_, i) => { const t = i / 7, z = SKULL.z - 5.5 - i * 3.3; return { x: SKULL.x - 2.9 - 1.7 * Math.sin(t * 2.2), z, r: 5.6 * (1 - .42 * t * t) * (.9 + .1 * Math.sin(t * 3.1)), t }; });
 export const PAVILION = { x: 131, z: -20.4, y: 4.6 };
 export const MARKET_STALLS = [-9.6, -5.2, 4.6, 9].map((dx, i) => ({ x: QUAY.x + dx, z: QUAY.z - .6 + (i % 2) * .5, ry: Math.PI }));
 export const SITE_COLLIDERS = [

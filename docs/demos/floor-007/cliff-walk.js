@@ -1,4 +1,4 @@
-// cliff-walk.js — 西南白崖的人造設施與海蝕地形：崖頂步道、護欄、觀景台、燈塔、海蝕柱、海蝕門、潮池。
+// cliff-walk.js — 西南白崖的人造設施與潮間帶：崖頂步道、護欄、觀景台、燈塔、潮池。
 // 地形高度在 white-cliffs.js／map-sites.js；這裡只擺東西，落點一律讀 world.surfaceAt。
 // 風格沿用南歐：白灰泥塔身、赤陶瓦、鈷藍門、木欄杆。步道避開崖緣 7 m，護欄在崖緣內 2.4 m。
 import { createStyleKit } from './style-kit.js';
@@ -19,12 +19,11 @@ export const CLIFF_RAIL = (() => {
     for (let k = i === 1 ? 0 : 1; k <= n; k++) { const x = ax + (bx - ax) * k / n - nx * 2.4, z = az + (bz - az) * k / n - nz * 2.4, t = cliffInfo(x, z).t; if (t > .13 && t < .87 && brookInfo(x, z).d > 21) run.push([x, z]); else if (run.length) { out.push(run); run = []; } } }
   if (run.length) out.push(run); return out.filter((r) => r.length > 2);
 })();
-export const SEA_STACKS = [ // [x, z, 半徑, 高]：由岸往外一座比一座矮，讀得出是同一道崖被海切開
-  [-161, 126, 4.6, 14], [-169, 131, 3.2, 8.4], [-126, 139, 3.6, 10.5], [-82, 124, 3.4, 9.2], [-75.5, 128, 2.1, 5]];
-export const TIDE_POOLS = [[-119, 129.6, 1.5], [-122.6, 130.8, 1.05], [-126.4, 129.8, 1.3], [-116.4, 131.6, .8], [-98.6, 126.6, 1.25], [-95.8, 127.6, .85]];
+/** 潮池：崩積裙外緣的海蝕平台上，低潮露出。 */
+export const TIDE_POOLS = [[-119, 132.4, 1.5], [-122.6, 133.6, 1.05], [-126.4, 133.2, 1.3], [-116.4, 134.4, .8], [-98.6, 128.4, 1.25], [-95.8, 128.8, .85]];
 export const CLIFF_BOXES = [{ x: HOUSE.x, z: HOUSE.z, hw: HOUSE.w / 2 + .2, hd: HOUSE.d / 2 + .2, ry: 0 },
   ...CLIFF_RAIL.flatMap((r) => r.slice(1).map((b, i) => { const a = r[i]; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, hw: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, hd: .12, ry: Math.atan2(-(b[1] - a[1]), b[0] - a[0]) }; }))];
-export const CLIFF_CIRCLES = [{ x: LH.x, z: LH.z, r: 2.2 }, ...SEA_STACKS.map(([x, z, r]) => ({ x, z, r }))];
+export const CLIFF_CIRCLES = [{ x: LH.x, z: LH.z, r: 2.2 }];
 
 export function buildCliffWalk(THREE, scene, world, { eco = false } = {}) {
   const group = new THREE.Group(); group.name = 'cliff-walk'; scene.add(group);
@@ -41,7 +40,7 @@ export function buildCliffWalk(THREE, scene, world, { eco = false } = {}) {
         [[-1.35 - wob, 0], [-.8, .9], [0, 1], [.8, .9], [1.35 + wob * .6, 0]].forEach(([k, a]) => { const x = p.x - t.z * k, z = p.z + t.x * k, sh = .93 + .1 * R(); P.push(x, h(x, z) + .055, z); C.push(c[0] * sh, c[1] * sh, c[2] * sh, a * end * .92); });
         if (prev >= 0) for (let j = 0; j < 4; j++) I.push(prev + j, prev + j + 1, base + j, prev + j + 1, base + j + 1, base + j); prev = base; } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; m.name = 'cliff-path'; group.add(m); }
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; m.name = 'cliff-path'; group.add(m); }
 
   // ── 護欄：木柱＋兩道橫木，柱腳落在草帽上 ──
   for (const run of CLIFF_RAIL) run.forEach(([x, z], i) => { const y = h(x, z); K.put('box', 'wood', O, [x, y + .48, z], [.16, 1.16, .16], WOOD, R() * .2); K.put('pyr', 'wood', O, [x, y + 1.06, z], [.2, .12, .2], WOOD);
@@ -74,22 +73,9 @@ export function buildCliffWalk(THREE, scene, world, { eco = false } = {}) {
     H('box', 'wood', [.5, 1.2, d / 2 + .04], [1, 2.1, .1], BLUE); for (const x of [-1.5, 1.95]) { H('box', 'glass', [x, 1.6, d / 2 + .03], [.8, .9, .06], 0x3d5866); for (const s of [-1, 1]) H('box', 'wood', [x + s * .58, 1.6, d / 2 + .07], [.34, 1, .06], BLUE); H('box', 'stone', [x, 1.05, d / 2 + .12], [1.1, .12, .3], STONE); }
     H('box', 'stone', [2.1, .25, d / 2 + 1], [1.5, .44, .5], STONE); for (const x of [-2.2, 1.35]) { H('urn', 'tile', [x, .3, d / 2 + .7], [.7, .8, .7], TERRA); H('leaf', 'stone', [x, 1.25, d / 2 + .7], [.42, .36, .42], 0x6f9050); } }
 
-  // ── 白堊海蝕柱與海蝕門：一張合併幾何，燧石暗帶與崖面同高 ──
-  { const P = [], C = [], I = [], c = new THREE.Color(), J = (a, b) => Math.sin(a * 12.9898 + b * 78.233) * .5, chalk = [0xf6f2e4, 0xece5d2, 0xf1ecdc], N = eco ? 9 : 13;
-    const ring = (cx, cy, cz, r, hex, tilt, id) => { const base = P.length / 3; for (let i = 0; i < N; i++) { const a = i / N * TAU, q = r * (1 + J(i * 3 + id, id) * .22); if (tilt) P.push(cx + Math.cos(a) * q * tilt[0], cy + Math.sin(a) * q, cz + Math.cos(a) * q * tilt[1]); else P.push(cx + Math.cos(a) * q, cy + J(i, id) * .18, cz + Math.sin(a) * q); c.setHex(hex).multiplyScalar(.95 + .1 * J(i, id * 2)); C.push(c.r, c.g, c.b); } return base; };
-    const join = (a, b) => { for (let i = 0; i < N; i++) { const j = (i + 1) % N; I.push(a + i, b + i, a + j, a + j, b + i, b + j); } };
-    SEA_STACKS.forEach(([x, z, r, top], k) => { const y0 = Math.min(-1, h(x, z)) - 1.5, n = 9; let prev = -1; for (let i = 0; i <= n; i++) { const t = i / n, y = y0 + (top - y0) * t, notch = Math.abs(y - .3) < 1 ? .84 : 1, flint = i === 4 || i === 6, b = ring(x + J(k, i) * .3, y, z + J(i, k) * .3, r * (1.12 - .3 * t) * notch * (flint ? .97 : 1), flint ? 0x5a5248 : i === n ? 0x86a562 : chalk[i % 3], null, k * 17 + i); if (prev >= 0) join(prev, b); prev = b; }
-      const m = P.length / 3; P.push(x, top + .35, z); c.setHex(0x7fa35c); C.push(c.r, c.g, c.b); for (let i = 0; i < N; i++) I.push(prev + i, m, prev + (i + 1) % N); });
-    // 海蝕門：從崖腳跨到外側礁柱
-    { const a = [-147, 116.5], b = [-154, 133], hgt = 10.5, n = eco ? 10 : 16, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); let prev = -1; for (let i = 0; i <= n; i++) { const t = i / n, q = Math.PI * t, k = .5 - .5 * Math.cos(q), y = -2.6 + Math.sin(q) ** .8 * hgt, rr = 2.7 - .7 * Math.sin(q) + (i === n ? 1 : 0), dirY = Math.cos(q), nrm = [dx / L * Math.sin(q + Math.PI / 2 - Math.PI / 2 * 0) , dz / L]; void nrm; void dirY;
-        const base = P.length / 3; for (let j = 0; j < N; j++) { const w = j / N * TAU, qq = rr * (1 + J(j * 3 + i, i + 40) * .2), out = Math.cos(w) * qq, side = Math.sin(w) * qq, px = a[0] + dx * k + dx / L * out * -Math.cos(q) - dz / L * side, pz = a[1] + dz * k + dz / L * out * -Math.cos(q) + dx / L * side, py = y + out * Math.sin(q); P.push(px, py, pz); c.setHex(Math.abs(py - 3.4) < .5 ? 0x5a5248 : py > hgt - 1.6 && Math.sin(w) ** 2 < .8 && out > 0 ? 0x86a562 : chalk[(i + j) % 3]); C.push(c.r, c.g, c.b); }
-        if (prev >= 0) for (let j = 0; j < N; j++) { const jj = (j + 1) % N; I.push(prev + j, prev + jj, base + j, prev + jj, base + jj, base + j); } prev = base; } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, flatShading: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; m.name = 'sea-stacks'; group.add(m); }
-
   // ── 潮池：石圈、淺水、海葵與海星色點；崖腳碎石 ──
   for (const [x, z, r] of TIDE_POOLS) { const y = Math.max(-.3, h(x, z)); K.put('drum', 'pool', O, [x, y - .05, z], [r, .12, r * .8]); const n = Math.round(r * 9); for (let i = 0; i < n; i++) { const a = i / n * TAU + R() * .3, q = r * (1 + R() * .25), s = .16 + R() * .3; K.put('leaf', 'stone', O, [x + Math.cos(a) * q, y + s * .2, z + Math.sin(a) * q * .85], [s, s * .7, s], [0xe4dcc8, 0xcfc4a8, 0x8f8a78][i % 3], R() * 3); } for (let i = 0; i < 4; i++) K.put('leaf', 'stone', O, [x + (R() - .5) * r, y + .08, z + (R() - .5) * r * .7], [.12, .04, .12], [0xd9694a, 0xe6a23c, 0x9c5a8a][i % 3], R() * 3); }
-  for (let i = 0; i < (eco ? 90 : 240); i++) { const x = -168 + R() * 88, z = 112 + R() * 26, y = h(x, z), { s } = cliffInfo(x, z); if (s < 4.6 || s > 17 || y < -1 || brookInfo(x, z).d < 3) continue; const q = .1 + R() ** 2 * .42; K.put('leaf', 'stone', O, [x, y + q * .25, z], [q * 1.3, q * .7, q], [0xeee8d8, 0xdcd3bd, 0xb9b09a, 0x6b645a][Math.floor(R() * 4)], R() * 6); }
+  for (let i = 0; i < (eco ? 90 : 240); i++) { const x = -168 + R() * 88, z = 112 + R() * 30, y = h(x, z), { s } = cliffInfo(x, z); if (s < 5.5 || s > 22 || y < -1 || brookInfo(x, z).d < 3) continue; const q = .1 + R() ** 2 * .42; K.put('leaf', 'stone', O, [x, y + q * .25, z], [q * 1.3, q * .7, q], [0xeee8d8, 0xdcd3bd, 0xb9b09a, 0x6b645a][Math.floor(R() * 4)], R() * 6); }
   K.flush({ reach: 110, bake: true, noShadow: ['leaf', 'pyr', 'lancet', 'ring', 'ball'] });
   return { group, materials: M };
 }

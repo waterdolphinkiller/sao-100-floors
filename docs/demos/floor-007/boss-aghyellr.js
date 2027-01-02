@@ -6,6 +6,8 @@
 // 場地維持希臘愛琴海風（白牆石柱由主場景提供），火光只用暖橙 emissive。
 // 事件經 onEvent 回報主程式（龍吼 HRTF 座標、階段籠門、玩家受擊判定等）。
 
+import { TOWER_BASE, TOWER_DOOR, TREE_PALACE_SITE } from './relocation.js'; // 迷宮塔塔基、塔門與樹宮巨樹（西北擴圖，2027-01-02）
+
 export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = false } = {}) {
   const MAX_HP = 4000; // 4 條血 × 1000（boss.md hp_bars: 4）
   const state = {
@@ -492,8 +494,11 @@ export function createAghyellrBoss(THREE, scene, { onEvent = () => {}, eco = fal
 // 迷宮塔遠景規格（boss.md 塔頂 Ø38m＋四石柱＋滾燙淺水溝、
 // environment.yaml 外緣鋼鐵護欄、map.yaml top_z 48）：
 // 塔頂戰鬥面邏輯在 tower-arena.js；Boss 經 setArena 搬家，塔身模型不重複建。
+// 2027-01-02 搬遷：塔基站在西北高山的雪線下山肩（relocation.js TOWER_BASE，塔基 y38），
+// 塔本體 43m 與塔頂 Ø38 戰場尺寸不變，只整體抬高 baseY；Boss 數值不動。
 export const TOWER_SPEC = {
-  x: -150, z: -30, arenaDiameterM: 38, arenaFloorY: 43, pillarTopY: 48,
+  x: TOWER_BASE.x, z: TOWER_BASE.z, baseY: TOWER_BASE.y, arenaDiameterM: 38, arenaFloorY: TOWER_BASE.y + 43, pillarTopY: TOWER_BASE.y + 48,
+  doorAngle: Math.atan2(TOWER_DOOR.z - TOWER_BASE.z, TOWER_DOOR.x - TOWER_BASE.x), // 塔門朝登山路終點
 };
 
 // 遠景地標（world-map 輕量整合）：六地標中鬥技場／沃爾普塔已在主場景，
@@ -522,29 +527,29 @@ export function buildAegeanBackdrop(THREE, scene, { eco = false, heightAt = null
   // 西端迷宮塔（遠景版）：收分塔身＋外擴冠部＋Ø38 塔頂面、四石柱至 48m、
   // 滾燙淺水溝環、鋼鐵護欄；扶壁／窗縫／護欄柱全 InstancedMesh，eco 減窗縫層與欄柱。
   {
-    const { x: tx, z: tz, arenaFloorY } = TOWER_SPEC;
+    const { x: tx, z: tz, arenaFloorY, baseY: by, doorAngle: da } = TOWER_SPEC;
     const steel = new THREE.MeshStandardMaterial({ color: 0x39404a, roughness: .45, metalness: .7 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: .4 });
     const seg = eco ? 18 : 28;
-    add(new THREE.CylinderGeometry(11.8, 15.5, 37, seg), stone, tx, 18.5, tz); // 塔身 0–37
-    add(new THREE.CylinderGeometry(18.6, 11.8, 4.8, seg), stone, tx, 39.4, tz); // 冠部外擴 37–41.8
+    add(new THREE.CylinderGeometry(11.8, 15.5, 37, seg), stone, tx, by + 18.5, tz); // 塔身 0–37（塔基之上）
+    add(new THREE.CylinderGeometry(18.6, 11.8, 4.8, seg), stone, tx, by + 39.4, tz); // 冠部外擴 37–41.8
     add(new THREE.CylinderGeometry(19, 19, 1.2, seg), stone, tx, arenaFloorY - .6, tz); // 塔頂面 Ø38，頂 43
     const shaftR = (y) => 15.5 - 3.7 * y / 37;
     instanced(new THREE.BoxGeometry(2.4, 30, 3.4), stone,
       Array.from({ length: 8 }, (_, i) => {
         const a = i / 8 * Math.PI * 2 + Math.PI / 8;
-        return { x: tx + Math.cos(a) * 14.6, y: 15, z: tz + Math.sin(a) * 14.6, ry: Math.PI / 2 - a };
+        return { x: tx + Math.cos(a) * 14.6, y: by + 15, z: tz + Math.sin(a) * 14.6, ry: Math.PI / 2 - a };
       })); // 八道扶壁
     const tiers = eco ? 3 : 5, per = 10, slits = [];
     for (let t = 0; t < tiers; t++) {
       const y = 8 + t * 6.5;
       for (let i = 0; i < per; i++) {
         const a = (i + (t % 2) * .5) / per * Math.PI * 2, r = shaftR(y) + .05;
-        slits.push({ x: tx + Math.cos(a) * r, y, z: tz + Math.sin(a) * r, ry: Math.PI / 2 - a });
+        slits.push({ x: tx + Math.cos(a) * r, y: by + y, z: tz + Math.sin(a) * r, ry: Math.PI / 2 - a });
       }
     }
     instanced(new THREE.BoxGeometry(.85, 2.3, .45), dark, slits); // 窗縫
-    add(new THREE.BoxGeometry(.8, 6.4, 4.6), dark, tx + shaftR(3.2) - .1, 3.2, tz); // 東向塔門（朝鬥技場）
+    add(new THREE.BoxGeometry(.8, 6.4, 4.6), dark, tx + Math.cos(da) * (shaftR(3.2) - .1), by + 3.2, tz + Math.sin(da) * (shaftR(3.2) - .1)).rotation.y = -da; // 塔門朝登山路終點（Boss 入口）
     instanced(new THREE.CylinderGeometry(.85, 1, 5, 10), stone,
       Array.from({ length: 4 }, (_, k) => {
         const a = Math.PI / 4 + k * Math.PI / 2;
@@ -563,18 +568,19 @@ export function buildAegeanBackdrop(THREE, scene, { eco = false, heightAt = null
     add(new THREE.TorusGeometry(18.55, .07, 5, seg + 16), steel, tx, arenaFloorY + 1.15, tz)
       .rotation.x = Math.PI / 2; // 護欄頂環
   }
-  // 骸骨草原的獸骨移到 map-landmarks.js：對齊規劃圖位置，逆風路從肋骨之間穿過
+  // 骸骨草原的獸骨在 map-landmarks.js（白崖西延段的平坦崖頂）
   // 哈林樹宮：巨樹＋藍頂亭
-  add(new THREE.CylinderGeometry(2.2, 3.6, 22, 8), trunk, -60, 11, -150);
+  const TP = TREE_PALACE_SITE;
+  add(new THREE.CylinderGeometry(2.2, 3.6, 23, 8), trunk, TP.x, TP.y + 10.5, TP.z);
   { // 樹冠分成七團、各自起伏：遠看是一棵巨樹，近看有前後層次
     const leaf = [green, new THREE.MeshStandardMaterial({ color: 0x86ad6c, roughness: 1 }), new THREE.MeshStandardMaterial({ color: 0x5f8a54, roughness: 1 })];
     [[0, 33, 0, 11, 1], [9, 29, 3, 7.6, 0], [-9, 28.5, 2, 7.8, 0], [2, 28, 9.5, 7.2, 1], [-2, 28.5, -9.5, 7.4, 2], [7.5, 25.5, -7, 5.6, 2], [-7.5, 25.2, 8, 5.4, 0]].forEach(([dx, y, dz, r, m], k) => {
       const g = new THREE.IcosahedronGeometry(r, eco ? 2 : 4), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, v = p.getY(i) / r, z = p.getZ(i) / r, n = 1 + .11 * Math.sin(x * 6 + k) * Math.sin(z * 6.5 + v * 4) + .06 * Math.sin(v * 11 + x * 5 + k * 2); p.setXYZ(i, x * n * r, v * n * r * .74, z * n * r); }
-      g.computeVertexNormals(); add(g, leaf[m], -60 + dx, y, -150 + dz);
+      g.computeVertexNormals(); add(g, leaf[m], TP.x + dx, TP.y + y, TP.z + dz);
     });
   }
-  add(new THREE.ConeGeometry(6, 5, 8), cobalt, -60, 24, -138);
+  add(new THREE.ConeGeometry(6, 5, 8), cobalt, TP.x, TP.y + 24, TP.z + 12);
   // 特里布拉村已由 tribula.js 實體村落取代（教堂/主巷/傳聞事件），
   // 舊格狀白屋＋全藍頂遠景群移除，避免與真村重疊。
   // 東北舊遠景聚落（中央藍圓頂＋14 棟藍頂白屋）已轉化為山路驛站

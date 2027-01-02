@@ -2,6 +2,7 @@
 // 地貌邏輯由北往南：山前沖積平原以約 3% 緩降入海；河從北面水口出山，沿平原最低處南流，
 // 水位只降不升，在南岸入海；城建在高於河岸的台地上，路在窄處過橋。純函式、無 Three 依賴。
 import { curveRoad } from './road-curve.js';
+import { RIVER_TRUNK, RIVER_SE, RIVER_SW, SE_JOIN } from './river-branches.js'; // 平原河：雪山源流與東南／西南兩支
 import { SITE_ROADS, brookInfo } from './map-sites.js'; // 商隊大道、北路、逆風之路、西段與巨岩小徑
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -12,8 +13,8 @@ export const SEA_Y = -0.38;                    // 全層同一海面（與 terra
 export const PLAIN = { grade: 0.029, beachM: 15, x0: 96, x1: 456, z0: -340, z1: 206 };
 export const LECTIO_CORE = { x: 255, z: -150, r: 52, blend: 66, y: 9, name: 'Lectio', name_zh: '萊克西奧' };
 
-// 海岸線 z＝f(x)：西南低岸 → 主城南灘 → 河口小灣 → 山城岬角 → 東港灣
-const COAST = [[-460, 300], [-290, 285], [-225, 250], [-190, 110], [-140, 78], [0, 66], [120, 70], [150, 84], [172, 92],
+// 海岸線 z＝f(x)：西端海岬（白崖西延段崖腳）→ 西南低岸 → 主城南灘 → 河口小灣 → 山城岬角 → 東港灣
+const COAST = [[-460, 88], [-390, 92], [-342, 100], [-322, 136], [-304, 156], [-272, 166], [-236, 156], [-204, 128], [-190, 110], [-140, 78], [0, 66], [120, 70], [150, 84], [172, 92],
   [205, 118], [228, 158], [262, 166], [312, 158], [336, 124], [352, 104], [400, 96], [460, 112]];
 export function coastZ(x) {
   let i = 0; while (i < COAST.length - 2 && x > COAST[i + 1][0]) i++;
@@ -29,7 +30,7 @@ export function shoreDistance(x, z) {
 // 未切河、未修路的平原面
 function rawPlain(x, z) {
   const d = shoreDistance(x, z);
-  if (d < 0) return SEA_Y + Math.max(-9, d * 0.085);
+  if (d < 0) return SEA_Y + Math.max(-9, d * lerp(.24, .085, smoothstep(-330, -285, x))); // 西端海岬外是深水：浪直接打到崖腳，沒有寬淺灘
   const rise = smoothstep(105, 175, x); // 西半部維持低平（遠景物件以 y≈0 為基準）
   const roll = rise * (Math.sin(x * .031 + z * .017) * .34 + Math.sin(x * .013 - z * .027 + 2) * .42) * smoothstep(20, 70, d);
   return SEA_Y + Math.min(d * 0.06, lerp(0.2, 0.9, rise)) + rise * Math.max(0, d - PLAIN.beachM) * PLAIN.grade + roll;
@@ -49,29 +50,38 @@ function lineIndex(line) {
   return (x, z) => {
     const list = cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
     if (!list) return FAR;
-    let q = Infinity, y = 0;
+    let q = Infinity, y = 0, half = 0;
     for (const i of list) {
       const a = line[i], b = line[i + 1], dx = b[0] - a[0], dz = b[1] - a[1];
       const t = clamp01(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1));
       const e = (x - a[0] - dx * t) ** 2 + (z - a[1] - dz * t) ** 2;
-      if (e < q) { q = e; y = lerp(a[2], b[2], t); }
+      if (e < q) { q = e; y = lerp(a[2], b[2], t); half = lerp(a[3] ?? 0, b[3] ?? 0, t); }
     }
-    return q > REACH * REACH ? FAR : { d: Math.sqrt(q), y };
+    return q > REACH * REACH ? FAR : { d: Math.sqrt(q), y, half };
   };
 }
 const FAR = { d: 1e9, y: 0 };
 
 // ── 河流 ──
+// 本檔的 RIVER 是平原河下游本流：SE_JOIN 以上是邊界泉源來的北側支流，以下接上西北雪山來的東南支。每點 [x, z, 水面 y, 半寬]。
+export const RIVER_HALF = 5.2; // 本流水面半寬
 const RIVER_CONTROL = [[212, -352], [203, -304], [214, -258], [196, -216], [181, -172], [183, -132], [180, -93], [188, -54],
   [176, -20], [171, 14], [160, 44], [166, 72], [178, 100], [182, 134]].map(([x, z]) => [x, z, 0]);
 export const RIVER = (() => {
   const line = curveRoad(RIVER_CONTROL, { radius: 26, bow: 2.6, step: 4 });
-  // 水位＝沿途地面往下切 1.25m，且只降不升；到河口等於海面
+  // 水位＝沿途地面往下切 1.25m，且只降不升；到河口等於海面（感潮段每點再降 2mm，維持嚴格下降）
   let y = Infinity;
-  return line.map(([x, z]) => { y = Math.max(SEA_Y, Math.min(y - 0.002, rawPlain(x, z) - 1.25)); return [x, z, y]; });
+  return line.map(([x, z], i) => { y = Math.max(SEA_Y + .002 * (line.length - 1 - i), Math.min(y - 0.002, rawPlain(x, z) - 1.25)); return [x, z, y, lerp(4.4, RIVER_HALF, smoothstep(-352, SE_JOIN.z + 4, z))]; });
 })();
-export const RIVER_HALF = 5.2; // 水面半寬
-export const riverInfo = lineIndex(RIVER);
+/** 整個水系，由上游往下游：畫面、地圖、剖面表都讀這張表。 */
+export const RIVER_REACHES = [{ id: 'trunk', name_zh: '雪山源流', line: RIVER_TRUNK }, { id: 'se', name_zh: '東南支', line: RIVER_SE }, { id: 'sw', name_zh: '西南支', line: RIVER_SW }, { id: 'main', name_zh: '平原本流', line: RIVER }];
+const REACH_INDEX = RIVER_REACHES.map(({ line }) => ({ line, at: lineIndex(line) }));
+/** 最近的河：d 已按河寬換算（水邊恆為 RIVER_HALF），窄河段沿用同一組岸坡、橋、散佈門檻。 */
+export function riverInfo(x, z) {
+  let best = FAR;
+  for (const r of REACH_INDEX) { const i = r.at(x, z); if (i.d > 1e8) continue; const d = Math.max(0, i.d - i.half + RIVER_HALF); if (d < best.d) best = { d, y: i.y, half: i.half }; }
+  return best;
+}
 
 // ── 道路（[x, z, 路面 y]）──
 // 平原路：主城東北口 → 驛站路口 → 過河 → 萊克西奧西門。前四點沿用原之字路（驛站支路接在上面）。
@@ -88,6 +98,8 @@ export const EAST_ROADS = [
   { id: 'coast', name_zh: '濱海路', width: 5.2, blend: 17, pts: curveRoad(COAST_ROAD_CONTROL, { radius: 14 }) },
   ...SITE_ROADS.map((r) => ({ ...r, pts: curveRoad(r.control, { radius: 14, bow: 1.8 }) })),
 ];
+// 等坡路段（登山路）：路面高改依弧長均分，圓角切短的彎道不會留下陡坎
+for (const r of EAST_ROADS) if (r.even) { const len = [0]; for (let i = 1; i < r.pts.length; i++) len.push(len[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1])); const a = r.pts[0][2], b = r.pts.at(-1)[2], L = len.at(-1); r.pts.forEach((p, i) => { p[2] = a + (b - a) * len[i] / L; }); }
 EAST_ROADS.forEach((r) => { r.near = lineIndex(r.pts); });
 export const ROAD_FLAT = 3.4;
 /** 最近的東部道路：d 距離、y 路面高、blend 漸變外緣、w 壓平權重。 */
@@ -95,7 +107,7 @@ export function eastRoadInfo(x, z) {
   let best = { d: 1e9, y: 0, blend: 11, width: 5.2, w: 0 };
   for (const r of EAST_ROADS) {
     const i = r.near(x, z);
-    if (i.d < best.d) best = { d: i.d, y: i.y, blend: r.blend, width: r.width, w: 0 };
+    if (i.d < best.d) best = { d: i.d, y: i.y, blend: r.blend, width: r.width, w: 0, trail: !!r.trail, ford: !!r.ford };
   }
   best.w = 1 - smoothstep(ROAD_FLAT, best.blend, best.d);
   return best;
@@ -104,7 +116,7 @@ export function eastRoadInfo(x, z) {
 export const BRIDGE_CLEAR = 10.5;
 export const bridgeDeckAt = (x, z) => {
   const r = eastRoadInfo(x, z);
-  if (r.d > r.width / 2 + .3) return null;
+  if (r.d > r.width / 2 + .3 || r.ford) return null; // 踏石渡口不架橋：踏面由道路層給
   return riverInfo(x, z).d < BRIDGE_CLEAR + 1.5 ? r.y : null;
 };
 

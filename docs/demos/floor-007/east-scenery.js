@@ -1,10 +1,13 @@
 // east-scenery.js — 東部平原的畫面：地面、河水、道路、石橋、植被。
 // 高度全部取自 world-height.js 的同一張網格：畫面、走路、擺放三者同源，物件不浮空也不埋地。
 // 植被照水分與坡度長：河岸濕生樹、坡上乾生橄欖、海邊棕櫚與矮松；果園與麥田只在城外平地。
-import { EAST_ROADS, RIVER, RIVER_HALF, BRIDGE_CLEAR, LECTIO_CORE, SEA_Y, eastRoadInfo, riverInfo, shoreDistance } from './east-plain.js';
+import { EAST_ROADS, RIVER_REACHES, RIVER_HALF, BRIDGE_CLEAR, LECTIO_CORE, SEA_Y, eastRoadInfo, riverInfo, shoreDistance } from './east-plain.js';
 import { LECTIO_WINDMILLS } from './lectio-plain.js';
 import { OUTSKIRT_BUILDINGS } from './lectio-outskirts.js';
-import { siteClear, terraceRows, QUAY, PAVILION, ESTATE_PADS, coveInside, inCove } from './map-sites.js';
+import { FIELD_SITES, inForkGlade } from './field-sites.js';
+import { inWild } from './outdoor-lod.js';
+import { inNorthwest, nwPlantable, TREE_PALACE_SITE } from './relocation.js';
+import { siteClear, inTreePalaceBand, terraceRows, QUAY, PAVILION, ESTATE_PADS, coveInside, inCove } from './map-sites.js';
 import { addGroundDetail } from './ground-detail.js';
 import { inMega } from './mega-data.js';
 import { groundTint, fieldAt, FIELDS } from './ground-tint.js';
@@ -18,7 +21,7 @@ function mulberry(seed) {
 }
 /** 植被擺放（純資料）：回傳各物種座標與樹幹碰撞。 */
 export function eastPlants(world, { eco = false } = {}) {
-  const rng = mulberry(20261232), out = { olive: [], river: [], cypress: [], palm: [], pine: [], bush: [], tuft: [], rock: [] };
+  const rng = mulberry(20261232), out = { olive: [], river: [], cypress: [], palm: [], pine: [], bush: [], tuft: [], rock: [], fir: [] };
   const h = world.surfaceAt, cityR = (x, z) => Math.hypot(x - LECTIO_CORE.x, z - LECTIO_CORE.z);
   const slope = (x, z) => Math.hypot(h(x + 1.2, z) - h(x - 1.2, z), h(x, z + 1.2) - h(x, z - 1.2)) / 2.4;
   const hill = (x, z) => Math.hypot((x - 300) / 92, (z - 60) / 76);
@@ -29,27 +32,38 @@ export function eastPlants(world, { eco = false } = {}) {
   const scatter = (list, n, test, size) => { for (let i = 0, g = 0; i < n && g < n * 40; g++) {
     const x = 118 + rng() * 318, z = -290 + rng() * 420, p = test(x, z); if (!(p > 0) || rng() > p) continue; put(list, x, z, size(rng)); i++; } };
   const q = eco ? .5 : 1;
+  // 西北郊野（擴圖）：闊葉沿河、針葉上坡、灌叢近路；總量由東側草叢與灌木勻出來，合計不高於擴圖前
+  const wild = (x, z, road, river) => inNorthwest(x, z) && Math.hypot(x, z) > 124 && eastRoadInfo(x, z).d > road && riverInfo(x, z).d > river && siteClear(x, z) && !inTreePalaceBand(x, z, 2) && Math.hypot(x - TREE_PALACE_SITE.x, z - TREE_PALACE_SITE.z) > 26
+    && Math.hypot(x + 107, z + 98) > 40 && Math.hypot(x - 128, z + 118) > 30 && nwPlantable(x, z, h, 2) && !inForkGlade(x, z) && FIELD_SITES.every((s) => Math.hypot(x - s.x, z - s.z) > (s.kind === 'farm' || s.kind === 'orchard' ? 4 : 8));
+  const northwest = (list, n, test, size) => { for (let i = 0, g = 0; i < n && g < n * 60; g++) { const x = -345 + rng() * 520, z = -335 + rng() * 420, p = test(x, z); if (!(p > 0) || rng() > p) continue; put(list, x, z, size(rng)); i++; } };
   // 果園：行距 6m、株距 5.4m，順田區轉角
-  for (const [cx, cz, hw, hd, a, kind] of FIELDS) if (kind === 'olive') for (let u = -hw + 3; u <= hw - 3; u += 6) for (let v = -hd + 3; v <= hd - 3; v += 5.4) {
+  for (const [cx, cz, hw, hd, a, kind] of FIELDS) if (kind === 'olive') for (let u = -hw + 3; u <= hw - 3; u += 6) for (let v = -hd + 3; v <= hd - 3; v += eco ? 8.1 : 5.4) {
     const x = cx + u * Math.cos(a) - v * Math.sin(a) + (rng() - .5) * .9, z = cz + u * Math.sin(a) + v * Math.cos(a) + (rng() - .5) * .9;
-    if (free(x, z, 5) && riverInfo(x, z).d > 12) put(out.olive, x, z, .85 + rng() * .35); }
-  scatter(out.olive, 120 * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z) && !fieldAt(x, z) && riverInfo(x, z).d > 18 && s > 40 && slope(x, z) < .35 ? .25 + .5 * smoothstep(-150, -270, z) : 0; }, (r) => .8 + r() * .6);
-  scatter(out.river, 130 * q, (x, z) => { const d = riverInfo(x, z).d; return free(x, z, 6.5) && d > 9.5 && d < 19 && shoreDistance(x, z) > 24 ? 1 : 0; }, (r) => .8 + r() * .7);
+    if (cx > 118 ? free(x, z, 5) && riverInfo(x, z).d > 12 : wild(x, z, 4, 9)) put(out.olive, x, z, .85 + rng() * .35); }
+  scatter(out.olive, 96 * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z) && !fieldAt(x, z) && riverInfo(x, z).d > 18 && s > 40 && slope(x, z) < .35 ? .25 + .5 * smoothstep(-150, -270, z) : 0; }, (r) => .8 + r() * .6);
+  scatter(out.river, 104 * q, (x, z) => { const d = riverInfo(x, z).d; return free(x, z, 6.5) && d > 9.5 && d < 19 && shoreDistance(x, z) > 24 ? 1 : 0; }, (r) => .8 + r() * .7);
   scatter(out.pine, 60 * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z, 6) && s > 22 && s < 70 && riverInfo(x, z).d > 15 && slope(x, z) < .5 ? .8 : 0; }, (r) => .85 + r() * .5);
   scatter(out.palm, 34 * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z, 6) && s > 9 && s < 20 && riverInfo(x, z).d > 12 && slope(x, z) < .4 ? .9 : 0; }, (r) => .85 + r() * .4);
-  scatter(out.bush, 420 * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z, 4.6) && !fieldAt(x, z) && s > 14 && riverInfo(x, z).d > 8.6 ? .35 + .5 * clamp01(1.6 * Math.sin(x * .05) * Math.sin(z * .043)) : 0; }, (r) => .5 + r() * .8);
-  scatter(out.tuft, 1500 * q, (x, z) => { const d = eastRoadInfo(x, z).d, rv = riverInfo(x, z).d; return free(x, z, 3.7) && rv > 6.6 && shoreDistance(x, z) > 10 ? (d < 14 ? 1 : rv < 16 ? .9 : .16) : 0; }, (r) => .6 + r() * .8);
-  scatter(out.rock, 130 * q, (x, z) => { const rv = riverInfo(x, z).d, s = shoreDistance(x, z); return free(x, z, 5) && ((rv > 4.2 && rv < 10) || (s > -3 && s < 9 && rng() < .5)) ? 1 : 0; }, (r) => .35 + r() * .85);
+  scatter(out.bush, (eco ? 250 : 240) * q, (x, z) => { const s = shoreDistance(x, z); return free(x, z, 4.6) && !fieldAt(x, z) && s > 14 && riverInfo(x, z).d > 8.6 ? .35 + .5 * clamp01(1.6 * Math.sin(x * .05) * Math.sin(z * .043)) : 0; }, (r) => .5 + r() * .8);
+  scatter(out.tuft, (eco ? 690 : 700) * q, (x, z) => { const d = eastRoadInfo(x, z).d, rv = riverInfo(x, z).d; return free(x, z, 3.7) && rv > 6.6 && shoreDistance(x, z) > 10 ? (d < 14 ? 1 : rv < 16 ? .9 : .16) : 0; }, (r) => .6 + r() * .8);
+  scatter(out.rock, 86 * q, (x, z) => { const rv = riverInfo(x, z).d, s = shoreDistance(x, z); return free(x, z, 5) && ((rv > 4.2 && rv < 10) || (s > -3 && s < 9 && rng() < .5)) ? 1 : 0; }, (r) => .35 + r() * .85);
+  northwest(out.river, 74 * q, (x, z) => { if (!wild(x, z, 5.5, 8.5)) return 0; const y = h(x, z), d = riverInfo(x, z).d; return y > 14 ? 0 : d < 20 ? .95 : .07; }, (r) => .8 + r() * .6);
+  northwest(out.olive, 50 * q, (x, z) => (wild(x, z, 5, 15) && !fieldAt(x, z) && h(x, z) < 11 ? .35 : 0), (r) => .8 + r() * .5);
+  northwest(out.fir, eco ? 84 : 90, (x, z) => { if (!wild(x, z, 4.6, 8.5)) return 0; const y = h(x, z); return y < 9 ? 0 : y < 16 ? .3 : 1; }, (r) => .9 + r() * .7);
+  northwest(out.bush, (eco ? 110 : 90) * q, (x, z) => (wild(x, z, 3.6, 7) && !fieldAt(x, z) ? (eastRoadInfo(x, z).d < 12 ? .9 : .12) : 0), (r) => .5 + r() * .8);
+  northwest(out.tuft, eco ? 0 : 120 * q, (x, z) => { if (!wild(x, z, 3.2, 6.4)) return 0; const d = eastRoadInfo(x, z).d; return d < 9 ? 1 : riverInfo(x, z).d < 12 ? .8 : .06; }, (r) => .6 + r() * .8);
+  northwest(out.rock, eco ? 0 : 60 * q, (x, z) => { const rv = riverInfo(x, z).d; return inNorthwest(x, z) && Math.hypot(x, z) > 124 && rv > 4.6 && rv < 9 && eastRoadInfo(x, z).d > 3 && h(x, z) < 30 ? 1 : 0; }, (r) => .3 + r() * .7);
   // 走廊梯田：橄欖種在石牆後的平台上，行列跟著等高線
   for (const p of terraceRows(h, (x, z) => !free(x, z, 5.5)).olives) if (free(p.x, p.z, 5)) put(out.olive, p.x, p.z, .72 + rng() * .3);
   // 商隊大道：棕櫚成對夾道，路口、橋頭與涼亭前留空
   { const r = EAST_ROADS.find((q) => q.id === 'caravan').pts; let acc = 0; for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], [x, z] = r[i], l = Math.hypot(x - ax, z - az) || 1; if ((acc += l) < 11 || Math.hypot(x, z) < 104 || riverInfo(x, z).d < 16) continue; acc = 0; for (const s of [-1, 1]) { const px = x - (z - az) / l * s * 5.2, pz = z + (x - ax) / l * s * 5.2; if (eastRoadInfo(px, pz).d > 4.4 && Math.hypot(px - PAVILION.x, pz - PAVILION.z) > 7) put(out.palm, px, pz, 1 + rng() * .25); } } }
   // 夾道絲柏：進西門、南門前的最後 60m，像開場鏡頭一樣把視線收到城門
-  for (const road of EAST_ROADS) { if (['caravan', 'saddle', 'fairwest', 'boulder'].includes(road.id)) continue; let acc = 0; for (let i = 1; i < road.pts.length; i++) {
+  for (const road of EAST_ROADS) { if (road.trail || ['caravan', 'saddle', 'fairwest'].includes(road.id)) continue; let acc = 0; for (let i = 1; i < road.pts.length; i++) {
     const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1; acc += l;
     const near = cityR(bx, bz) < 104, gap = near ? 7.5 : 34; if (acc < gap || cityR(bx, bz) < 55 || riverInfo(bx, bz).d < 15 || bz < -285 || Math.hypot(bx, bz) < 120) continue; acc = 0;
     for (const s of near ? [-1, 1] : [i % 2 ? 1 : -1]) { const x = bx - (bz - az) / l * s * 4.9, z = bz + (bx - ax) / l * s * 4.9; if (eastRoadInfo(x, z).d > 4.2 && siteClear(x, z)) put(out.cypress, x, z, .95 + rng() * .3); } } }
-  out.trunks = [...out.olive, ...out.river, ...out.pine, ...out.palm, ...out.cypress].map((p) => ({ x: p.x, z: p.z, r: .38 * p.s }));
+  for (const k of ['tuft', 'rock']) out[k] = out[k].filter((p) => (eco ? !inWild(p.x, p.z) : p.x > 96)); // 西北的草石由 edge-dressing 負責，這兩批不為零星幾株多一次 draw call
+  out.trunks = [...out.olive, ...out.river, ...out.pine, ...out.palm, ...out.cypress, ...out.fir].map((p) => ({ x: p.x, z: p.z, r: .38 * p.s }));
   return out;
 }
 
@@ -72,15 +86,16 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
   // ── 河水：沿河道往下游流，淺處透出河床並起白沫 ──
   {
     const P = [], A = [], I = [], cross = [-1.5, -1.12, -.8, -.4, 0, .4, .8, 1.12, 1.5]; let dist = 0;
-    RIVER.forEach(([x, z, y], i) => {
-      const a = RIVER[Math.max(0, i - 1)], b = RIVER[Math.min(RIVER.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
-      if (i) dist += Math.hypot(x - RIVER[i - 1][0], z - RIVER[i - 1][1]);
-      const grade = i ? clamp01((RIVER[i - 1][2] - y) / Math.max(.5, Math.hypot(x - RIVER[i - 1][0], z - RIVER[i - 1][1])) * 14) : 0, mouth = smoothstep(-14, 6, shoreDistance(x, z));
-      for (const k of cross) { const px = x - tz * k * RIVER_HALF, pz = z + tx * k * RIVER_HALF; P.push(px, y + .015, pz); A.push(k * RIVER_HALF, dist, y - world.surfaceAt(px, pz), grade + (mouth < 1 ? 10 * (1 - mouth) : 0)); }
-      if (i) for (let j = 0; j < cross.length - 1; j++) { const p = (i - 1) * cross.length + j, q = p + cross.length; I.push(p, p + 1, q, p + 1, q + 1, q); }
-    });
+    for (const { line: full } of RIVER_REACHES) { const line = eco ? full.filter((_, i) => i % 2 === 0 || i === full.length - 1) : full, base = P.length / 3; // 源流、兩支與本流同一張網格、同一種材質：不多一次 draw call
+      line.forEach(([x, z, y, half], i) => {
+        const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+        if (i) dist += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
+        const fall = Math.max(0, a[2] - b[2]) / l, mouth = smoothstep(-14, 6, shoreDistance(x, z)), w = fall > .12 ? -clamp01((fall - .08) * 2.6) : clamp01(fall * 14) + (mouth < 1 ? 10 * (1 - mouth) : 0); // 負值＝急流與跌水，整面起白
+        for (const k of cross) { const px = x - tz * k * half, pz = z + tx * k * half; P.push(px, y + .015 + Math.min(.3, fall * .4), pz); A.push(k * half, dist, y - world.surfaceAt(px, pz) + (fall > .12 && Math.abs(k) < 1.1 ? .25 : 0), w); }
+        if (i) for (let j = 0; j < cross.length - 1; j++) { const p = base + (i - 1) * cross.length + j, q = p + cross.length; I.push(p, p + 1, q, p + 1, q + 1, q); }
+      }); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRiver', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .14, metalness: .02, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .14, metalness: .02, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // 水面單層，不必正反各畫一次
     mat.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aRiver;\nvarying vec4 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aRiver;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -91,7 +106,7 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
         .replace('#include <color_fragment>', `#include <color_fragment>
         float fl = rFlow(vR.xy), dp = max(vR.z, 0.0), ab = 1.0 - exp(-dp * 2.1);
         diffuseColor.rgb = mix(vec3(0.33, 0.50, 0.38), vec3(0.035, 0.21, 0.235), ab) * (0.82 + 0.36 * fl);
-        float riff = smoothstep(0.66, 0.86, fl) * clamp(vR.w, 0.0, 1.0) * 0.38, edge = (1.0 - smoothstep(0.02, 0.20, dp)) * smoothstep(0.42, 0.72, fl);
+        float riff = smoothstep(0.66, 0.86, fl) * clamp(vR.w, 0.0, 1.0) * 0.38 + clamp(-vR.w, 0.0, 1.0) * smoothstep(0.24, 0.56, rFlow(vR.xy * vec2(1.3, 0.9) - vec2(0.0, uT * 1.6))) * 0.9, edge = (1.0 - smoothstep(0.02, 0.20, dp)) * smoothstep(0.42, 0.72, fl);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.95, 0.92), clamp(riff + edge * 0.7, 0.0, 1.0));
         diffuseColor.a = mix(0.42, 0.93, ab) * smoothstep(-0.01, 0.05, vR.z) * (1.0 - clamp((vR.w - 1.0) / 9.0, 0.0, 1.0));`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -100,30 +115,30 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
   }
   // ── 道路：夯土路肩＋石板路面，沿路面高度鋪 ──
   {
-    const strip = (width, lift, hex) => { const P = [], U = [], I = []; for (const r of EAST_ROADS) { let prev = -1, d = 0; r.pts.forEach(([x, z, y], i) => {
-      if (Math.hypot(x, z) < 92) return; const a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+    const strip = (width, lift) => { const P = [], U = [], C = [], I = [], stoneC = new THREE.Color(0xd9d3c4), earth = new THREE.Color(0xa98a5d); for (const r of EAST_ROADS) { let prev = -1, d = 0; const tone = r.trail ? earth : stoneC; r.pts.forEach(([x, z, y], i) => {
+      if (Math.hypot(x, z) < 92 || (r.ford && riverInfo(x, z).d < RIVER_HALF + .9)) { prev = -1; return; } const a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
       if (i) d += Math.hypot(x - r.pts[i - 1][0], z - r.pts[i - 1][1]); const base = P.length / 3;
-      const wd = Math.min(width, r.width - .4); for (const k of [-.5, 0, .5]) { const px = x - tz * k * wd, pz = z + tx * k * wd; P.push(px, Math.max(y + lift, (riverInfo(x, z).d < BRIDGE_CLEAR + 2 ? -99 : world.surfaceAt(px, pz)) + lift * .6), pz); U.push(k * wd, d); }
+      const wd = Math.min(width, r.width - .4); for (const k of [-.5, 0, .5]) { const px = x - tz * k * wd, pz = z + tx * k * wd; P.push(px, Math.max(y + lift, (riverInfo(x, z).d < BRIDGE_CLEAR + 2 ? -99 : world.surfaceAt(px, pz)) + lift * .6), pz); U.push(k * wd, d, r.trail ? 1 : 0); const e = r.trail ? (k ? .8 : 1) * (.94 + .12 * Math.abs(Math.sin(i * 2.1 + k * 3))) : 1; C.push(tone.r * e, tone.g * e, tone.b * e); }
       if (prev >= 0) for (const j of [0, 1]) I.push(prev + j, prev + j + 1, base + j, prev + j + 1, base + j + 1, base + j); prev = base; }); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-      const m = new THREE.MeshStandardMaterial({ color: hex, roughness: .95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-      m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRoad;\nvarying vec2 vRoad; varying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vRp = position;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad; varying vec3 vRp;\nfloat rdH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }').replace('#include <color_fragment>', `#include <color_fragment>
-          { float row = floor(vRoad.y / 0.7), u = vRoad.x / 0.95 + mod(row, 2.0) * 0.5; vec2 f = vec2(fract(u), fract(vRoad.y / 0.7)); float near = 1.0 - smoothstep(12.0, 48.0, distance(cameraPosition, vRp));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(U, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+      const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRoad;\nvarying vec3 vRoad; varying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vRp = position;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoad; varying vec3 vRp;\nfloat rdH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }').replace('#include <color_fragment>', `#include <color_fragment>
+          { float row = floor(vRoad.y / 0.7), u = vRoad.x / 0.95 + mod(row, 2.0) * 0.5; vec2 f = vec2(fract(u), fract(vRoad.y / 0.7)); float near = (1.0 - smoothstep(12.0, 48.0, distance(cameraPosition, vRp))) * (1.0 - vRoad.z);
             float joint = min(min(f.x, 1.0 - f.x) * 0.95, min(f.y, 1.0 - f.y) * 0.7), tone = rdH(vec2(floor(u), row));
             diffuseColor.rgb *= 1.0 + ((tone - 0.5) * 0.2 - 0.22 * (1.0 - smoothstep(0.015, 0.06, joint))) * near;
             diffuseColor.rgb *= 1.0 - 0.10 * exp(-pow((abs(vRoad.x) - 0.85) / 0.28, 2.0)); }`); }; // 兩道車轍
       const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = 'east-road'; group.add(mesh); };
-    strip(6, .05, 0xd9d3c4); // 冷白石板，同萊克西奧街面
+    strip(6, .05); // 大路：冷白石板，同萊克西奧街面；野徑與登山路：夯土碎石色，和坡面分得開
   }
   const box = [], stone = [0xd8d3c6, 0xcbc5b7, 0xe0dbcf];
   // ── 石拱橋：三孔，橋墩落在河床，橋面同道路高 ──
   for (const r of EAST_ROADS) {
     let b = null; for (let i = 1; i < r.pts.length - 1; i++) { const [x, z, y] = r.pts[i], d = riverInfo(x, z).d; if (d < 1e8 && (!b || d < b.d)) b = { x, z, y, d, i }; }
-    if (!b || b.d > 3) continue;
-    const L = 2 * BRIDGE_CLEAR + 5, w = 6.6, water = riverInfo(b.x, b.z).y, p = r.pts[b.i - 1], q = r.pts[b.i + 1], ang = Math.atan2(-(q[1] - p[1]), q[0] - p[0]);
+    if (!b || b.d > 3 || r.ford) continue;
+    const river = riverInfo(b.x, b.z), water = river.y, L = 2 * (BRIDGE_CLEAR - RIVER_HALF + river.half) + 5, k = L / (2 * BRIDGE_CLEAR + 5), w = r.width + 1.4, p = r.pts[b.i - 1], q = r.pts[b.i + 1], ang = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); // 橋長、橋寬隨河寬與路寬縮放
     const foot = water - 1.7 - b.y, sh = new THREE.Shape(); sh.moveTo(-L / 2, -.02); sh.lineTo(L / 2, -.02); sh.lineTo(L / 2, foot); sh.lineTo(-L / 2, foot); sh.closePath();
-    for (const [cx, hw] of [[-7.4, 2.7], [0, 3.6], [7.4, 2.7]]) { // 拱券：起拱線在水面上一點
+    for (const [cx, hw] of [[-7.4 * k, 2.7 * k], [0, 3.6 * k], [7.4 * k, 2.7 * k]]) { // 拱券：起拱線在水面上一點
       const crown = cx ? -.95 : -.72, spring = Math.min(water - b.y + .35, crown - .8), hole = new THREE.Path(); hole.moveTo(cx - hw, foot + .01); hole.lineTo(cx + hw, foot + .01); hole.lineTo(cx + hw, spring);
       hole.absellipse(cx, spring, hw, crown - spring, 0, Math.PI, false); hole.lineTo(cx - hw, foot + .01); sh.holes.push(hole); }
     const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: eco ? 8 : 14 }); g.translate(0, 0, -w / 2);
@@ -131,13 +146,15 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
     const loc = (u, y, v) => [b.x + u * Math.cos(ang) + v * Math.sin(ang), b.y + y, b.z - u * Math.sin(ang) + v * Math.cos(ang)];
     // 欄杆沿真實路心放，路微彎也不會切進路面
     let acc = 0; for (let i = 1; i < r.pts.length; i++) { const [ax, az, ay] = r.pts[i - 1], [x, z, y] = r.pts[i], l = Math.hypot(x - ax, z - az) || 1; if (Math.hypot((x + ax) / 2 - b.x, (z + az) / 2 - b.z) > L / 2) continue;
-      for (const s of [-1, 1]) { const mx = (x + ax) / 2 - (z - az) / l * s * 2.95, mz = (z + az) / 2 + (x - ax) / l * s * 2.95, my = (y + ay) / 2, ry = Math.atan2(-(z - az), x - ax); box.push({ p: [mx, my + .42, mz], ry, s: [l + .3, .9, .42], c: stone[i % 3] }, { p: [mx, my + .93, mz], ry, s: [l + .3, .16, .58], c: 0xebe7df }); } acc += l; }
-    for (const u of [-3.65 - 1.05, 3.65 + 1.05]) for (const v of [-1, 1]) box.push({ p: loc(u, (foot + -1) / 2, v * (w / 2 + .45)), ry: ang + Math.PI / 4, s: [1.05, -foot - 1, 1.05], c: 0xc3bdae }); // 分水尖：迎水面破流
-    for (const u of [-L / 2 + .4, L / 2 - .4]) for (const v of [-1, 1]) box.push({ p: loc(u, .8, v * 3.1), ry: ang, s: [.9, 1.9, .9], c: 0xe0dbcf });
+      for (const s of [-1, 1]) { const mx = (x + ax) / 2 - (z - az) / l * s * (w / 2 - .35), mz = (z + az) / 2 + (x - ax) / l * s * (w / 2 - .35), my = (y + ay) / 2, ry = Math.atan2(-(z - az), x - ax); box.push({ p: [mx, my + .42, mz], ry, s: [l + .3, .9, .42], c: stone[i % 3] }, { p: [mx, my + .93, mz], ry, s: [l + .3, .16, .58], c: 0xebe7df }); } acc += l; }
+    for (const u of [-4.7 * k, 4.7 * k]) for (const v of [-1, 1]) box.push({ p: loc(u, (foot + -1) / 2, v * (w / 2 + .45)), ry: ang + Math.PI / 4, s: [1.05, -foot - 1, 1.05], c: 0xc3bdae }); // 分水尖：迎水面破流
+    for (const u of [-L / 2 + .4, L / 2 - .4]) for (const v of [-1, 1]) box.push({ p: loc(u, .8, v * (w / 2 - .2)), ry: ang, s: [.9, 1.9, .9], c: 0xe0dbcf });
   }
   // ── 植被 ──
   const plants = eastPlants(world, { eco }), dummy = new THREE.Object3D(), col = new THREE.Color();
-  const im = (geo, material, items, shadow = true) => { if (!items.length) return null; const m = new THREE.InstancedMesh(geo, material, items.length);
+  // 桌面檔把西北郊野與東側分成兩批：看一邊時另一邊整批剔除。手機檔由 outdoor-lod 自己切，這裡不拆
+  const WEST_X = 96, im = (geo, material, items, shadow = true, wildGeo = geo, wildShadow = shadow) => { const west = (it) => !eco && it.p[0] < WEST_X; batch(wildGeo, material, items.filter(west), wildShadow); return batch(geo, material, items.filter((it) => !west(it)), shadow); };
+  const batch = (geo, material, items, shadow) => { if (!items.length) return null; const m = new THREE.InstancedMesh(geo, material, items.length);
     items.forEach((it, i) => { dummy.position.set(...it.p); dummy.rotation.order = 'YXZ'; dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0); dummy.scale.set(...it.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, col.set(it.c ?? 0xffffff)); if (it.v) m.setColorAt(i, col.multiplyScalar(it.v)); });
     m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
   const leaf = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .92 });
@@ -150,25 +167,27 @@ export function buildEastLand(THREE, scene, world, { eco = false } = {}) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b5540, roughness: 1 });
   const trunks = [], crowns = [], cones = [], blades = [], rocks = [], fronds = [];
   for (const p of plants.olive) { trunks.push({ p: [p.x, p.y + .75 * p.s, p.z], ry: p.r, rz: (p.k - .5) * .3, s: [.2 * p.s, 1.9 * p.s, .2 * p.s] });
-    const c = [0x7d8f5c, 0x8b9b68, 0x6f8352][Math.floor(p.k * 3)]; for (const [a, r, y, s] of [[0, 0, 2.15, 1.25], [1, .8, 1.95, .85], [2.4, .75, 2.3, .8]]) crowns.push({ p: [p.x + Math.cos(p.r + a * 2) * r * p.s, p.y + y * p.s, p.z + Math.sin(p.r + a * 2) * r * p.s], ry: p.r + a, s: [s * p.s, s * .72 * p.s, s * p.s], c, v: .9 + .2 * ((p.k * 7 + a) % 1) }); }
+    const c = [0x7d8f5c, 0x8b9b68, 0x6f8352][Math.floor(p.k * 3)]; for (const [a, r, y, s] of eco ? [[0, 0, 2.15, 1.35], [1.6, .8, 2.05, .9]] : [[0, 0, 2.15, 1.25], [1, .8, 1.95, .85], [2.4, .75, 2.3, .8]]) crowns.push({ p: [p.x + Math.cos(p.r + a * 2) * r * p.s, p.y + y * p.s, p.z + Math.sin(p.r + a * 2) * r * p.s], ry: p.r + a, s: [s * p.s, s * .72 * p.s, s * p.s], c, v: .9 + .2 * ((p.k * 7 + a) % 1) }); }
   for (const p of plants.river) { const tall = p.k > .45; trunks.push({ p: [p.x, p.y + 1.6 * p.s, p.z], s: [.2 * p.s, 3.6 * p.s, .2 * p.s] }); // 白楊直、柳樹垂
     if (tall) for (const [y, s] of [[3.1, 1.05], [4.9, .92], [6.4, .6]]) crowns.push({ p: [p.x, p.y + y * p.s, p.z], ry: p.r + y, s: [s * p.s, 1.35 * s * p.s, s * p.s], c: [0x6f9a4b, 0x7fa856][y > 4 ? 1 : 0] });
     else for (const [a, r, y, s] of [[0, 0, 3.7, 1.7], [2, 1.2, 3, 1.15], [4.2, 1.2, 3.1, 1.2]]) crowns.push({ p: [p.x + Math.cos(p.r + a) * r * p.s, p.y + y * p.s, p.z + Math.sin(p.r + a) * r * p.s], ry: a, s: [s * p.s, s * .85 * p.s, s * p.s], c: 0x6c9549 }); }
   for (const p of plants.pine) { trunks.push({ p: [p.x, p.y + 2.1 * p.s, p.z], rz: (p.k - .5) * .22, s: [.19 * p.s, 4.6 * p.s, .19 * p.s] }); for (const [a, r, y, s] of [[0, 0, 4.7, 2.1], [2, 1.2, 4.4, 1.3], [4, 1.3, 4.5, 1.25]]) crowns.push({ p: [p.x + Math.cos(p.r + a) * r * p.s, p.y + y * p.s, p.z + Math.sin(p.r + a) * r * p.s], ry: a, s: [s * p.s, s * .38 * p.s, s * p.s], c: 0x4f7448 }); } // 傘松
-  for (const p of plants.cypress) cones.push({ p: [p.x, p.y + 3.9 * p.s, p.z], ry: p.r, s: [.62 * p.s, 7.4 * p.s, .62 * p.s], c: [0x5a7a50, 0x66875a][p.k > .5 ? 1 : 0] });
+  for (const p of plants.cypress) cones.push({ p: [p.x, p.y + 3.5 * p.s, p.z], ry: p.r, s: [.62 * p.s, 7.4 * p.s, .62 * p.s], c: [0x5a7a50, 0x66875a][p.k > .5 ? 1 : 0] });
+  for (const p of plants.fir) { trunks.push({ p: [p.x, p.y + .6 * p.s, p.z], s: [.2 * p.s, 2 * p.s, .2 * p.s] }); cones.push({ p: [p.x, p.y + 4.1 * p.s, p.z], ry: p.r, s: [1.5 * p.s, 6.6 * p.s, 1.5 * p.s], c: [0x4b7049, 0x557a4f, 0x5f8655][Math.floor(p.k * 3)] }); } // 針葉樹：西北坡地
   for (const p of plants.palm) { trunks.push({ p: [p.x, p.y + 2.6 * p.s, p.z], rz: (p.k - .5) * .24, s: [.17 * p.s, 5.4 * p.s, .17 * p.s] }); for (let i = 0; i < 8; i++) fronds.push({ p: [p.x + (p.k - .5) * -1.3 * p.s, p.y + 5.2 * p.s, p.z], ry: p.r + i * .785, rx: .5 + (i % 2) * .22, s: [p.s, p.s, p.s], c: [0x6f9a4b, 0x7fa856][i % 2] }); }
   for (const p of plants.bush) crowns.push({ p: [p.x, p.y + .3 * p.s, p.z], ry: p.r, s: [.95 * p.s, .58 * p.s, .95 * p.s], c: p.k > .88 ? 0xb98aa8 : [0x7f9455, 0x6b8549, 0x94a263][Math.floor(p.k * 3)] }); // 少量薰衣草紫
   for (const p of plants.tuft) blades.push({ p: [p.x, p.y + .2 * p.s, p.z], ry: p.r, s: [.8 * p.s, .62 * p.s, .8 * p.s], c: riverInfo(p.x, p.z).d < 14 ? 0x86a552 : [0xb3ae68, 0x9fae62, 0xc6b873][Math.floor(p.k * 3)] });
   for (const p of plants.rock) rocks.push({ p: [p.x, p.y + .12 * p.s, p.z], ry: p.r, rz: p.k * .6, s: [p.s, p.s * .6, p.s * .8], c: [0xc9c3b4, 0xb7b0a1, 0xd6d0c2][Math.floor(p.k * 3)] });
-  im(new THREE.CylinderGeometry(.7, 1, 1, eco ? 5 : 6), trunkMat, trunks);
-  { const g = new THREE.IcosahedronGeometry(1, eco ? 0 : 2), p = g.attributes.position; g.computeVertexNormals(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .13 * Math.sin(x * 5 + y * 3) * Math.sin(z * 5.5 + 1) + .07 * Math.sin(y * 9 + x * 4); g.attributes.normal.setXYZ(i, x, y, z); p.setXYZ(i, x * n, y * n, z * n); } im(g, leaf, crowns); } // 葉團起伏，法線維持球面
-  im(new THREE.LatheGeometry([[0, -.5], [.5, -.48], [.85, -.36], [1, -.2], [.88, .04], [.58, .28], [.26, .43], [0, .5]].map(([r, y]) => new THREE.Vector2(r, y)), eco ? 5 : 8), leaf, cones); // 紡錘形絲柏
+  if (!eco) for (let i = trunks.length - 1; i >= 0; i--) if (trunks[i].p[0] < WEST_X) { const t = trunks.splice(i, 1)[0]; box.push({ ...t, s: [t.s[0] * 1.5, t.s[1], t.s[2] * 1.5], c: 0x6b5540 }); } // 桌面檔：西北樹幹用方柱併進木件那一批，樹冠已投影，這批不投
+  im(new THREE.CylinderGeometry(.7, 1, 1, eco ? 5 : 6, 1, true), trunkMat, trunks).userData.lodScale = .6; // 遠處樹幹跟樹冠一起收
+  { const crown = (detail) => { const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position; g.computeVertexNormals(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .13 * Math.sin(x * 5 + y * 3) * Math.sin(z * 5.5 + 1) + .07 * Math.sin(y * 9 + x * 4); g.attributes.normal.setXYZ(i, x, y, z); p.setXYZ(i, x * n, y * n, z * n); } return g; }; im(crown(eco ? 0 : 2), leaf, crowns, true, eco ? undefined : crown(1)); } // 葉團起伏，法線維持球面
+  im(new THREE.LatheGeometry((eco ? [[0, -.5], [1, -.22], [.58, .28], [0, .5]] : [[0, -.5], [.5, -.48], [.85, -.36], [1, -.2], [.88, .04], [.58, .28], [.26, .43], [0, .5]]).map(([r, y]) => new THREE.Vector2(r, y)), eco ? 5 : 8), leaf, cones); // 紡錘形絲柏
   im(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95, flatShading: true }), rocks);
   { const b = new THREE.BufferGeometry(), v = []; for (let i = 0; i < 6; i++) { const a = i * 1.047, c = Math.cos(a), s = Math.sin(a); v.push(c * .1 - s * .06, -.3, s * .1 + c * .06, c * .1 + s * .06, -.3, s * .1 - c * .06, c * .42, .55 + (i % 2) * .3, s * .42); }
     b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.computeVertexNormals(); const m = leaf.clone(); m.side = THREE.DoubleSide; m.onBeforeCompile = leaf.onBeforeCompile; im(b, m, blades, false);
     const f = new THREE.BufferGeometry(), w = []; for (let i = 0; i < 4; i++) { const z0 = i * .72, z1 = z0 + .72, y0 = .3 * z0 - .17 * z0 * z0, y1 = .3 * z1 - .17 * z1 * z1, a = .34 * (1 - i / 4.6), e = i === 3 ? 0 : .34 * (1 - (i + 1) / 4.6); w.push(-a, y0, z0, a, y0, z0, e, y1, z1, -a, y0, z0, e, y1, z1, -e, y1, z1); }
     f.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); f.computeVertexNormals(); const fm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .85, side: THREE.DoubleSide }); im(f, fm, fronds); }
-  im(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .92 }), box);
+  im(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .92 }), box, !eco, undefined, false);
   group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return { group, plants, update(t) { uniforms.uT.value = t; } };
 }

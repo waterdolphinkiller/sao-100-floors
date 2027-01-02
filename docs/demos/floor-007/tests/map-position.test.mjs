@@ -1,7 +1,8 @@
 // map-position.test.mjs — 規劃圖對位：14 個地標與兩條主路線逐項核對，數字直接讀場景用的同一份資料
 // 跑法：node docs/demos/floor-007/tests/map-position.test.mjs（數秒）
 import { readFileSync } from 'node:fs';
-import { MAP_SITES, SITE_ROADS, TERRACE, FLOOR_RIM, site } from '../map-sites.js';
+import { MAP_SITES, SITE_ROADS, TERRACE, FLOOR_RIM, TRAILHEAD, site } from '../map-sites.js';
+import { TOWER_DOOR } from '../relocation.js';
 import { EAST_ROADS, LECTIO_CORE, RIVER, eastRoadInfo, riverInfo } from '../east-plain.js';
 import { LECTIO_WINDMILLS } from '../lectio-plain.js';
 import { OUTSKIRT_BUILDINGS, NORTH_QUARTER, SOUTH_STORES } from '../lectio-outskirts.js';
@@ -20,13 +21,17 @@ check('萊克西奧、風車、迷宮塔、樹宮與場景資料同位', dist(si
 check('西南暫定鎮已移除', !poi('沃爾普塔') || dist(poi('沃爾普塔'), [0, 0]) < 1);
 // 方位關係：相對位置比絕對座標更重要
 const P = (id) => site(id);
-check('由西到東：塔→獸骨→鬥技場→涼亭→風車→萊克西奧', P('tower').x < P('skeleton').x && P('skeleton').x < 0 && P('pavilion').x > 0 && P('pavilion').x < P('windmills').x && P('windmills').x < P('lectio').x);
+// 2027-01-02 層主定版：迷宮塔在樹宮西北、更北的高山山肩；骸骨草原在白崖以西（舊檢查「塔→獸骨由西到東」與新定版衝突，改寫）
+check('迷宮塔在樹宮西北且更北', P('tower').x < P('treePalace').x && P('tower').z < P('treePalace').z);
+check('骸骨草原在白崖以西、主城西南', P('skeleton').x < -176 && P('skeleton').z > 0);
+check('由西到東：鬥技場→涼亭→風車→萊克西奧', P('pavilion').x > 0 && P('pavilion').x < P('windmills').x && P('windmills').x < P('lectio').x);
 check('風車與涼亭在河西、萊克西奧與山城在河東', [...LECTIO_WINDMILLS, P('pavilion')].every((m) => m.x < riverX(m.z)) && LECTIO_CORE.x > riverX(LECTIO_CORE.z) && HILL_TOWN.dx + 255 > riverX(60));
 check('走廊梯田夾在主城與河之間', TERRACE.x0 > 100 && TERRACE.x1 < riverX(TERRACE.z1) - 12);
 check('商務區在城北、倉儲區在城南', NORTH_QUARTER.every((b) => b.z < LECTIO_CORE.z - 50) && SOUTH_STORES.every((b) => b.z > LECTIO_CORE.z + 50), `實建 ${OUTSKIRT_BUILDINGS.length} 棟`);
 // 路線：順風與逆風都要一路接到迷宮塔
 const end = (id, i) => EAST_ROADS.find((r) => r.id === id).pts.at(i);
-check('兩條主路線在骸骨草原會合、終點朝塔', dist(end('saddle', -1), [-120, -19]) < 1 && EAST_ROADS.find((r) => r.id === 'fairwest').pts.some((p) => dist(p, [-120, -19]) < 4) && dist(end('fairwest', -1), site2('tower')) < 23);
+check('順風西段接逆風南段、兩路在登山口會合、登山路終點是塔門', dist(end('saddle', -1), [-120, -19]) < 1 && dist(end('fairwest', -1), [-120, -19]) < 4
+  && EAST_ROADS.find((r) => r.id === 'boulder').pts.some((p) => dist(p, [TRAILHEAD.x, TRAILHEAD.z]) < 3) && dist(end('summit', 0), [TRAILHEAD.x, TRAILHEAD.z]) < 1 && dist(end('summit', -1), [TOWER_DOOR.x, TOWER_DOOR.z]) < 1);
 check('逆風路最高點高於順風路 10m 以上', peak('head') - peak('fair') > 10, `${peak('head').toFixed(1)}m／${peak('fair').toFixed(1)}m`);
 check('商隊大道接上縱貫路', eastRoadInfo(...end('caravan', -1)).d < 1 && EAST_ROADS.find((r) => r.id === 'south').near(...end('caravan', -1)).d < 5);
 check('所有地標都在樓層圓盤內', MAP_SITES.every((s) => Math.hypot(s.at[0] - FLOOR_RIM.x, s.at[1] - FLOOR_RIM.z) < FLOOR_RIM.r));

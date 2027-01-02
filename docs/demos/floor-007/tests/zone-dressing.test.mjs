@@ -5,6 +5,7 @@ import { COURTYARDS, PENDING_COURTYARDS, COURTYARD_COLLIDERS, courtyardBoxes, co
 import { SIGNPOSTS, PLACES, STREET_PROPS, armYaw } from '../wayfinding.js';
 import { TREE_PALACE_BAND, inTreePalaceBand, CLIFF_FALL } from '../map-sites.js';
 import { TIDE_POOLS } from '../cliff-walk.js';
+import { TREE_PALACE_SITE } from '../relocation.js';
 import { cliffInfo } from '../white-cliffs.js';
 import { eastRoadInfo } from '../east-plain.js';
 import { createWorldHeight } from '../world-height.js';
@@ -51,7 +52,7 @@ const f = cliffInfo(CLIFF_FALL.x, CLIFF_FALL.z), fx = CLIFF_FALL.x + f.nx * CLIF
 check('瀑布源頭在崖頂以下', CLIFF_FALL.top < f.top && CLIFF_FALL.top > f.top * .6, `${CLIFF_FALL.top}/${f.top.toFixed(1)}`);
 check('瀑布落在崖腳淺灘、不疊既有潮池', Math.abs(W.surfaceAt(fx, fz)) < 1.2 && TIDE_POOLS.every(([x, z]) => Math.hypot(x - fx, z - fz) > 4), W.surfaceAt(fx, fz).toFixed(2));
 check('setView 會同步方位', html.includes('controls.syncFromCamera(); // 視距相近'));
-check('樹宮帶保留', TREE_PALACE_BAND.status === 'reserved' && inTreePalaceBand(-60, -150) && SIGNPOSTS.every((s) => !inTreePalaceBand(s.x, s.z)));
+check('樹宮帶保留', TREE_PALACE_BAND.status === 'reserved' && inTreePalaceBand(TREE_PALACE_SITE.x, TREE_PALACE_SITE.z) && SIGNPOSTS.every((s) => !inTreePalaceBand(s.x, s.z)));
 
 // 5. 黑斗篷旅人：沒有互動或碰撞
 const text = JSON.stringify(TRIBULA_RUMOURS);

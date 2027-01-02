@@ -673,8 +673,9 @@ check('hall freeze excludes dynamic', hallSrc.includes('dynamic.has(a)'));
     for (const [dx, dz] of [[2,0],[-2,0],[0,2],[0,-2]]) { const nx = x + dx, nz = z + dz, k = nx + ',' + nz;
       if (!seenW.has(k) && walkW(nx, nz)) { seenW.add(k); qW.push([nx, nz]); } } }
   const nearW = (tx, tz) => [...seenW].some((k) => { const [x, z] = k.split(',').map(Number); return Math.hypot(x - tx, z - tz) < 6; });
-  check('BFS main->branch->waystation door/well/shed/sign/viewpoint + bone plain',
-    DISCOVERY_POINTS.every((p) => nearW(p.x, p.z)), `cells=${seenW.size}`);
+  // 2027-01-02 骸骨草原搬到白崖以西台地，不在主城圓盤＋道路的簡化走格內；改由 world-height.test.mjs 以真實走路規則驗到達
+  check('BFS main->branch->waystation door/well/shed/sign/viewpoint',
+    DISCOVERY_POINTS.filter((p) => p.id !== 'bone-plain').every((p) => nearW(p.x, p.z)), `cells=${seenW.size}`);
   check('waystation height finite + plaza above pad',
     Number.isFinite(waystationHeightAt(128, -108)) && waystationHeightAt(128, -108) > 1
     && WAYSTATION.plazaY === 1.5);
@@ -780,7 +781,7 @@ check('overpass crossings reassert road height (not sunk)',
     'maxDev=' + plazaDev.toFixed(3));
   const distantSrc = src('distant.js');
   check('distant props stay off walkable plain',
-    distantSrc.includes('const openLand') && (distantSrc.match(/openLand\(x, z\)/g) || []).length >= 5 && !distantSrc.includes('東北遠景聚落'));
+    (distantSrc.match(/!inNorthwest\(x, z\)\) continue/g) || []).length === 3 && !/東北遠景聚落|擋土石牆弧段|ground-patches/.test(distantSrc)); // 遠景只剩西北林帶，東部可走平原不放
 }
 
 // 18) leisure 前庭淨空＋攤位 4＋水道內環（劇場/聖堂/馬場穿模、水道、橋）

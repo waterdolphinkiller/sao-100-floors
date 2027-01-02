@@ -438,6 +438,7 @@
         hint: '場景會在背景載入；選好語言，按開始才進入 LINK START 登入。', back: '← 回到樓層',
         other: '其他', notesTitle: '最近更新',
         notes: [
+          ['地圖', '🗻 迷宮塔搬上西北高山的山肩：走巨岩小徑到登山口，沿登山路上塔門；山頂積雪只是遠景，上不去。骸骨草原移到白崖以西的台地，從燈塔一帶的崖頂往西走得到。地圖加上刷怪區標記（樹林、哈林樹宮、韋爾迪亞草原風車以北、骸骨草原），東南的安全圈不刷怪；本版只有標記，野怪之後再放。西北多了一整片野地：平原河從雪山流下來，在山前分成兩支，沿河小徑串起農田、渡口、牧場、舊礦口等十二處，越往西北越難。'],
           ['S54', '🎨 介面風格接入：主選單「其他」可切換白色浮列／全息投影兩款外觀，選擇只記在本層。'],
           ['S11', '⚔️ 戰鬥接入：HP／經驗曲線、血條門檻、熟練度對齊核心規格，格擋／Switch／Boss 判定接線，為戰鬥大改版打底。'],
           ['S35', '🌊 水面升級：中央廣場水道接共用水面材質，岸邊泡沫、水深漸變與波紋反射；海岸水面維持本層效果。'],
@@ -454,6 +455,7 @@
         hint: 'The scene loads in the background. Pick a language, then press start to enter LINK START login.', back: '← Back to floors',
         other: 'Other', notesTitle: 'Recent updates',
         notes: [
+          ['Map', '🗻 The Labyrinth Tower now stands on a shoulder of the new northwest mountain: take the Boulder Trail to the trailhead and climb the Tower Climb to the gate. The snowy summit is scenery only and cannot be reached. The Skeleton Prairie moved to the tableland west of the White Cliffs, reached on foot from the clifftop by the lighthouse. The map now marks monster zones (Harin Woods, Harin Tree Palace, Verdia Prairie north of the windmills, Skeleton Prairie); the Safe Zone in the southeast has none. Markers only for now; monsters come later. The northwest is now open country: the Plain River runs down from the snow peaks and splits in two below the mountain, and riverside trails link twelve spots such as fields, a ford, a pasture and an old quarry. The farther northwest, the harder it gets.'],
           ['S54', '🎨 Interface style: switch between White bars and Hologram under Other on the main menu; the pick is remembered for this floor only.'],
           ['S11', '⚔️ Combat wiring: HP/EXP curves, HP-bar thresholds and proficiency aligned to the core spec; parry/Switch/Boss rules wired for the combat overhaul.'],
           ['S35', '🌊 Water upgrade: the plaza canal now uses the shared water material — shore foam, depth gradient and rippled sky reflection; coastal water keeps its floor effect.'],
@@ -647,7 +649,8 @@ import { updateStyleGates } from './style-kit.js'; // 遠處細雕件裁切
 import { buildLectio, LECTIO_CITY, LECTIO_COLLIDERS } from './lectio-plain.js'; // 萊克西奧圓形都城
 import { buildOutskirts, OUTSKIRT_COLLIDERS } from './lectio-outskirts.js'; // 北門商務區與南倉儲區
 import { buildMapLandmarks } from './map-landmarks.js'; // 巨岩、獸骨、鹽田、魚市、涼亭、水口、樓層邊緣
-import { SITE_COLLIDERS, CASTLE, BASTIONS, CLIFF_DECKS, chineCap } from './map-sites.js';
+import { SITE_COLLIDERS as MAP_COLLIDERS, CASTLE, BASTIONS, CLIFF_DECKS, chineCap } from './map-sites.js';
+import { FIELD_SITE_COLLIDERS } from './field-sites.js'; // 城外、郊外、野外地標的實心大件
 import { buildTribula, inTribulaWalkable, TRIBULA_COLLIDERS, TRIBULA_RUMOURS, createTribulaRecord } from './tribula.js'; // Tribula 非安全區村落＋傳聞事件
 import { buildWaystation, inWaystationWalkable, WAYSTATION_CIRCLE_COLLIDERS, WAYSTATION_BOX_COLLIDERS, DISCOVERY_POINTS, createDiscoveryRecord } from './waystation.js'; // 山路驛站：舊遠景聚落轉生活功能區＋探索發現紀錄
 import { buildBudHares } from './bud-hare.js'; // 芽角兔（生物庫試接包，懶載入）
@@ -662,7 +665,7 @@ import { CELLAR, ESTATES, ESTATE_COLLIDERS, cellarBlocked, buildEstates, buildCe
 let cell = null; // 目前所在室內場景：null（戶外）／'hall' 賭場大廳／'arena' 地下鬥技場／'cellar' 酒窖；hallInside 恆等於 Boolean(cell)
 import { PIAZZA_COLLIDERS, buildPiazza, voluptaMaterials } from './volupta-piazza.js'; import { buildPalazzi, dressCasino } from './volupta-palazzi.js'; // 沃爾普塔地面：大理石廣場、貴族府邸、賭場立面
 import { buildCoast, cutCove, COAST_BOXES, COAST_CIRCLES } from './volupta-coast.js'; // 南灣護岸、石橋、古堡、海防砲台
-import { buildWhiteCliffs } from './white-cliffs.js'; // 西南岸白堊崖：白面、燧石帶、草帽
+import { buildWhiteCliffs } from './white-cliffs.js'; // 西南岸白堊崖：水平地層、出簷凹槽、崩積裙落石
 import { buildLeisure } from './volupta-leisure.js'; // 沃爾普塔：馬場、聖堂、劇場、咖啡館、提燈小屋
 import { LEISURE_BOXES, LEISURE_CIRCLES, HIPPO, CHURCH, THEATRE, CAFE, HUT, HORSES } from './leisure-data.js';
 import { buildMegastructure } from './megastructure.js'; // 萊克西奧行政巨構：連接城區與山城主堡
@@ -674,7 +677,7 @@ import { buildSignposts, buildStreetStandIns, SIGN_COLLIDERS } from './wayfindin
 import { createStagedMount } from './staged-mount.js'; // 首幀分批進場
 import { makePatinaNoise, createPatina } from './world-patina.js'; import { SALT } from './map-sites.js'; import { createSeaOptics } from './sea-optics.js'; import { PAINT_SIZE, upgradePaint } from './hand-painted.js'; // 風化與暖光池、海岸水面、高清手繪貼圖
 import { installGroundMist } from './ground-mist.js'; // 貼地霧層
-import { buildCliffWalk, CLIFF_BOXES, CLIFF_CIRCLES, TIDE_POOLS } from './cliff-walk.js'; // 白崖步道、觀景台、燈塔、海蝕柱、潮池
+import { buildCliffWalk, CLIFF_BOXES, CLIFF_CIRCLES, TIDE_POOLS } from './cliff-walk.js'; // 白崖步道、觀景台、燈塔、潮池
 import { initSharedProps } from './shared-props.js';
 import { mergeSiblings, collapseGroups, createDistanceGate, instanceRigs } from './perf-batch.js';
 import { createOutdoorLod, useShadowStandIn } from './outdoor-lod.js';
@@ -963,7 +966,7 @@ buildLifeProps(THREE, scene, createGeometryBaker); // 生活小物：窗框／�
 // 地形場：脊線→排水→沉積→裂縫，heightAt 單一真相源；核心台地壓平不動玩法。
 bootMarks.mark('buildTerrain-start');
 const terrainFx = buildTerrain(THREE, scene, {
-  eco: liteGeo, surfaceAt: worldHeight.terrainMeshAt, groundAt: worldHeight.heightAt, rimNormals: worldHeight.rimNormals,
+  eco: liteGeo, surfaceAt: worldHeight.terrainMeshAt, groundAt: worldHeight.heightAt, standAt: worldHeight.surfaceAt, rimNormals: worldHeight.rimNormals, grid: worldHeight.sheets.main,
   debugField: new URLSearchParams(location.search).get('terrain'),
 });
 bootMarks.mark('buildTerrain-end');
@@ -977,6 +980,7 @@ const eastLand = buildEastLand(THREE, scene, worldHeight, { eco: liteGeo });
 const lectioCity = buildLectio(THREE, scene, { mat, buildPortal, surfaceAt: worldHeight.surfaceAt, eco: liteGeo });
 const outskirts = buildOutskirts(THREE, scene, worldHeight, { mat });
 const landmarks = buildMapLandmarks(THREE, scene, worldHeight, { eco: liteGeo });
+const SITE_COLLIDERS = [...MAP_COLLIDERS, ...FIELD_SITE_COLLIDERS];
 const eastBlocked = collisionGrid([...ESTATE_COLLIDERS, ...CLIFF_BOXES, ...COAST_BOXES, ...LECTIO_COLLIDERS, ...OUTSKIRT_COLLIDERS, ...SITE_COLLIDERS.filter((c) => c.r === undefined)], [...eastLand.plants.trunks, ...SITE_COLLIDERS.filter((c) => c.r !== undefined), ...COAST_CIRCLES, ...CLIFF_CIRCLES]); // 城牆房屋＋樹幹，分格查詢
 bootMarks.mark('eastLand-end');
 // 探索最小驗證：觀景石碑常駐（站位提示），情報金菱點亮前隱藏（地圖無圖標、場景無標記、不可互動）。
@@ -1021,8 +1025,8 @@ const grounding = buildGroundingDetails(THREE, mat, mesh, scene, createGeometryB
 const backdrop = buildAegeanBackdrop(THREE, scene, { eco: liteGeo, heightAt: cachedTerrainHeightAt }); // world-map 遠景：迷宮塔／樹宮／特里布拉／萊克西奧／草原丘陵（可玩區外、零碰撞；道路分段貼地）
 backdrop.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); }); // 遠景 LOD：靜態矩陣不逐幀更新
 let distant = { setHaze() {}, stats: { calls: 0, tris: 0 } };
-fetch('./blockout.json').then((r) => r.json()).catch(() => null).then((blockout) => {
-  distant = buildDistant(THREE, scene, { eco: liteGeo, ridges: !ecoMode, blockout, heightAt: worldHeight.heightAt });
+Promise.resolve().then(() => { // 西北林帶依地形高度生成，不再另讀 blockout.json 的樹點
+  distant = buildDistant(THREE, scene, { eco: liteGeo, ridges: !ecoMode, heightAt: worldHeight.heightAt, surfaceAt: worldHeight.surfaceAt });
   distant.setHaze(scene.fog.color);
 });
 const budHares = buildBudHares(scene, { eco: ecoMode, heightAt: cachedTerrainHeightAt, onModel: (g) => { if (liteGeo) { g.traverse((o) => { o.castShadow = false; }); glbGate.add(g, 20); } } }); // 芽角兔 2 隻懶載入，eco 不載
@@ -1158,7 +1162,7 @@ const palazzi = buildPalazzi(THREE, scene, voluptaMats, [...terrainFx.densityPla
 const casinoDress = dressCasino(THREE, scene, voluptaMats, { eco: liteGeo });
 const estates = buildEstates(THREE, scene, voluptaMats, worldHeight, { eco: liteGeo });
 const coast = buildCoast(THREE, scene, voluptaMats, worldHeight, { eco: liteGeo });
-const whiteCliffs = buildWhiteCliffs(THREE, scene, { eco: liteGeo, cap: chineCap });
+const whiteCliffs = buildWhiteCliffs(THREE, scene, { eco: liteGeo, cap: chineCap, heightAt: worldHeight.surfaceAt });
 const leisure = buildLeisure(THREE, scene, voluptaMats, worldHeight, { eco: liteGeo });
 const megastructure = buildMegastructure(THREE, scene, worldHeight, { eco: liteGeo });
 const cliffWalk = buildCliffWalk(THREE, scene, worldHeight, { eco: liteGeo });
@@ -1483,7 +1487,7 @@ function hintMapBoundary() { // 地圖外圍邊界 (r113)：撞界提示，4 秒
   const now = performance.now();
   if (now - boundaryHintAt < 4000) return;
   boundaryHintAt = now;
-  setStatus('🧭 前面的區域，以後再來探索吧！（東門走商隊大道到萊克西奧；沿海岸走到港區山城；西岸順風路與北側逆風路都通迷宮塔，非安全區）');
+  setStatus('🧭 前面的區域，以後再來探索吧！（東門走商隊大道到萊克西奧；沿海岸走到港區山城；順風路與逆風路在巨岩小徑登山口會合，上西北山肩到迷宮塔；白崖以西是骸骨草原，都不在安全圈內）');
 }
 function exploreBlocked(x, z) {
   if (inTower) { // 護欄內活動，不出塔頂面
@@ -3169,7 +3173,7 @@ function nearestInteract() {
         spot(THEATRE.x + 1, THEATRE.z, 3.2, '🎭 坐下看一場 / Watch the show', say('🎭', '半月劇場：舞步每八拍換一次方向，從不更動。旁邊的老觀眾說，看人先看腳，下一步早就寫在前一步裡。', 587));
         spot(CAFE.x - 7.4, CAFE.z, 3.4, '☕ 聽隔壁桌聊天 / Overhear the next table', say('☕', '鹽風咖啡館：隔壁桌說，鬥技場老手落後時一定先搶中線，被逼到牆邊就會放掉外側。', 494));
         spot(HUT.x + 1, HUT.z + 2, 3, '🏮 提燈小屋 / The lantern hut', say('🏮', '落潮先生的小屋：漁網補到一半，燈還亮著。退潮後他才回來，白天去賭場門口找他。', 294));
-        const D = CLIFF_DECKS; spot(D[0].x, D[0].z, 3.4, '🔭 白崖觀景台 / White Cliff lookout', say('🔭', '白崖觀景台：東邊看得到岬角古堡與三座砲台，再過去是港區山城。崖緣有護欄，要下海灘請走西溪旁的小徑。', 523)); spot(D[1].x, D[1].z, 3, '🔭 東觀景台 / East lookout', say('🔭', '東觀景台：腳下是西砲台，正對沃爾普塔港灣。海蝕柱原本和這道崖連在一起。', 523));
+        const D = CLIFF_DECKS; spot(D[0].x, D[0].z, 3.4, '🔭 白崖觀景台 / White Cliff lookout', say('🔭', '白崖觀景台：東邊看得到岬角古堡與三座砲台，再過去是港區山城。崖緣有護欄，要下海灘請走西溪旁的小徑。', 523)); spot(D[1].x, D[1].z, 3, '🔭 東觀景台 / East lookout', say('🔭', '東觀景台：腳下是西砲台，正對沃爾普塔港灣。崖腳那排碎石坡，是崖面一塊塊崩下來堆成的。', 523));
         spot(-150, 106.8, 2.8, '💡 看燈塔 / Inspect the lighthouse', say('💡', '白崖燈塔：守燈人的木牌寫著「兩道藍環對齊，就是安全水道」。', 349)); spot(TIDE_POOLS[0][0], TIDE_POOLS[0][1], 2.6, '🦀 看潮池 / Look into the tide pool', say('🦀', '潮池：海星貼在石縫，小蟹躲在海葵下。水面一起波紋，就是下一道浪要進來了。', 698));
         const L = MEGA_LIFTS; spot(L.low.x, L.low.z - 1.6, 2.6, '🛗 斜行升降梯：上觀景台 / Inclined lift: up', () => teleportTo(L.high.x - 2.2, L.high.z, 0, '🛗 已到行政巨構觀景台'));
         if (feet > MEGA.yC - 2 && feet < MEGA.yC + 3) { spot(L.high.x, L.high.z, 2.4, '🛗 斜行升降梯：下基座廣場 / Inclined lift: down', () => teleportTo(L.low.x, L.low.z - 2.4, Math.PI, '🛗 已到基座廣場')); spot(MEGA.x - 6, -34, 3, '🔭 望萊克西奧 / View of Lectio', say('🔭', '觀景台北面：轉移門、鐘塔與平原路連成一線。回頭往南，石階切穿北崖，盡頭就是山城主堡。', 523)); }
@@ -3948,6 +3952,14 @@ if (proofView) {
     v11: { pos: [299, 44, 139], target: [299, 26, 59] }, // 天階三段高差
     v20: { pos: [281, 63, -4], target: [286, 46, 29] }, // 山城觀景點望巷尾情報方向
     v21: { pos: [299, 62, 45], target: [282, 50, 29] }, // 情報巷尾（階梯巷末端）
+    v30: { pos: [-240, 24, 112], target: [-268, 17, 128] },  // 骸骨草原（白崖西延段的平坦崖頂）
+    v31: { pos: [-34, 22, -152], target: [-170, 62, -262] }, // 迷宮塔山肩與雪線遠景（樹宮在前景低處）
+    v32: { pos: [60, 330, 130], target: [-130, 0, -130] },   // 西半部總覽（東南安全圈→西北高山）
+    v33: { pos: [-121, 12.5, -166], target: [-176, 24, -206] }, // 登山路（登山口→山肩塔門）
+    v34: { pos: [-99, 2, -8], target: [-170, 44, -250] },    // 主城西緣地面視角望西北雪峰
+    v35: { pos: [-60, 20, -222], target: [-100, 9, -251] },  // 平原河分流點（扇頂）
+    v36: { pos: [-232, 24, 196], target: [-226, 8, 140] },   // 白崖西段地層與崩積裙
+    v37: { pos: [-200, 7, -26], target: [-224, 3, -56] },    // 西灣渡口（踏石過西南支）
     v12: { pos: [-72, 26, -66], target: [-108, 4, -100] },  // Tribula 村口鳥瞰
     v13: { pos: [-88, 5.5, -92], target: [-120, 7, -106] }, // Tribula 主巷望教堂
     v14: { pos: [-96, 7, -84], target: [-122, 8, -107], night: true }, // Tribula 夜晚

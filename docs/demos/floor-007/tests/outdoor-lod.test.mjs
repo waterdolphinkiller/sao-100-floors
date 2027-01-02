@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { detectPerfTier } from '../perf-tier.js';
 import { quadrants } from '../style-kit.js';
-import { OUTDOOR_ZONES, SCATTER_ROOTS, LOD, isFar, lodLevel, countAtLeast, splitCells, zoneDistance } from '../outdoor-lod.js';
+import { OUTDOOR_ZONES, SCATTER_ROOTS, LOD, isFar, lodLevel, countAtLeast, splitCells, inWild, zoneDistance, createOutdoorLod } from '../outdoor-lod.js';
 
 let failed = 0; const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${d}`); };
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -25,6 +25,9 @@ check('級距遞增', LOD.levels.every(([d, r], i, a) => !i || (d > a[i - 1][0] 
 check('依尺寸取前 n 件', countAtLeast([3, 2, 1, .5], 1) === 3 && countAtLeast([], 1) === 0 && countAtLeast([.1], 1) === 0);
 const cells = splitCells([[0, 0], [1, 1], [500, 0], [-1, 0]], 100);
 check('切格不漏件不重複', cells.length === 3 && cells.flat().sort().join() === '0,1,2,3');
+const sparse = splitCells([[0, 0], [1, 1], [2, 2], [150, 0], [500, 0], [501, 0]], 100, 2);
+check('稀疏格併到最近的格', sparse.length === 2 && sparse.flat().sort().join() === '0,1,2,3,4,5' && sparse.some((c) => c.length === 4 && c.includes(3)));
+check('西北郊野整片一格', splitCells([[-150, 0], [-320, -200], [0, -250], [0, 0]], 100, 0, inWild).length === 2);
 const its = [[0, 0], [10, 0], [0, 10], [10, 10], [9, 9]].map(([x, z]) => ({ p: [x, 0, z] })), quad = quadrants(its)(its);
 check('細雕四區不漏件不重複', quad.map(([, l]) => l.length).join() === '1,1,1,2' && new Set(quad.flatMap(([, l]) => l)).size === its.length);
 const zone = (id) => OUTDOOR_ZONES.find((z) => z.id === id);
@@ -44,5 +47,14 @@ const acc = JSON.parse(read('acceptance.json'));
 check('手機三角面上限', acc.budgets.phone.triangles === 650000 && acc.budgets.phone.draw_calls === 800);
 check('四個必拍視角', ['lectio-mega', 'southwest-port', 'volupta-outdoor', 'tribula-palace'].every((n) => acc.views.some((v) => v.name === n)));
 check('沒有視角放寬手機上限', acc.views.every((v) => (v.budgets?.phone?.triangles ?? 650000) <= 650000));
+
+// 5. 散布很廣的批次逐件判距離：近的全留、遠的小件收掉，走回來要完整還原
+const THREE = await import('../../floor-041/three.module.min.js'), scene = new THREE.Scene(), root = new THREE.Group(); root.name = 'map-landmarks'; scene.add(root);
+const wide = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial(), 200), dm = new THREE.Object3D();
+for (let i = 0; i < 200; i++) { dm.position.set(-400 + i * 1.3, 0, 0); dm.scale.setScalar(i % 20 ? .5 : 6); dm.updateMatrix(); wide.setMatrixAt(i, dm.matrix); } wide.name = 'kit-ball'; root.add(wide);
+const lod = createOutdoorLod(THREE, scene), at = (x) => { lod.update({ position: new THREE.Vector3(x, 2, 0) }); const xs = [], e = new THREE.Matrix4(); for (const m of root.children) if (m.visible) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, e); xs.push(e.elements[12]); } return xs; };
+const west = at(-400), east = at(-142), back = at(-400), nearAll = (xs, x) => Array.from({ length: 200 }, (_, i) => -400 + i * 1.3).filter((q) => Math.abs(q - x) < 40).every((q) => xs.some((r) => Math.abs(r - q) < .01));
+check('大範圍批次：近處全留、遠處只留大件', west.length < 120 && nearAll(west, -400) && nearAll(east, -142) && west.filter((x) => x > -200).length === 2, `${west.length}／200`);
+check('大範圍批次：走回來近處還原、不重複', nearAll(back, -400) && new Set(back).size === back.length && Math.abs(back.length - west.length) <= 12, `${back.length}`); // 遲滯帶內可能差幾件
 
 console.log(failed ? `${failed} FAILED` : 'ALL OK'); process.exit(failed ? 1 : 0);

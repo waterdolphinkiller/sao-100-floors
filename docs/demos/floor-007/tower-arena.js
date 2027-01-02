@@ -6,8 +6,9 @@
 // provisional（規格未給數字，待補進 boss.md／environment.yaml）：
 // 水霧持續 5 秒、水溝 6 HP/s、減速倍率 0.6。
 
+import { TOWER_BASE } from './relocation.js';
 export const TOWER_TOP = {
-  x: -150, z: -30, floorY: 43, // 與 TOWER_SPEC.arenaFloorY 一致（測試斷言）
+  x: TOWER_BASE.x, z: TOWER_BASE.z, floorY: TOWER_BASE.y + 43, // 與 TOWER_SPEC.arenaFloorY 一致（測試斷言）；2027-01-02 塔搬上西北山肩，塔基 y38
   floorR: 19, railR: 18.55, moatIn: 16.2, bossR: 15.2,
   pillars: [45, 135, 225, 315].map((deg) => {
     const a = deg * Math.PI / 180;

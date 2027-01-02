@@ -16,6 +16,12 @@ export function addGroundDetail(THREE, material, { key = 'ground' } = {}) {
         vGroundN = normalize(mat3(modelMatrix) * normal);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
+      // 空氣透視：高處霧較薄，遠看雪峰仍讀得出岩與雪的分界；低處維持場景霧
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+        { float keep = gl_FragColor.a; vec3 lit = gl_FragColor.rgb;
+        #include <fog_fragment>
+        gl_FragColor = vec4(mix(gl_FragColor.rgb, lit, 0.62 * smoothstep(34.0, 120.0, vGroundP.y)), keep); }
+        #endif`)
       .replace('#include <common>', `#include <common>
         varying vec3 vGroundP;
         varying vec3 vGroundN;
@@ -37,10 +43,15 @@ export function addGroundDetail(THREE, material, { key = 'ground' } = {}) {
           diffuseColor.rgb *= mix(1.0, 0.76 + 0.46 * grain, near);
           // 陡坡：露出乾白石灰岩，層理沿等高線走（沉積岩層近水平）
           float rock = smoothstep(0.20, 0.42, slope + (gNoise(vGroundP.xz * 0.6) - 0.5) * 0.10);
-          float bed = vGroundP.y * 1.25 + gNoise(vGroundP.xz * 0.07) * 3.2;
-          float layer = 0.5 + 0.5 * sin(bed) * 0.7 + 0.15 * sin(bed * 2.7 + 1.1);
+          float alp = smoothstep(-140.0, -190.0, vGroundP.z) * smoothstep(110.0, 40.0, vGroundP.x) * smoothstep(9.0, 20.0, vGroundP.y); // 西北山地：層理較厚、岩色較深，與雪和海岸白崖分得開
+          float bed = vGroundP.y * mix(1.25, 0.62, alp) + gNoise(vGroundP.xz * mix(0.07, 0.03, alp)) * mix(3.2, 5.0, alp);
+          float layer = 0.5 + (0.5 * sin(bed) * 0.7 + 0.15 * sin(bed * 2.7 + 1.1)) * mix(1.0, 0.72, alp);
           float crack = smoothstep(0.62, 0.82, gNoise(vec2((vGroundP.x + vGroundP.z) * 0.72, vGroundP.y * 0.33)));
           vec3 rockCol = mix(vec3(0.47, 0.445, 0.395), vec3(0.76, 0.735, 0.67), layer) * (1.0 - 0.26 * crack);
+          // 西北高山：裸岩比海岸石灰岩深，雪線以上讓頂點色的雪露出來，只有近乎直立的壁面才見岩
+          float high = smoothstep(46.0, 74.0, vGroundP.y), snowy = smoothstep(80.0, 92.0, vGroundP.y);
+          rockCol *= mix(vec3(1.0), mix(vec3(0.70, 0.67, 0.62), vec3(0.60, 0.60, 0.62), high), alp);
+          rock *= 1.0 - snowy * (1.0 - smoothstep(0.50, 0.66, slope) * 0.75);
           diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rock * 0.86 * step(-0.3, vGroundP.y));
           // 水線：濕沙濕岩變暗、變亮滑
           gWet = 1.0 - smoothstep(-0.12, 0.42, vGroundP.y + (macro - 0.5) * 0.35);
@@ -49,6 +60,6 @@ export function addGroundDetail(THREE, material, { key = 'ground' } = {}) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.38, gWet * 0.8);`);
   };
-  material.customProgramCacheKey = () => `floor007-${key}-detail-v2|${prevKey ?? ''}`;
+  material.customProgramCacheKey = () => `floor007-${key}-detail-v4|${prevKey ?? ''}`;
   return material;
 }

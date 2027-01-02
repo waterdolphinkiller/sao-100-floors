@@ -30,9 +30,24 @@ map_space:
     - {id: salt-pans, name_zh: "港灣鹽田", pos: [-60, 0.4, 104], zone_tag: harbour}
     - {id: windmill-terrace, name_zh: "風車台", pos: [165, 7, -150], zone_tag: road, note: "城西河岸三座磨坊"}
     - {id: saddle-pass, name_zh: "鞍部山口", pos: [-126, 3, -70], zone_tag: hostile}
-    - {id: skeleton-prairie, name_zh: "骸骨草原", pos: [-119, 0.7, -24], zone_tag: hostile, note: "逆風路穿過肋骨，頭骨在兩路交會點"}
-    - {id: shaking-rocks, name_zh: "搖晃巨岩之森", pos: [-86, 3, -132], zone_tag: hostile}
-    - {id: boundary-spring, name_zh: "邊界泉源", pos: [212, 12, -350], zone_tag: landmark, note: "平原河源頭；岩壁不可攀"}
+    - {id: skeleton-prairie, name_zh: "骸骨草原", pos: [-264.6, 16.5, 137.7], zone_tag: hostile, note: "白崖西延段的平坦崖頂（高難刷怪區，標記見 spawn-zones.json）；頭骨在南、肋骨往北，由燈塔一帶崖頂步道或西谷徑步行可達"}
+    - {id: labyrinth-tower, name_zh: "迷宮塔", pos: [-151, 38, -220], zone_tag: hostile, note: "樹宮西北的高山山肩（塔基 y38、塔頂戰場 y81）；主峰約 165m 與 84m 以上積雪帶是遠景、不可到達"}
+    - {id: tower-trailhead, name_zh: "登山口", pos: [-126, 9.4, -172.2], zone_tag: hostile, note: "巨岩小徑上，順風／逆風兩路在此會合，登山路上山到塔門"}
+    - {id: shaking-rocks, name_zh: "搖晃巨岩之森", pos: [-112, 9, -172], zone_tag: hostile}
+    # 城外／郊外／野外地標（field-sites.js）：無人設施與地貌點，不設村莊
+    - {id: site-bend-fields, name_zh: "西灣農田", pos: [-150, 2.4, -11], zone_tag: road, note: "城外近郊・難度低；麥田與石田埂；接 ford"}
+    - {id: site-ridge-orchard, name_zh: "逆風果園", pos: [14, 10.9, -143], zone_tag: road, note: "城外近郊・難度低；成行橄欖與工具棚；接 headwind"}
+    - {id: site-east-sluice, name_zh: "城東水閘", pos: [165, 2.2, -21], zone_tag: road, note: "城外近郊・難度低；攔水堰、閘門與暗渠口；接 caravan"}
+    - {id: site-hill-pasture, name_zh: "草原牧場", pos: [46, 9.9, -192], zone_tag: hostile, note: "郊外・難度中；木柵欄、飲水槽與草堆；接 verdia"}
+    - {id: site-riverside-shelter, name_zh: "河岸休憩棚", pos: [88, 8.6, -204], zone_tag: hostile, note: "郊外・難度中；四柱涼棚與長凳；接 verdia"}
+    - {id: site-west-ford, name_zh: "西灣渡口", pos: [-205, 2.6, -33], zone_tag: hostile, note: "郊外・難度中；踏石與繫船樁；接 ford"}
+    - {id: site-river-bend, name_zh: "西谷河灣", pos: [-231, 2.8, 2], zone_tag: hostile, note: "郊外・難度中；礫石灘與擱淺漂木；接 westvalley"}
+    - {id: site-wood-clearing, name_zh: "林緣空地", pos: [-26, 10.9, -202], zone_tag: hostile, note: "郊外・難度中；樹樁圍成的空地；接 verdia"}
+    - {id: site-river-fork, name_zh: "分流點", pos: [-73, 10.8, -239], zone_tag: hostile, note: "野外・難度高；分水尖礫石洲與水位標；接 north-bank"}
+    - {id: site-herb-markers, name_zh: "北岸採集標記", pos: [20, 10.3, -256], zone_tag: hostile, note: "野外・難度高；綁布條的採集樁；接 north-bank"}
+    - {id: site-old-quarry, name_zh: "舊礦口", pos: [-236, 14.9, -159], zone_tag: hostile, note: "野外・難度高；封木條的坑口與廢石堆；接 quarry"}
+    - {id: site-west-outcrop, name_zh: "採石場外圍", pos: [-271, 8.1, -113], zone_tag: hostile, note: "野外・難度高；切割過的石塊與石階；接 quarry"}
+    - {id: boundary-spring, name_zh: "邊界泉源", pos: [212, 12, -350], zone_tag: landmark, note: "平原河北側支流的水口；岩壁不可攀（主源流在西北雪山）"}
   edges:
     - {from: spawn-boardwalk, to: arena, mode: walk}
     - {from: arena, to: volputa-casino, mode: walk, note: "南北通道，入口淨空"}
@@ -41,16 +56,20 @@ map_space:
     - {from: lectio, to: harbour-hill, mode: walk, note: "縱貫路，出南門"}
     - {from: arena, to: harbour-hill, mode: walk, note: "濱海路，主城東南口 77,55 起，過河口橋"}
     - {from: arena, to: caravan-pavilion, mode: walk, note: "商隊大道，主城東口 92,-7 起，過河接縱貫路"}
-    - {from: arena, to: skeleton-prairie, mode: walk, note: "順風之路西段，沿西岸低地"}
-    - {from: caravan-pavilion, to: skeleton-prairie, mode: walk, note: "逆風之路，由山路驛站翻北側山脊（最高約 20m）經特里布拉、鞍部"}
+    - {from: arena, to: tower-trailhead, mode: walk, note: "順風之路西段沿西岸低地，接逆風之路南段北上經鞍部、特里布拉到登山口"}
+    - {from: caravan-pavilion, to: tower-trailhead, mode: walk, note: "逆風之路，由山路驛站翻北側山脊（最高約 20m）經特里布拉、巨岩小徑"}
+    - {from: tower-trailhead, to: labyrinth-tower, mode: walk, note: "迷宮塔登山路：沿塔座支稜等高線緩升、沖溝旁折返一次到塔門（約 177m、爬升約 28.6m、平均坡度 16%）；塔頂戰場由 Boss 入口進場"}
+    - {from: salt-pans, to: skeleton-prairie, mode: walk, note: "支線高難區：鹽田西側上白崖崖頂步道，經燈塔一帶往西，台面直接接上崖頂草原"}
+    - {from: tower-trailhead, to: skeleton-prairie, mode: walk, note: "西谷徑：沿平原河西南支右岸南下，經舊礦徑與西灣渡口的岔口上崖頂"}
+    - {from: tower-trailhead, to: windmill-terrace, mode: walk, note: "草原河岸步道：樹宮南側接東南支左岸，經牧場、休憩棚到風車台；北岸林緣徑以踏石渡口成環"}
     - {from: teleport-gate, to: lectio-portal, mode: teleport}
     - {from: main-port, to: harbour-hill-port, mode: ferry}
 east_plain: # 地理與水文（east-plain.js 為單一真相；尺寸為本層自訂，非原作資料）
   sea_level_m: -0.38
   slope: "山前沖積平原向南緩降約 3%，近岸 15m 為沙灘"
-  river: "北方山口南流入海；水位沿程只降不升，河面半寬 5.2m，河心深約 1m，可涉水但變慢"
-  roads: [{id: lectio, name_zh: 平原路}, {id: south, name_zh: 縱貫路}, {id: coast, name_zh: 濱海路}, {id: caravan, name_zh: 商隊大道}, {id: north, name_zh: 北路}, {id: headwind, name_zh: 逆風之路}, {id: saddle, name_zh: 逆風之路南段}, {id: fairwest, name_zh: 順風之路西段}, {id: boulder, name_zh: 巨岩小徑}]
-  brook: "西溪：特里布拉南側泉眼 → 骸骨草原東側 → 西南海，水面只降不升；順風路以石涵洞跨過"
+  river: "平原河：源自西北雪山融雪溪，山前扇頂分流成東南支、西南支（river-branches.js）；東南支匯入既有河槽南流入海，北方山口改為支流；水位沿程只降不升，河面半寬 5.2m，河心深約 1m，可涉水但變慢"
+  roads: [{id: lectio, name_zh: 平原路}, {id: south, name_zh: 縱貫路}, {id: coast, name_zh: 濱海路}, {id: caravan, name_zh: 商隊大道}, {id: north, name_zh: 北路}, {id: headwind, name_zh: 逆風之路}, {id: saddle, name_zh: 逆風之路南段}, {id: fairwest, name_zh: 順風之路西段}, {id: boulder, name_zh: 巨岩小徑}, {id: summit, name_zh: 迷宮塔登山路}, {id: westvalley, name_zh: 西谷徑}, {id: ford, name_zh: 西灣渡口}, {id: verdia, name_zh: 草原河岸步道}, {id: north-bank, name_zh: 北岸林緣徑}, {id: quarry, name_zh: 舊礦徑}, {id: clifftop, name_zh: 白崖西段步道}]
+  brook: "西溪：特里布拉南側泉眼 → 與平原河西南支匯流 → 白崖沖溝 → 西南海，水面只降不升；順風路以石涵洞跨過"
   floor_rim: "圓心 (8,-167)、半徑 490m；海止於白石堤與鋼鐵護欄，外側為雲海"
   materials: "岩石一律乾白石灰岩；城牆、擋土牆、橋用白灰石，不用沙色石牆"
   walk_rules: {step_up_m: 0.42, max_grade: 1.2, fall_when_drop_over_m: 0.38, wade_limit_m: 1.15}

@@ -4,12 +4,14 @@
 // 可玩核心區（競技場／廣場／賭場台地）由沉積場壓平，不動玩法與碰撞假設。
 
 export const TERRAIN_SEED = 'f007-aegean01';
-import { siteClear, coveInside } from './map-sites.js';
-import { eastRoadInfo } from './east-plain.js'; // 平原路／濱海路切山、避散佈（單向依賴，無循環）
+import { siteClear, coveInside, inTreePalaceBand } from './map-sites.js';
+import { createLodGrid, MAIN_GRID } from './terrain-grid.js';
+import { eastRoadInfo, riverInfo } from './east-plain.js'; // 平原路／濱海路切山、避散佈（單向依賴，無循環）
 import { tribulaPathInfo } from './tribula.js';
 import { addGroundDetail } from './ground-detail.js';
 import { groundTint } from './ground-tint.js';
-import { waystationBranchInfo } from './waystation.js'; // 驛站支路切山/避散佈
+import { waystationBranchInfo } from './waystation.js';
+import { alpineTint, alpinePalette, nwPlantable } from './relocation.js'; // 西北山地：植被、岩、雪分帶
 
 // P0 必填控制欄位（寫死數字）
 export const TERRAIN_PARAMS = {
@@ -95,10 +97,10 @@ function distToPolyline(x, z, line) {
 // core 半徑依建築實際範圍（萊克西奧環屋 r26＋屋半寬、特里布拉屋群約 22×20），
 // blend 依高差放寬，避免切出垂直崖面。台地只改高度場，建築仍零碰撞、不可達。
 export const LANDMARK_PADS = [
-  { id: 'labyrinth_tower', x: -150, z: -30, core: 20, blend: 26, y: -0.15 },
+  // 迷宮塔已搬上西北山肩（relocation.js TOWER_BASE），塔基整地在 relocationLand，不再在此壓台地
   { id: 'lexio', x: 255, z: -150, core: 34, blend: 28, y: -0.15 },
   { id: 'tribra_village', x: -107, z: -98, core: 17, blend: 34, y: -0.15 },
-  { id: 'harin_tree_palace', x: -60, z: -150, core: 16, blend: 32, y: -0.15 },
+  { id: 'old_north_spur', x: -60, z: -150, core: 16, blend: 32, y: -0.15 }, // 樹宮舊址的整平墊：樹宮已外移（relocation.js），這裡留著把舊高度場的殘丘壓平，讓扇面接手
 ];
 
 // 佈局單一真相源（建模／碰撞／layout-audit 共用，避免測試硬寫漂移）
@@ -293,16 +295,16 @@ export function createTerrainField(seed = TERRAIN_SEED) {
 // ---- Three.js 建構（scatter 全 InstancedMesh）----
 // surfaceAt：本面片頂點高；groundAt：散佈物落地高（皆由 world-height.js 提供，未傳則用主地形）。
 // 取樣與篩選仍讀主地形場，種子序列與散佈位置不變，只改落地高度。
-export function buildTerrain(THREE, scene, { eco = false, debugField = null, surfaceAt = null, groundAt = null, rimNormals = null } = {}) {
+export function buildTerrain(THREE, scene, { eco = false, debugField = null, surfaceAt = null, groundAt = null, standAt = null, rimNormals = null, grid = null } = {}) {
   const field = createTerrainField(TERRAIN_SEED);
-  const grounded = (x, z, f) => (groundAt ? { ...f, height: groundAt(x, z, f.height) } : f);
+  const grounded = (x, z, f) => (groundAt ? { ...f, height: standAt && Math.hypot(x, z) > 113 ? standAt(x, z) : groundAt(x, z, f.height) } : f); // 城外落腳讀看得到的網格，不讀解析函式：坡上不浮
   const group = new THREE.Group();
   group.name = 'terrain-f007';
   scene.add(group);
 
-  const SIZE = 360, SEG = eco ? 80 : 128;
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  geo.rotateX(-Math.PI / 2);
+  // 畫面與走路同一份非均勻格網（terrain-grid.js）：近景維持 2.8125m（eco 4.5m），西北遠景與不可達山體放寬，面數不因擴圖增加
+  const geo = new THREE.BufferGeometry(), mesh = (grid ?? createLodGrid(eco ? MAIN_GRID.eco : MAIN_GRID.full, field.heightAt, () => (eco ? 2 : 1))).build();
+  geo.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3)); geo.setIndex(new THREE.BufferAttribute(mesh.indices, 1)); geo.computeVertexNormals();
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const moistureAttr = new Float32Array(pos.count);
@@ -311,11 +313,10 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
     wetSand = new THREE.Color(0x8a7350), beachC = new THREE.Color(0xe8d9b0), under = new THREE.Color(0x7d9a8e);
 
   const COVE = { dry: new THREE.Color(0xefe7d3), wet: new THREE.Color(0xc4b391), under: new THREE.Color(0x9fc9c0) };
-  const tint = groundTint(THREE), outer = new THREE.Color();
+  const tint = groundTint(THREE), outer = new THREE.Color(), ALP = alpinePalette(THREE), nor = geo.attributes.normal;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const f = field.fieldsAt(x, z);
-    pos.setY(i, surfaceAt ? surfaceAt(x, z, f.height) : f.height);
     moistureAttr[i] = f.moisture;
     if (debugField) {
       const v = clamp01(f[debugField] ?? 0);
@@ -351,11 +352,12 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
         smoothstep(1.2, .3, f.height) * smoothstep(-4, -1, pos.getY(i)) * smoothstep(124, 136, r), smoothstep(128, 144, -z) * smoothstep(80, 96, x)) * smoothstep(112, 124, r) : 0;
       if (k > 0) c.lerp(tint(outer, x, z, pos.getY(i)), k);
     }
+    if (!debugField && x < 178 && z < 92) { const ny = Math.max(.2, nor.getY(i)); alpineTint(c, ALP, x, z, pos.getY(i), Math.sqrt(1 - ny * ny) / ny, eastRoadInfo(x, z).d, riverInfo(x, z).d); }
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aMoisture', new THREE.BufferAttribute(moistureAttr, 1));
-  geo.computeVertexNormals(); rimNormals?.(geo, 'main');
+  rimNormals?.(geo, 'main');
 
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   terrainMat.onBeforeCompile = (shader) => {
@@ -381,7 +383,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
 
   // 東部平原與海邊由 east-scenery.js 佈置；這裡只留主島範圍，也不壓到道路。
   // 先照原序抽樣再過濾，主島上的既有物件位置不變。
-  const onMain = (p) => !groundAt || ((Math.hypot(p.x, p.z) < 118 || p.x < 84) && eastRoadInfo(p.x, p.z).d > 4.4 && siteClear(p.x, p.z));
+  const onMain = (p) => !groundAt || ((Math.hypot(p.x, p.z) < 118 || p.x < 84) && eastRoadInfo(p.x, p.z).d > 4.4 && riverInfo(p.x, p.z).d > 7 && siteClear(p.x, p.z) && !inTreePalaceBand(p.x, p.z, 1) && nwPlantable(p.x, p.z, (x, z) => groundAt(x, z, 0)));
   function sample(count, accept) {
     const pts = [];
     let guard = count * 60;
@@ -1039,7 +1041,7 @@ export function buildTerrain(THREE, scene, { eco = false, debugField = null, sur
 
   return {
     group, field, heightAt: field.heightAt, seed: TERRAIN_SEED,
-    stats: { addedCalls: calls, addedTris: Math.round(tris), scatter: scatterStats, segments: SEG },
+    stats: { addedCalls: calls, addedTris: Math.round(tris), scatter: scatterStats, mainTris: mesh.indices.length / 3 },
     densityPlacements, stallPlacements,
     update(t, wind) {
       vegWindU.uWindTime.value = t;

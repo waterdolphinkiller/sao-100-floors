@@ -1,5 +1,6 @@
 // ground-tint.js — 東部地表底色：平原、主島外圍、驛站三張面片共用，接縫兩側算出同一個顏色。
 // 顏色跟著成因走：近河濕綠、遠河乾黃、近海沙色、河床淤泥、路旁塵土、城外田區。
+import { OUTER_FIELDS } from './field-sites.js';
 import { LECTIO_CORE, SEA_Y, eastRoadInfo, riverInfo, shoreDistance } from './east-plain.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -9,6 +10,7 @@ export const FIELDS = [
   [330, -176, 22, 15, .22, 'wheat'], [338, -138, 24, 16, .16, 'olive'], [332, -98, 24, 15, -.1, 'wheat'],
   [286, -76, 17, 12, -.2, 'olive'], [222, -92, 9, 12, .5, 'wheat'], [287, -226, 24, 13, .12, 'olive'], [380, -118, 17, 24, .1, 'wheat'],
   [246, -44, 12, 14, .15, 'olive'], [382, -178, 18, 18, .2, 'olive'],
+  ...OUTER_FIELDS, // 城外近郊與河岸：果園、麥田
 ];
 export const fieldAt = (x, z) => {
   for (const f of FIELDS) {

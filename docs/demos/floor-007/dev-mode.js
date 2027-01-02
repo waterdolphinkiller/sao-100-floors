@@ -10,8 +10,14 @@ export const DEV_TELEPORTS = [
   { id:'spring', label:'水口瀑布', x:234, z:-298 },
   { id:'fishmarket', label:'港區魚市', x:111, z:97 },
   { id:'saltpans', label:'鹽田', x:-60, z:104 },
-  { id:'skeleton', label:'骸骨草原', x:-121, z:-20 },
-  { id:'boulders', label:'搖晃巨岩', x:-89, z:-128 },
+  { id:'skeleton', label:'骸骨草原', x:-252, z:122 },
+  { id:'trailhead', label:'登山口', x:-126, z:-172 },
+  { id:'towerfoot', label:'迷宮塔門前', x:-168, z:-205 },
+  { id:'boulders', label:'搖晃巨岩', x:-106, z:-175 },
+  { id:'treepalace', label:'哈林樹宮外緣', x:-88, z:-178 },
+  { id:'riverfork', label:'平原河分流點', x:-56, z:-238 },
+  { id:'westford', label:'西灣渡口', x:-202, z:-38 },
+  { id:'oldquarry', label:'舊礦口', x:-236, z:-153 },
 ];
 export function parseDevFlag(search){ try{ return new URLSearchParams(search).get('dev')==='1'; }catch{ return false; } }
 export function flyVertical(keys){ return (keys.has('Space')?1:0) - ((keys.has('ControlLeft')||keys.has('KeyC'))?1:0); }

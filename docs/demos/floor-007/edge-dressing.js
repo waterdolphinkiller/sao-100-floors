@@ -11,7 +11,6 @@ import { hillRoadInfo, HILL_COLLIDERS, HILL_TOWN, city2StairInfo, city2RampInfo 
 import { LEISURE_BOXES } from './leisure-data.js';
 import { CLIFF_PATHS } from './cliff-walk.js';
 
-const CELL = 96, SOFT = new Set(['tuft', 'bloom', 'weed']);
 /** 純資料：每件 { k 種類, x, y, z, s 尺寸, r 轉角, c 顏色 }。 */
 export function planEdges(world, opt) { const it = planSteps(world, opt); let r; do r = it.next(); while (!r.done); return r.value; }
 /** 分批版：每量 60 點讓一次，選單期由 bootQueue 依預算推進，不卡首屏。 */
@@ -37,24 +36,25 @@ export function* planSteps(world, { eco = false } = {}) {
   // ── 草原／平地：田界長草與野花、河岸過渡草；沿雜訊帶成片，不均勻撒 ──
   for (let i = 0; i < 5200 * q; i++) { if (i % 60 === 59) yield; const x = 112 + R() * 312, z = -280 + R() * 340, f = fieldAt(x, z), rv = riverInfo(x, z).d, edge = f && f.inset < 1.1, drift = wander(x, z) > .62; if (!(edge || rv > 7 && rv < 14 || drift && R() < .5) || (f && !edge) || Math.hypot(x, z) > 430 || Math.hypot(x - LECTIO_CORE.x, z - LECTIO_CORE.z) < 58 || roadD(x, z) < 3.7 || !siteClear(x, z) || taken(x, z)) continue; const y = h(x, z); if (y < .3 || y > 13) continue; const k = R(); put('meadow', k < .66 ? 'tuft' : k < .88 ? 'bloom' : 'shrub', x, z, .5 + R() * .6, k < .66 ? pick(GRASS) : k < .88 ? pick(BLOOM) : pick(SHRUB), y); }
   // ── 路肩：路緣散石、草叢 ──
-  for (let i = 0; i < 9000 * q; i++) { if (i % 60 === 59) yield; const x = -130 + R() * 400, z = -330 + R() * 420, d = roadD(x, z); if (d < 3.1 || d > 5.4 || Math.hypot(x, z) < 101 || riverInfo(x, z).d < 12 || brookInfo(x, z).d < 3 || taken(x, z)) continue; const k = R(); put('road', k < .35 ? 'stone' : 'tuft', x, z, k < .35 ? .1 + R() * .2 : .35 + R() * .4, k < .35 ? pick(STONE) : pick(GRASS)); }
+  for (let i = 0; i < 12500 * q; i++) { if (i % 60 === 59) yield; const x = -285 + R() * 555, z = -330 + R() * 470, d = roadD(x, z); if (d < 3.1 || d > 5.4 || Math.hypot(x, z) < 101 || riverInfo(x, z).d < 12 || brookInfo(x, z).d < 3 || taken(x, z)) continue; const k = R(); put('road', k < .35 ? 'stone' : 'tuft', x, z, k < .35 ? .1 + R() * .2 : .35 + R() * .4, k < .35 ? pick(STONE) : pick(GRASS)); }
   return { items: out, count };
 }
 
 export function buildEdges(THREE, scene, world, { eco = false, queue = null } = {}) {
   const group = new THREE.Group(); group.name = 'edge-dressing'; scene.add(group);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, flatShading: true }), blade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  const blade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
   const tri = (list, up = true) => { const g = new THREE.BufferGeometry(), n = list.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => (up ? [0, 1, 0] : [0, .7, .7])).flat(), 3)); return g; }; // 草葉法線朝上：受光與地面一致，不會一片黑一片白
   const blades = (n, w, hh, lean) => { const v = []; for (let i = 0; i < n; i++) { const a = i / n * 6.283, c = Math.cos(a), s = Math.sin(a), H = hh * (.75 + .25 * ((i * 7) % 3) / 2); v.push(c * .05 - s * w, 0, s * .05 + c * w, c * .05 + s * w, 0, s * .05 - c * w, c * lean, H, s * lean); } return v; };
+  const CELL = 96;
   const geo = { stone: new THREE.DodecahedronGeometry(1, 0).scale(1, .62, .84), log: new THREE.CylinderGeometry(.09, .13, 2.2, 6).rotateZ(Math.PI / 2).translate(0, .06, 0).toNonIndexed(), weed: tri(blades(5, .16, .07, .7)), tuft: tri(blades(eco ? 5 : 7, .055, .62, .3)), shrub: new THREE.IcosahedronGeometry(1, 0).scale(.8, .56, .74).translate(0, .3, 0), bloom: tri([...blades(4, .035, .42, .16), ...[[.16, .1], [-.13, .15], [.02, -.17]].flatMap(([x, z]) => [x - .07, .44, z, x + .07, .44, z + .02, x, .5, z + .08])]) };
   const api = { group, count: null, total: 0, update() {} };
   const run = function* () { const plan = yield* planSteps(world, { eco });
   const cells = new Map(), D = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   for (const it of plan.items) { const id = Math.floor(it.x / CELL) + ',' + Math.floor(it.z / CELL); let g = cells.get(id); if (!g) cells.set(id, g = {}); (g[it.k] ??= []).push(it); }
   const nodes = []; for (const [id, kinds] of cells) { yield; const node = new THREE.Group(), [i, j] = id.split(',').map(Number); node.visible = false; group.add(node); nodes.push({ node, x: (i + .5) * CELL, z: (j + .5) * CELL });
-    for (const soft of [false, true]) { const ks = Object.keys(kinds).filter((k) => SOFT.has(k) === soft), nv = ks.reduce((n, k) => n + geo[k].attributes.position.count * kinds[k].length, 0); if (!nv) continue; const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), K = new Float32Array(nv * 3); let o = 0; // 一格最多兩張網格：硬物一張、草葉一張
+    { const ks = Object.keys(kinds), nv = ks.reduce((n, k) => n + geo[k].attributes.position.count * kinds[k].length, 0); const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), K = new Float32Array(nv * 3); let o = 0; // 一格一張網格：硬物與草葉共用雙面材質
       for (const k of ks) { const g = geo[k], gp = g.attributes.position, gn = g.attributes.normal; for (const it of kinds[k]) { D.position.set(it.x, it.y + (k === 'stone' ? it.s * .18 : -.02), it.z); D.rotation.set(k === 'stone' ? it.r * .3 : 0, it.r, 0); D.scale.setScalar(it.s); D.updateMatrix(); c.setHex(it.c); nm.getNormalMatrix(D.matrix); for (let i = 0; i < gp.count; i++, o += 3) { v.fromBufferAttribute(gp, i).applyMatrix4(D.matrix); P[o] = v.x; P[o + 1] = v.y; P[o + 2] = v.z; v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize(); N[o] = v.x; N[o + 1] = v.y; N[o + 2] = v.z; K[o] = c.r; K[o + 1] = c.g; K[o + 2] = c.b; } } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); const m = new THREE.Mesh(g, soft ? blade : mat); m.receiveShadow = true; m.name = soft ? 'edge-blades' : 'edge-solids'; m.userData.noMerge = true; node.add(m); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); const m = new THREE.Mesh(g, blade); m.receiveShadow = true; m.name = 'edge-blades'; m.userData.noMerge = true; node.add(m); } }
   const reach = eco ? 62 : 105; let k = 0;
   api.count = plan.count; api.total = plan.items.length; api.update = (camera, force = false) => { if (!force && k++ % 12) return; const p = camera.position; for (const n of nodes) { const d = Math.hypot(Math.max(0, Math.abs(p.x - n.x) - CELL / 2), Math.max(0, Math.abs(p.z - n.z) - CELL / 2)); n.node.visible = Math.hypot(d, Math.max(0, p.y - 20) * .8) < reach; } }; };
   if (queue) queue.push(run); else for (const _ of run()) void _;

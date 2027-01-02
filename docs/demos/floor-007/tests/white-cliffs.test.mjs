@@ -1,5 +1,7 @@
 // 西南岸白堊崖：崖頂可達、崖面陡到擋下攀爬、崖腳入海，且不影響鹽田與古堡的既有高度。
-import { WHITE_CLIFFS, cliffInfo, cliffLand } from '../white-cliffs.js';
+import { readFileSync } from 'node:fs';
+import { WHITE_CLIFFS, STRATA, cliffInfo, cliffLand, cliffProfile, strataBands, talusTop } from '../white-cliffs.js';
+import { MAIN_GRID } from '../terrain-grid.js';
 import { siteLand } from '../map-sites.js';
 
 let failed = 0; const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${d}`); };
@@ -19,8 +21,19 @@ check('燈塔在崖頂側', cliffInfo(WHITE_CLIFFS.lighthouse.x, WHITE_CLIFFS.li
 // 不影響既有地標：鹽田與古堡高度由 siteLand 原路徑決定，白崖不介入
 check('鹽田不受影響', Math.abs(siteLand(-60, 104, 2) - 0.42) < 0.6, siteLand(-60, 104, 2).toFixed(2));
 check('古堡不受影響', Math.abs(siteLand(0, 115.5, 2) - 1.7) < 0.6, siteLand(0, 115.5, 2).toFixed(2));
-// 崖線全段在主島面片內（x≥-180），走路網格查得到
-check('崖線在面片內', WHITE_CLIFFS.line.every(([x, z]) => x >= -180 && z <= 180));
+// 崖線全段在主地形格網內，走路網格查得到
+for (const g of [MAIN_GRID.full, MAIN_GRID.eco]) { const U = g.unit * MAIN_GRID.BLOCK; check('崖線在主地形格網內', WHITE_CLIFFS.line.every(([x, z]) => x > g.bx0 * U && z + 25 < g.bz1 * U)); }
+
+// 地質：地層水平連續、崩積裙坡角 30–35°、崖頂平坦、崖前有侵蝕平台
+{ const a = strataBands(16), b = strataBands(28); check('地層以固定高程分層：低崖段的層面在高崖段同高延續', a.slice(0, -1).every(([y0, y1, , c], i) => b[i][0] === y0 && b[i][1] === y1 && b[i][3] === c), `${a.length}／${b.length} 層`);
+  check('硬層出簷、軟層內凹', STRATA.some((s) => s.out > .5) && STRATA.some((s) => s.out < -.25)); }
+const F = WHITE_CLIFFS.faceRun + WHITE_CLIFFS.talusLip; // 崩積裙開始往下的位置
+{ let bad = 0, n = 0, deg = []; for (const [x, top] of [[-290, 15], [-254, 17], [-220, 17.2]]) { const info = cliffInfo(x, WHITE_CLIFFS.line.reduce((q, p, i, L) => (i && x >= L[i - 1][0] && x <= p[0] ? L[i - 1][1] + (p[1] - L[i - 1][1]) * (x - L[i - 1][0]) / (p[0] - L[i - 1][0]) : q), 0)), foot = talusTop(info.run, top, x), L = (foot - WHITE_CLIFFS.shoreY) / Math.tan(WHITE_CLIFFS.talusDeg * Math.PI / 180); if (L < .6) continue; n++;
+    const d = Math.atan((cliffProfile(F + .05, top, { talus: foot }) - cliffProfile(F - .05 + L, top, { talus: foot })) / (L - .1)) * 180 / Math.PI; deg.push(d.toFixed(0)); if (d < 30 || d > 35) bad++; }
+  check('崩積裙坡角 30–35°', n >= 2 && bad === 0, deg.join('/') + '°'); }
+check('西延段崖頂平坦', [[-262, 117], [-250, 128], [-280, 128], [-236, 122]].every(([x, z]) => Math.abs(siteLand(x + 4, z, 2) - siteLand(x - 4, z, 2)) / 8 < .16 && Math.abs(siteLand(x, z + 4, 2) - siteLand(x, z - 4, 2)) / 8 < .16));
+check('崖前侵蝕平台可涉水', (() => { const t = talusTop(0, 20, -250), L = (t - WHITE_CLIFFS.shoreY) / Math.tan(WHITE_CLIFFS.talusDeg * Math.PI / 180); return [1, 5, 10].every((q) => { const h = cliffProfile(F + L + q, 20, { talus: t }); return h < WHITE_CLIFFS.shoreY + .01 && h > -.9; }); })());
+check('人工拱與海蝕柱已移除', !/SEA_STACKS|sea-stacks|海蝕門/.test(readFileSync(new URL('../cliff-walk.js', import.meta.url), 'utf8')));
 
 console.log(failed ? `${failed} FAIL` : 'ALL OK');
 process.exit(failed ? 1 : 0);

@@ -1,8 +1,10 @@
 // map-landmarks.js — 地圖地標的畫面：巨岩、獸骨、西溪、鹽田、魚市、涼亭、梯田石牆、水口瀑布、樓層邊緣。
 // 座標全部來自 map-sites.js，高度全部來自 world-height.js；同形物件合批，靜態物件不逐幀更新。
 // 形體三級：大（瀑布、獸骨、巨岩）給方向，中（梯田牆、涼亭、攤棚）遮擋與露出，小（卵石、鹽堆、魚箱）給節奏。
-import { BOULDERS, RIBS, SKULL, BROOK, BROOK_HALF, SALT, QUAY, PIER_HALF, PAVILION, MARKET_STALLS, FLOOR_RIM, brookInfo, terraceRows, site } from './map-sites.js';
-import { SEA_Y, eastRoadInfo, shoreDistance } from './east-plain.js';
+import { placeFieldSites } from './field-sites.js';
+import { BONE_LAND, TOWER_DOOR } from './relocation.js';
+import { BOULDERS, RIBS, SKULL, BROOK, BROOK_HALF, SALT, QUAY, PIER_HALF, PAVILION, MARKET_STALLS, FLOOR_RIM, terraceRows, site } from './map-sites.js';
+import { SEA_Y, eastRoadInfo, shoreDistance, riverInfo, EAST_ROADS } from './east-plain.js';
 import { addGroundDetail } from './ground-detail.js';
 import { ZONE_ART } from './zone-art.js';
 import { CLIFF_FALL } from './map-sites.js';
@@ -16,10 +18,10 @@ export function mulberry(seed) {
   return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 /** 合批工具：先收集同形物件，最後每種形狀一個 InstancedMesh。 */
-export function instanceKit(THREE, group) {
+export function instanceKit(THREE, group, { lite = false } = {}) {
   const lists = new Map(), dummy = new THREE.Object3D(), col = new THREE.Color();
   const prism = () => { const g = new THREE.BufferGeometry(), v = [[-.5, 0, .5], [.5, 0, .5], [.5, 1, 0], [-.5, 1, 0], [.5, 0, -.5], [-.5, 0, -.5]], f = [[0, 1, 2], [0, 2, 3], [4, 5, 3], [4, 3, 2], [1, 4, 2], [5, 0, 3]]; g.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap((i) => v[i]), 3)); g.computeVertexNormals(); return g; };
-  const SHAPES = { box: () => new THREE.BoxGeometry(1, 1, 1), cyl: () => new THREE.CylinderGeometry(1, 1, 1, 12), cone: () => new THREE.ConeGeometry(1, 1, 10), hip: () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4), prism, ball: () => new THREE.IcosahedronGeometry(1, 1), pane: () => new THREE.PlaneGeometry(1, 1) };
+  const SHAPES = { box: () => new THREE.BoxGeometry(1, 1, 1), cyl: () => new THREE.CylinderGeometry(1, 1, 1, lite ? 7 : 12), cone: () => new THREE.ConeGeometry(1, 1, 10), hip: () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4), prism, ball: () => new THREE.IcosahedronGeometry(1, lite ? 0 : 1), pane: () => new THREE.PlaneGeometry(1, 1) };
   return {
     add(shape, p, s, c, ry = 0, rx = 0, rz = 0) { let l = lists.get(shape); if (!l) lists.set(shape, l = []); l.push({ p, s, c, ry, rx, rz }); },
     /** b 的本地座標 → 世界座標（b 需有 x,y,z,ry）。 */
@@ -37,12 +39,12 @@ export function instanceKit(THREE, group) {
 
 export function buildMapLandmarks(THREE, scene, world, { eco = false } = {}) {
   const group = new THREE.Group(); group.name = 'map-landmarks'; scene.add(group);
-  const K = instanceKit(THREE, group), rng = mulberry(20261233), pick = (a) => a[Math.floor(rng() * a.length)], h = world.surfaceAt;
+  const K = instanceKit(THREE, group, { lite: eco }), rng = mulberry(20261233), pick = (a) => a[Math.floor(rng() * a.length)], h = world.surfaceAt;
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .92, ...o });
   const uT = { value: 0 }, rockers = [];
   const strip = (P, I, extra, material, name) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); for (const k in extra) g.setAttribute(k, new THREE.Float32BufferAttribute(...extra[k])); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, material); m.name = name; m.receiveShadow = true; group.add(m); return m; };
   // 流水材質：沿 v 方向捲動的兩層噪聲，落差越大白沫越多
-  const flowMat = ({ deep, foam, speed, opacity = .9 }) => { const m = std(0xffffff, { roughness: .16, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const flowMat = ({ deep, foam, speed, opacity = .9 }) => { const m = std(0xffffff, { roughness: .16, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     m.onBeforeCompile = (s) => { s.uniforms.uT = uT;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFlow; varying vec3 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = aFlow;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -70,16 +72,16 @@ export function buildMapLandmarks(THREE, scene, world, { eco = false } = {}) {
       const v = [1, 1.25, .8, 1.1, .9][i % 5], w = [2.5, 1.95, 2.7, 2.15][i % 4], base = { y: y + 2.9 * s, phase: i * 1.9, lift: 1.6 * s }; const set = (tilt) => { dummy.rotation.order = 'YXZ'; dummy.rotation.set(tilt, ry, tilt * .6); dummy.scale.set(s * w, s * 1.85 * v, s * w * .84); dummy.position.set(x + .3 * s, base.y + base.lift * v, z); dummy.updateMatrix(); cap.setMatrixAt(i, dummy.matrix); };
       set(.03 * Math.sin(i * 3)); if (sway) rockers.push({ set, phase: base.phase }); });
     cap.castShadow = stem.castShadow = cap.receiveShadow = stem.receiveShadow = true; cap.name = 'boulder-caps'; stem.name = 'boulder-stems'; group.add(cap, stem); group.userData.caps = cap;
-    for (let i = 0; i < (eco ? 26 : 60); i++) { const a = rng() * TAU, r = 5 + Math.sqrt(rng()) * 21, x = -87 + Math.cos(a) * r, z = -132 + Math.sin(a) * r, s = .25 + rng() * .8; if (eastRoadInfo(x, z).d < 2.4) continue; K.add('ball', [x, h(x, z) + .1 * s, z], [s, s * .6, s * .85], pick([PALE.stone, PALE.shade, 0xc4bda9]), rng() * 6, 0, .2); }
+    for (let i = 0; i < (eco ? 16 : 34); i++) { const a = rng() * TAU, r = 3 + Math.sqrt(rng()) * 19, x = -112 + Math.cos(a) * r, z = -170 + Math.sin(a) * r, s = .25 + rng() * .8; if (eastRoadInfo(x, z).d < 2.4 || riverInfo(x, z).d < 4.6) continue; K.add('ball', [x, h(x, z) + .1 * s, z], [s, s * .6, s * .85], pick([PALE.stone, PALE.shade, 0xc4bda9]), rng() * 6, 0, .2); }
   }
 
-  // ── 骸骨草原：逆風路從肋骨之間穿過，頭骨停在兩路交會點 ──
+  // ── 骸骨草原（白崖以西台地）：肋骨拱成一排門框，頭骨朝南望海 ──
   {
     const bone = std(0xe6e0d0, { roughness: .8 }), y0 = (b) => h(b.x, b.z);
     const parts = []; const push = (g, x, y, z, ry = 0, s = [1, 1, 1], rx = 0) => { g.scale(...s); g.rotateX(rx); g.rotateY(ry); g.translate(x, y, z); parts.push(g.index ? g.toNonIndexed() : g); };
     const spine = [];
     for (const b of RIBS) { const y = y0(b), top = b.r * 1.22; push(new THREE.TorusGeometry(b.r, .3 - .1 * b.t, 6, eco ? 14 : 22, Math.PI), b.x, y - .3, b.z, .06, [1, 1.22, 1.5]); spine.push([b.x, y + top - .2, b.z, .62 - .26 * b.t]); }
-    const last = spine[spine.length - 1]; for (let i = 1; i <= 9; i++) { const t = i / 9; spine.push([last[0] + 1.2 * Math.sin(t * 2.6), last[1] * (1 - t) ** 1.3 + h(-120, last[2] - i * 1.7) * t + .2, last[2] - i * 1.7, .36 * (1 - .75 * t)]); } // 尾椎垂到地面
+    const last = spine[spine.length - 1], rel = last[1] - h(last[0], last[2]); for (let i = 1; i <= 9; i++) { const t = i / 9, x = last[0] + 1.2 * Math.sin(t * 2.6), z = last[2] - i * 1.42, r = .36 * (1 - .75 * t); spine.push([x, h(x, z) + rel * (1 - t) ** 4 + r * .7, z, r]); } // 尾椎垂到地面
     const neck = spine[0]; for (let i = 1; i <= 4; i++) { const t = i / 5; spine.unshift([neck[0] + (SKULL.x - neck[0]) * t, neck[1] + (h(SKULL.x, SKULL.z) + 2.2 - neck[1]) * t * t, neck[2] + (SKULL.z - 1 - neck[2]) * t, .5]); }
     for (let i = 0; i < spine.length; i++) { const [x, y, z, s] = spine[i]; push(new THREE.CylinderGeometry(s, s * 1.15, 1.35, 7), x, y, z, 0, [1, 1, 1], Math.PI / 2); push(new THREE.BoxGeometry(.24, 1.5 * s + .3, .7), x, y + s * 1.1, z, 0, [1, 1, 1], .35); } // 椎體＋棘突
     const sy = h(SKULL.x, SKULL.z), S = (g, dx, dy, dz, s, rx = 0) => { g.scale(...s); g.rotateX(rx); g.rotateY(.35); const c = Math.cos(.35), n = Math.sin(.35); g.translate(SKULL.x + dx * c + dz * n, sy + dy, SKULL.z - dx * n + dz * c); return g; };
@@ -92,6 +94,24 @@ export function buildMapLandmarks(THREE, scene, world, { eco = false } = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); const m = new THREE.Mesh(g, bone); m.castShadow = m.receiveShadow = true; m.name = 'skeleton'; group.add(m);
     for (const s of [-1, 1]) { const c = Math.cos(.35), n = Math.sin(.35), dx = s * 1.18, dz = 1.2; K.add('ball', [SKULL.x + dx * c + dz * n, sy + 1.72, SKULL.z - dx * n + dz * c], [.5, .42, .5], 0x3a342c); } // 眼窩
   }
+
+  // ── 骸骨台地：散骨、枯樹、岩塊、區界石堆；形狀大、數量少，落在平坦台面上，讓開獸骨與步道 ──
+  {
+    const Z = BONE_LAND, n = eco ? .45 : 1, ok = (x, z) => eastRoadInfo(x, z).d > 3 && Math.hypot(x - SKULL.x, z - SKULL.z) > 6 && !RIBS.some((b) => Math.hypot(x - b.x, z - b.z) < b.r + 1.2) && Math.abs(h(x + 1.5, z) - h(x - 1.5, z)) + Math.abs(h(x, z + 1.5) - h(x, z - 1.5)) < 1.5;
+    const spot = (r0, r1) => { for (let k = 0; k < 10; k++) { const a = rng() * TAU, r = r0 + (r1 - r0) * Math.sqrt(rng()), x = Z.x + Math.cos(a) * Z.rx * r, z = Z.z + Math.sin(a) * Z.rz * r; if (ok(x, z)) return [x, z]; } return null; };
+    for (let i = 0; i < 22 * n; i++) { const q = spot(.1, 1); if (!q) continue; const [x, z] = q, L = .9 + rng() * 1.5, r = .1 + rng() * .07, ry = rng() * TAU, y = h(x, z); K.add('cyl', [x, y + r * .5, z], [r, L, r], pick([0xe6e0d0, 0xd9d2bf, 0xcfc7b2]), ry, Math.PI / 2); if (!eco) for (const s of [-1, 1]) K.add('ball', [x + Math.sin(ry) * s * L * .5, h(x + Math.sin(ry) * s * L * .5, z + Math.cos(ry) * s * L * .5) + r * .5, z + Math.cos(ry) * s * L * .5], [r * 1.9, r * 1.5, r * 1.7], 0xe2dccb, ry); } // 散骨：長骨橫躺半埋、兩端骨節
+    for (let i = 0; i < (eco ? 4 : 7); i++) { const q = spot(.45, 1.1); if (!q) continue; const [x, z] = q, y = h(x, z), t = 3.2 + rng() * 2, ry = rng() * TAU, lean = (rng() - .5) * .2; K.add('cyl', [x, y + t / 2 - .2, z], [.2, t, .2], 0x6a5d4d, ry, lean); // 枯樹：灰褐樹幹與兩根斷枝
+      for (const s of [-1, 1]) { const b = .8 + rng() * .9; K.add('cyl', [x + Math.cos(ry) * s * b * .36, y + t * (.66 + .1 * s) + b * .3, z - Math.sin(ry) * s * b * .36], [.09, b * 1.3, .09], 0x5f5446, ry, 0, -s * .85); } }
+    for (let i = 0; i < 16 * n; i++) { const q = spot(.2, 1.1); if (!q) continue; const [x, z] = q, s = .5 + rng() * 1.1; K.add('ball', [x, h(x, z) + s * .16, z], [s * 1.2, s * .6, s * .9], pick([PALE.stone, PALE.shade, 0xa69f8d]), rng() * 6); }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + .2, x = Z.x + Math.cos(a) * Z.rx * 1.05, z = Z.z + Math.sin(a) * Z.rz * 1.05; if (!ok(x, z) || h(x, z) < 6) continue; const y = h(x, z); K.add('ball', [x, y + .3, z], [.75, .5, .7], PALE.shade, a); K.add('ball', [x, y + .8, z], [.5, .35, .45], PALE.stone, a + 1); K.add('cyl', [x, y + 1.6, z], [.05, 1.6, .05], 0x5f5446); K.add('box', [x + .28, y + 2.1, z], [.55, .34, .03], 0xa8433a); } // 區界石堆掛紅布：高難區邊界一眼可讀
+  }
+
+  // ── 登山路與西谷徑收邊：轉折處立疊石路標，路緣壓一排護坡石 ──
+  for (const id of ['summit', 'westvalley']) { const road = EAST_ROADS.find((r) => r.id === id), gap = id === 'summit' ? (eco ? 7 : 3.6) : (eco ? 22 : 12); let d = 0, k = 0;
+    for (let i = 1; i < road.pts.length; i++) { const a = road.pts[i - 1], b = road.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; d += l; if (d < gap) continue; d = 0; k++; const s = k % 2 ? 1 : -1, x = b[0] - (b[1] - a[1]) / l * s * (road.width / 2 + .5), z = b[1] + (b[0] - a[0]) / l * s * (road.width / 2 + .5); if (Math.hypot(x - TOWER_DOOR.x, z - TOWER_DOOR.z) < 6 || riverInfo(x, z).d < 6 || eastRoadInfo(x, z).d < road.width / 2 + .2) continue;
+      const q = .3 + rng() * .2, y = h(x, z); K.add('ball', [x, y + q * .25, z], [q * 1.5, q * .8, q * 1.1], pick([PALE.stone, PALE.shade]), rng() * 6); if (k % 5 === 0) { K.add('ball', [x, y + .62, z], [.36, .24, .32], PALE.warm, k); K.add('ball', [x, y + .95, z], [.22, .18, .2], PALE.white, k); } } }
+
+  placeFieldSites(K, h, rng, { eco }); // 城外、郊外、野外的無人設施與地貌點（field-sites.js）
 
   // ── 西溪：水面、卵石、蘆葦；順風路用石涵洞跨過 ──
   {
@@ -171,12 +191,12 @@ export function buildMapLandmarks(THREE, scene, world, { eco = false } = {}) {
     const wp = [], wf = [], wi = [], path = []; for (let z = s.z - 40; z <= s.z + 9; z += .8) path.push([z, face(s.x, z) + .5]); let d = 0;
     path.forEach(([z, y], i) => { if (i) d += Math.hypot(z - path[i - 1][0], y - path[i - 1][1]); const fall = i ? Math.min(1, Math.abs(y - path[i - 1][1]) / .8) : 0; for (const k of [-1, -.33, .33, 1]) { const x = s.x + k * (5 + .6 * Math.sin(z)); wp.push(x, Math.max(y, face(x, z) + .3), z); wf.push(k * 5, d * .5, fall * .22); } if (i) for (let j = 0; j < 3; j++) { const p = (i - 1) * 4 + j, q = p + 4; wi.push(p, q, p + 1, p + 1, q, q + 1); } });
     strip(wp, wi, { aFlow: [wf, 3] }, flowMat({ deep: [.35, .58, .62], foam: .95, speed: 4.2, opacity: .95 }), 'waterfall').renderOrder = 2;
-    for (let i = 0; i < 26; i++) { const a = rng() * TAU, r = 5 + rng() * 9, x = s.x + Math.cos(a) * r * 1.3, z = s.z + 8 + Math.abs(Math.sin(a)) * r * .7, q = .6 + rng() * 1.5; if (Math.abs(x - s.x) < 7) continue; K.add('ball', [x, h(x, Math.max(z, -339)) + q * .15, z], [q, q * .7, q * .9], pick([PALE.stone, PALE.shade]), rng() * 6); }
+    for (let i = 0; i < (eco ? 13 : 26); i++) { const a = rng() * TAU, r = 5 + rng() * 9, x = s.x + Math.cos(a) * r * 1.3, z = s.z + 8 + Math.abs(Math.sin(a)) * r * .7, q = .6 + rng() * 1.5; if (Math.abs(x - s.x) < 7) continue; K.add('ball', [x, h(x, Math.max(z, -339)) + q * .15, z], [q, q * .7, q * .9], pick([PALE.stone, PALE.shade]), rng() * 6); }
   }
 
   // ── 樓層邊緣：白石堤＋鋼鐵護欄；外側雲海 ──
   {
-    const R = FLOOR_RIM, N = Math.round(TAU * R.r / 9), steel = 0x6f7b84; let first = null, lastA = null;
+    const R = FLOOR_RIM, N = Math.round(TAU * R.r / 14), steel = 0x6f7b84; let first = null, lastA = null;
     for (let i = 0; i < N; i++) { const a = (i + .5) / N * TAU, x = R.x + Math.cos(a) * R.r, z = R.z + Math.sin(a) * R.r; if (a > Math.PI || shoreDistance(x, z) > 6) continue; first ??= a; lastA = a; const ry = Math.PI / 2 - a, len = TAU * R.r / N;
       K.add('box', [x, SEA_Y + .2, z], [len + .2, 4.4, 5], i % 2 ? PALE.stone : 0xc6c0b1, ry); K.add('box', [x, SEA_Y + 2.5, z], [len + .2, .3, 5.6], PALE.white, ry); K.add('box', [x, SEA_Y + 4.8, z], [.55, 4.6, .55], steel, ry); for (const y of [3.9, 5.3, 6.9]) K.add('box', [x, SEA_Y + y, z], [len + .1, .24, .24], y > 6 ? 0x8d989f : steel, ry); }
     const P = [], I = [], rings = [-3, 14, 60, 140, 280, 520], seg = 60; for (let i = 0; i <= seg; i++) { const a = first - .5 + (lastA - first + 1) * i / seg; rings.forEach((dr) => P.push(R.x + Math.cos(a) * (R.r + dr), -2.35 + Math.min(1.5, dr * .008), R.z + Math.sin(a) * (R.r + dr))); if (i) for (let j = 0; j < rings.length - 1; j++) { const p = (i - 1) * rings.length + j, q = p + rings.length; I.push(p, q, p + 1, q, q + 1, p + 1); } }
