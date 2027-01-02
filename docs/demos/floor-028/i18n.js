@@ -11,7 +11,7 @@
 export const LANGS = ['zh', 'en', 'ja'];
 export const LANG_NAME = { zh: '中文', en: 'English', ja: '日本語' };
 const KEY = 'f028-lang';
-const DICT_V = '20261219';
+const DICT_V = '20261229';
 
 function pickLang() {
   try {
