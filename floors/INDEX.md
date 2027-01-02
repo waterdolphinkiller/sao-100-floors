@@ -95,7 +95,7 @@
 | 059 | 丹納克與風之高原（Danac） | ⭐ 原著錨點 | 4.2 km | 🟣 3D 實機演進中 | @andyy0216 | [`floor-059/`](./floor-059/) |
 | 060 | 築夢之城 | ✨ 自由原創 | 4.1 km | 🟣 3D 實機演進中 | @rg147258 | [`floor-060/`](./floor-060/) |
 | 061 | 湖心城堡賽爾姆堡與昆蟲之湖（Selmburg） | ⭐ 原著錨點 | 4.0 km | 🟣 3D 實機演進中 | @yijye | [`floor-061/`](./floor-061/) |
-| 062 | 沉默船骸與霜凍港（Frosthaven） | ✨ 自由原創 | 3.9 km | 🟡 建設中 | @tabrislee-create | [`floor-062/`](./floor-062/) |
+| 062 | 沉默船骸與霜凍港（Frostbound Port） | ✨ 自由原創 | 3.9 km | 🟡 建設中 | @tabrislee-create | [`floor-062/`](./floor-062/) |
 | 063 | 霜脈溫室與銅閘堡（Frostvein Conservatory & Brassgate） | ✨ 自由原創 | 3.8 km | 🟡 建設中 | @GgQaQ2016 | [`floor-063/`](./floor-063/) |
 | 064 | 自由創作區 | ✨ 自由原創 | 3.7 km | ⬜ 待認領 | — | — |
 | 065 | 自由創作區 | ✨ 自由原創 | 3.6 km | ⬜ 待認領 | — | — |
