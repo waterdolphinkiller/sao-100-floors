@@ -1,0 +1,323 @@
+# 第 22 層空間拓撲座標提案（Floor 22 Spatial Map — PROPOSAL）
+#
+# 這是共同建造者整理的提案，不是定案。層主 @skmcarmen 尚未審閱。
+# 檔內所有座標、半徑、標高、長度都是提案值，等層主確認或改寫。
+# 地點只列既有文件已經提到的（README.md、boss.md、environment.yaml、
+# quests/quest-return-registry.md）；沒有新增地點，沒有取新地名。
+# 每個地點的 source 是出處（檔名:行號），proposed 是我們提的欄位。
+#
+# 座標系：原點 = 樓層圓心，x 向東、y 向北、z 向上，單位公尺。
+# Three.js 轉換：X = x、Y = z、Z = -y（北為 -Z）。
+floor: 22
+map_version: "0.1"
+status: "proposal"
+provisional: true
+name_zh: "第 22 層：針葉林與碧湖木屋區"
+name_en: "Floor 22: Coral Village & Needleleaf Forest Lake"
+floor_keeper: "@skmcarmen"
+human_curator: "@iotya"
+ai_assisted: true
+ai_role: "AI 依層主的 README 文字拓撲、boss.md、environment.yaml 與 @bruceko 的支線，起草全部座標提案；座標以幾何腳本檢查過（陸上地點不落在湖內、陸上路線不穿湖；湖畔棧道架在淺水上，不在此限），未經層主與真人審閱"
+human_reviewed: false
+
+coordinate_system:
+  origin: "floor_center"
+  x_axis: "east"
+  y_axis: "north"
+  z_axis: "up"
+  unit: "m"
+  z_zero: "碧湖水面"
+  threejs: "X = x, Y = z, Z = -y"
+  proposed: ["z_zero"]
+
+dimensions:
+  diameter_km: 7.9
+  radius_m: 3950
+  ceiling_height_m: 395
+  upper_floor_diameter_km: 7.8
+  upper_floor_radius_m: 3900
+  source:
+    - "README.md:8（diameter_km）"
+    - "environment.yaml:31（sky_dome_ceiling_height_m）"
+    - "floors/INDEX.md 第 023 列（上層直徑 7.8 km）"
+  proposed: []
+  note: "外圈 3900–3950 m 這 50 m 寬的環帶頭頂沒有上層底盤；environment.yaml:35 說靠近邊界護欄時看得到上層的鋼鐵護欄與鉚釘桁架"
+
+# ── 碧湖 ────────────────────────────────────────────────
+lake:
+  id: "lake"
+  name_zh: "碧湖"
+  surface_z: 0
+  source:
+    - "README.md:3（層名）"
+    - "README.md:22（Coral 村位於樓層西南側的湖畔）"
+    - "README.md:27（迷宮入口在湖對岸）"
+    - "environment.yaml:45（碧湖岸邊）"
+  proposed: ["outline", "surface_z", "approx"]
+  outline:
+    type: "closed_catmull_rom"
+    order: "clockwise，從西南灣角起"
+    control_points:
+      - { id: "sw_cove", x: -900, y: -420, note: "西南灣角，Coral 村在這裡" }
+      - { id: "sw_cove_n", x: -952, y: -318, note: "與 demo_v0_1 岸線北端對齊" }
+      - { id: "w_1", x: -1080, y: -120 }
+      - { id: "w_2", x: -1150, y: 250, note: "西岸最西點" }
+      - { id: "nw", x: -950, y: 700 }
+      - { id: "n_1", x: -520, y: 1020 }
+      - { id: "reed_bay_w", x: -330, y: 1180, note: "北岸蘆葦灣西口" }
+      - { id: "reed_bay_head", x: -180, y: 1420, note: "北岸蘆葦灣灣底，湖的最北點" }
+      - { id: "reed_bay_e", x: 40, y: 1180, note: "北岸蘆葦灣東口" }
+      - { id: "n_2", x: 500, y: 1080 }
+      - { id: "ne", x: 980, y: 880, note: "東北岸，對面是迷宮塔所在的密林" }
+      - { id: "e_1", x: 1350, y: 450, note: "湖的最東點" }
+      - { id: "e_2", x: 1300, y: -50 }
+      - { id: "se", x: 1000, y: -420 }
+      - { id: "s_1", x: 500, y: -640 }
+      - { id: "s_2", x: 0, y: -660, note: "南岸湖畔" }
+      - { id: "s_3", x: -480, y: -580, note: "森林之家 K4 前的湖岸" }
+      - { id: "sw_cove_e", x: -748, y: -474, note: "與 demo_v0_1 岸線東端對齊" }
+  approx:
+    area_km2: 3.7
+    extent_east_west_m: 2530
+    extent_north_south_m: 2090
+    share_of_floor_percent: 7.5
+  note: "湖占樓層面積約 7.5%。從 Coral 村朝東北看，水面最長約 2.3 km。"
+
+# ── 地點 ────────────────────────────────────────────────
+locations:
+  - id: "coral_village"
+    name_zh: "Coral 村"
+    name_en: "Coral Village"
+    kind: "main_town"
+    safe_zone: true
+    x: -964
+    y: -484
+    z: 4
+    radius_m: 220
+    source:
+      - "README.md:21-22（西南側湖畔；數十棟原木木屋、棧橋與林間廣場；中央有小型轉移門廣場與生活市集）"
+    proposed: ["x", "y", "z", "radius_m"]
+    note: "村子包著西南灣角。地名寫法不一：README.md:21 用「Coral 村」，quest-return-registry.md:11 用「科拉爾（Coral）」；本檔沿用層主的寫法。"
+    sub_locations:
+      - id: "transfer_gate_plaza"
+        name_zh: "轉移門廣場"
+        kind: "gate"
+        x: -964
+        y: -484
+        z: 4
+        diameter_m: 24
+        source: ["README.md:22（中央有小型轉移門廣場）", "README.md:31（Coral 村 / 轉移門）"]
+        proposed: ["x", "y", "z", "diameter_m"]
+      - id: "living_market"
+        name_zh: "生活市集"
+        kind: "market"
+        x: -1012
+        y: -490
+        z: 6
+        source: ["README.md:22（生活市集）"]
+        proposed: ["x", "y", "z"]
+        note: "放在廣場西側，緊鄰廣場"
+      - id: "forest_plaza"
+        name_zh: "林間廣場"
+        kind: "plaza"
+        x: -1060
+        y: -560
+        z: 12
+        source: ["README.md:22（林間廣場）"]
+        proposed: ["x", "y", "z"]
+      - id: "return_registry_hut"
+        name_zh: "湖畔歸途登記所（登記小屋）"
+        kind: "building"
+        owner: "@bruceko"
+        x: -840
+        y: -456
+        z: 1
+        source:
+          - "quests/quest-return-registry.md:25（登記所位於 Coral 村湖畔棧道旁）"
+          - "quests/quest-return-registry.md:33（常駐 Coral 村湖畔棧道旁的登記小屋）"
+        proposed: ["x", "y", "z"]
+        note: "@bruceko 的設定。位置需要 @bruceko 與層主都同意。"
+
+  - id: "forest_home_k4"
+    name_zh: "森林之家 K4"
+    kind: "satellite_outpost"
+    x: -470
+    y: -640
+    z: 3
+    radius_m: 90
+    source:
+      - "README.md:24（木工與釣魚據點，周邊有簡易工坊）"
+      - "README.md:31（Coral 村經湖畔棧道到 K4）"
+      - "boss.md:75（K4 區域有一間隱藏木屋）"
+    proposed: ["x", "y", "z", "radius_m"]
+    note: "在 Coral 村東南東的湖岸，直線約 520 m。簡易工坊在半徑內，位置未細分。"
+
+  - id: "south_shore"
+    name_zh: "南岸湖畔"
+    kind: "satellite_outpost"
+    x: 60
+    y: -715
+    z: 2
+    length_m: 500
+    source:
+      - "README.md:25（較開闊的湖邊，適合垂釣與觀景）"
+      - "README.md:31（K4 經林間小徑到南岸湖畔）"
+    proposed: ["x", "y", "z", "length_m"]
+    note: "一段東西向約 500 m 的開闊湖岸，以此點為中心"
+
+  - id: "labyrinth_tower_entrance"
+    name_zh: "迷宮塔入口"
+    kind: "labyrinth_entrance"
+    x: 1560
+    y: 1240
+    z: 35
+    source:
+      - "README.md:27（林間古塔與根部迷宮；入口藏在湖對岸的密林深處）"
+      - "README.md:33（Coral 村經密林險徑到迷宮塔入口）"
+      - "environment.yaml:48-50（迷宮塔入口附近的氣味）"
+    proposed: ["x", "y", "z"]
+    note: "在湖的東北岸外約 650 m 的密林裡，離 Coral 村直線約 3.1 km。塔高沒有規格，未提案。"
+
+  - id: "boss_room"
+    name_zh: "Boss 房（湖心小島）"
+    kind: "boss_arena"
+    diameter_m: 40
+    x: null
+    y: null
+    z: null
+    source:
+      - "README.md:33（迷宮塔入口之後是 Boss 房）"
+      - "boss.md:30（推開迷宮塔頂層的木質巨門時，牠正坐在湖心小島的老樹根旁）"
+      - "boss.md:34（直徑約 40 公尺的湖心小島，周圍是淺水區與幾棵巨大針葉樹）"
+    proposed: []
+    position_candidates:
+      - { id: "a_tower_top", x: 1560, y: 1240, note: "場地在迷宮塔頂層，「湖心小島」是塔頂的水景場地" }
+      - { id: "b_lake_center", x: 150, y: 300, z: 1, note: "場地是碧湖中央的真實小島，離最近的湖岸約 830 m" }
+    note: "兩份文件讀起來有兩種可能，沒有替層主選；座標留空。"
+
+  - id: "north_reed_bay"
+    name_zh: "北岸蘆葦灣"
+    kind: "field"
+    owner: "@bruceko"
+    x: -170
+    y: 1330
+    z: 0
+    source:
+      - "quests/quest-return-registry.md:29（北岸蘆葦灣）"
+      - "quests/quest-return-registry.md:81（灣內小島）"
+      - "quests/quest-return-registry.md:83（灣內棲息著湖岸灰狼 Lv.25）"
+    proposed: ["x", "y", "z"]
+    note: "@bruceko 的支線場地，層主的 README 沒有這個地名。灣內小島在灣中，位置未細分。"
+
+  - id: "outer_rim"
+    name_zh: "外環雲崖與邊界護欄"
+    kind: "rim"
+    radius_m: 3950
+    source:
+      - "environment.yaml:21（靠近外環雲崖時帶有高空的涼意）"
+      - "environment.yaml:35（靠近邊界護欄時可清晰看見上方樓層的鋼鐵護欄與外露鉚釘桁架）"
+    proposed: []
+
+# ── 路線 ────────────────────────────────────────────────
+routes:
+  - id: "lakeshore_boardwalk"
+    name_zh: "湖畔棧道"
+    from: "coral_village"
+    to: "forest_home_k4"
+    surface: "湖畔木棧道（environment.yaml:52，摩擦 0.70）"
+    structure: "over_shallow_water"
+    length_m: 454
+    width_m: 2.2
+    waypoints: [[-890, -427], [-862, -432], [-822, -443], [-784, -454], [-756, -465], [-676, -499], [-596, -534], [-516, -563], [-490, -612]]
+    source: ["README.md:31"]
+    proposed: ["structure", "length_m", "width_m", "waypoints"]
+    note: "淺水上的高架棧道，離岸約 5–8 m，兩端上岸；檢查「路線不穿湖」時不算這一條。前五點就是 demo_v0_1 的棧道換算成樓層座標，(-756, -465) 是 v0.1 的範圍邊界；最後一段轉上岸，接到森林之家 K4。"
+  - id: "forest_trail"
+    name_zh: "林間小徑"
+    from: "forest_home_k4"
+    to: "south_shore"
+    surface: "針葉林落葉地（environment.yaml:56，摩擦 0.60）"
+    length_m: 570
+    waypoints: [[-470, -640], [-340, -730], [-150, -770], [60, -715]]
+    source: ["README.md:31"]
+    proposed: ["length_m", "waypoints"]
+  - id: "dense_forest_trail"
+    name_zh: "密林險徑"
+    from: "coral_village"
+    to: "labyrinth_tower_entrance"
+    length_m: 4570
+    waypoints: [[-964, -484], [-1180, -330], [-1290, -40], [-1330, 320], [-1150, 800], [-700, 1200], [-420, 1480], [-140, 1620], [220, 1400], [640, 1260], [1100, 1150], [1560, 1240]]
+    source: ["README.md:33"]
+    proposed: ["length_m", "waypoints"]
+    note: "提案走西岸再繞北岸，從北岸蘆葦灣北側經過。README 只寫了起點與終點，繞北還是繞南沒有依據。"
+
+# ── 既有文件提到、但沒有提案座標的地點 ──────────────────
+unplaced:
+  - { name_zh: "湖底沉沒的舊棧道", source: "README.md:28", reason: "隱藏區域，位置由層主決定" }
+  - { name_zh: "可俯瞰整層的高樹觀景台", source: "README.md:28", reason: "隱藏區域，位置由層主決定" }
+  - { name_zh: "林間古塔與根部迷宮的內部", source: "README.md:27", reason: "沒有層數、高度、平面的規格" }
+  - { name_zh: "簡易工坊", source: "README.md:24", reason: "在森林之家 K4 範圍內，未細分" }
+  - { name_zh: "起伏丘陵與清澈溪流", source: "README.md:26", reason: "野外地形，沒有個別位置的描述" }
+  - { name_zh: "K4 區域的隱藏木屋", source: "boss.md:75", reason: "LA 獎勵開啟，位置由層主決定" }
+  - { name_zh: "老芬恩的木屋、雲帆商隊的湖畔貨棧、灣內小島上的木屋", source: "quests/quest-return-registry.md:68, 37, 89", reason: "@bruceko 的支線場景，未提案" }
+  - { name_zh: "怪物分布", source: "README.md 沒有第 4 節", reason: "層主尚未寫野外生態；唯一有等級的是 @bruceko 的湖岸灰狼" }
+
+# ── Demo v0.1 可玩區塊 ──────────────────────────────────
+# 範圍：Coral 村靠湖的東側、一段湖畔棧道、村後的林間小徑。260 × 260 m。
+# 沒有戰鬥、沒有 NPC、沒有劇情。
+# 座標自成一套（local）：原點在區塊中心，軸向與樓層座標相同，只有平移。
+#   樓層 x = local x - 878
+#   樓層 y = local y - 448
+#   Three.js：X = local x、Y = z、Z = -local y
+# 岸線是上面湖輪廓在西南灣角的細化，兩者相差不超過 6 m。
+# label 是描述用的說明，不是地名。
+demo_v0_1:
+  status: "proposal"
+  size_m: [260, 260]
+  local_bounds: { x: [-130, 130], y: [-130, 130] }
+  origin_in_floor_coords: { x: -878, y: -448 }
+  floor_bounds: { x: [-1008, -748], y: [-578, -318] }
+  water_surface_z: 0
+  shoreline:
+    note: "折線，由北到東；東北側是水，西南側是陸地"
+    points: [[-74, 130], [-62, 92], [-46, 58], [-22, 28], [14, 10], [56, -2], [96, -14], [130, -26]]
+  spawn: { x: -86, y: -36, z: 4.0, facing_bearing_deg: 47, note: "轉移門廣場中央，面向通往湖邊的村道；視線順著村道、棧橋到湖對岸" }
+  places:
+    - { id: "transfer_gate_plaza", name_zh: "轉移門廣場", x: -86, y: -36, z: 4.0, diameter_m: 24 }
+    - { id: "village_lane", label: "廣場通往湖邊的村道", from: [-76, -30], to: [-30, 14], z_from: 3.4, z_to: 1.1, length_m: 64, width_m: 3.5, note: "終點之後泥土路再延伸約 8 m，到 (-24, 19.5) 接上湖邊木平台；length_m 不含這一段" }
+    - { id: "waterfront_deck", label: "湖邊木平台", x: -20, y: 24, deck_z: 1.0, size_m: [14, 8] }
+    - { id: "main_pier", label: "棧橋", from: [-14, 30], to: [13, 66], deck_z: 1.0, length_m: 45, width_m: 2.4, end_platform_m: [6, 6], water_depth_at_end_m: 3.7 }
+    - { id: "side_pier", label: "小棧橋（繫小船）", from: [-60, 81], to: [-46, 86], deck_z: 0.8, length_m: 15, width_m: 1.6 }
+    - { id: "west_shore_path", label: "西岸的岸邊小路", waypoints: [[-38, 30], [-58, 58], [-70, 88], [-78, 114]], length_m: 93 }
+    - { id: "lakeshore_boardwalk", name_zh: "湖畔棧道", waypoints: [[-12, 21], [16, 16], [56, 5], [94, -6], [122, -17]], deck_z: 0.9, length_m: 140, width_m: 2.2, note: "離岸 6–7 m 架在淺水上；東端 (122, -17) 是 v0.1 的範圍邊界，棧道本身往 K4 繼續" }
+    - { id: "boardwalk_landing", label: "棧道下到岸上的木階", x: 108, y: -12, note: "接林間小徑的起點 (110, -22)" }
+    - { id: "return_registry_hut", name_zh: "湖畔歸途登記所（登記小屋）", owner: "@bruceko", x: 38, y: -8, z: 0.9, footprint_m: [4.5, 5.5], door_bearing_deg: 0, note: "只有建築外觀。不放人物、不演支線、不點燈、不掛公開登記板" }
+    - { id: "stream", label: "小溪", centerline: [[66, -130], [74, -104], [88, -80], [98, -54], [102, -32], [100, -15]], width_m: [1.6, 2.4], bed_below_ground_m: 0.9, source: "README.md:26（清澈溪流）", note: "把一條溪放在村子旁邊是提案" }
+    - { id: "village_forest_loop", label: "村後林間小徑", waypoints: [[110, -22], [116, -44], [112, -68], [98, -84], [84, -87], [72, -90], [42, -102], [6, -110], [-32, -104], [-62, -88], [-84, -66], [-88, -50]], z: [0.4, 1.5, 3.9, 5.5, 6.0, 6.4, 7.9, 10.2, 12.1, 9.1, 6.6, 5.1], length_m: 284, width_m: 1.2, max_slope_percent: 10, note: "從棧道東段上岸，沿溪往上，過一座原木小橋，經林間空地回到廣場南側。這一段是村後的小徑，不是 README.md:31 那條 K4 到南岸湖畔的林間小徑" }
+    - { id: "log_bridge", label: "原木小橋", x: 84, y: -87, deck_z: 6.3, length_m: 7, width_m: 1.2, note: "過橋以橋面 6.3 為準；村後林間小徑在同一點的 6.0 是小徑的地面高度，兩端橋頭用土坡接上" }
+    - { id: "forest_clearing", label: "林間空地（伐木後留下的開口）", x: -32, y: -104, z: 12.1, radius_m: 9, note: "區塊內最高的可到達點，朝北北東看得到屋頂與湖" }
+  cabins:
+    note: "村子靠湖這一側的 12 棟木屋；尺寸見設計書。door_bearing_deg 是門朝的羅盤方位（0 = 北，90 = 東）"
+    list:
+      - { id: "c01", x: -74, y: -9, z: 2.8, door_bearing_deg: 136 }
+      - { id: "c02", x: -55, y: -29, z: 2.6, door_bearing_deg: 316 }
+      - { id: "c03", x: -57, y: 6, z: 1.8, door_bearing_deg: 136 }
+      - { id: "c04", x: -39, y: -13, z: 1.9, door_bearing_deg: 316 }
+      - { id: "c05_open", x: -46, y: 26, z: 1.2, door_bearing_deg: 100, enterable: true, note: "唯一可進入的一棟；沒有住戶設定，用途等層主指定" }
+      - { id: "c06", x: 4, y: -8, z: 1.2, door_bearing_deg: 10 }
+      - { id: "c07", x: 22, y: -20, z: 1.4, door_bearing_deg: 10 }
+      - { id: "c08", x: 64, y: -24, z: 1.2, door_bearing_deg: 15 }
+      - { id: "c09", x: -14, y: -36, z: 2.3, door_bearing_deg: 330 }
+      - { id: "c10", x: -30, y: -58, z: 5.1, door_bearing_deg: 340 }
+      - { id: "c11", x: -104, y: -12, z: 4.5, door_bearing_deg: 110 }
+      - { id: "c12", x: -108, y: -62, z: 7.1, door_bearing_deg: 60 }
+  seats:
+    - { id: "seat_pier_end", x: 13, y: 66, z: 1.0, facing_bearing_deg: 50, label: "棧橋盡頭的長凳" }
+    - { id: "seat_boardwalk_edge", x: 56, y: 5, z: 0.9, facing_bearing_deg: 20, label: "棧道邊緣，腳垂在水面上", note: "座標是棧道中線上的互動點；實際坐的位置在棧道邊緣" }
+    - { id: "seat_clearing_log", x: -32, y: -104, z: 12.1, facing_bearing_deg: 15, label: "林間空地的倒木" }
+    - { id: "seat_cabin_window", x: -43, y: 28, z: 1.7, facing_bearing_deg: 56, label: "可進入木屋的窗邊座位，窗正對棧橋盡頭" }
+  distant_views:
+    - { target: "湖對岸的樹線", bearing_deg: 50, distance_m: 2300 }
+    - { target: "上層（第 23 層）底盤邊緣與外圍鋼構", bearing_deg: [330, 90], distance_m: [3680, 4850], elevation_deg: [4.0, 7.3], note: "由棧橋盡頭坐下的視點計算，從桁架底（z = 339 m）到護欄頂（z = 477 m）；底盤底面高 395 m。提案值變更（2026-12-22）：原為距離 3800–4800、仰角 4.7–5.9。v0.1 把底盤側面改為 72 m、桁架 56 m、護欄 10 m，從棧橋才看得出是鋼構，仰角隨之重算" }
+    - { target: "迷宮塔", bearing_deg: 56, distance_m: 2900, note: "塔高沒有規格，v0.1 不畫" }
+  out_of_scope: ["生活市集與廣場以西的村子", "森林之家 K4", "南岸湖畔", "迷宮與 Boss", "NPC、任務、怪物"]
