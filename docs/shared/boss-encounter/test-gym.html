@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../ui-skin/skin.css">
   <link rel="stylesheet" href="../ui-skin/holo.css">
   <link rel="stylesheet" href="./boss-hud.css">
+  <link rel="stylesheet" href="./boss-results.css">
   <link rel="stylesheet" href="./test-gym.css">
 </head>
 <body>
@@ -30,10 +31,12 @@
         <p>數值為測試輸入，結算使用隔離的記憶體存檔。</p>
       </div>
       <div class="actions">
+        <button type="button" data-act="enter">登場</button>
         <button type="button" data-act="hit">受擊</button>
         <button type="button" data-act="break">破一格</button>
         <button type="button" data-act="phase">下一階段</button>
         <button type="button" data-act="defeat">擊破</button>
+        <button type="button" data-act="results">結算窗</button>
         <button type="button" data-act="settle">提交結算</button>
         <button type="button" data-act="fail">模擬寫入失敗</button>
         <button type="button" data-act="reset">重設</button>
@@ -41,6 +44,7 @@
       <p id="receipt" role="status"></p>
     </section>
   </main>
+  <dialog id="results"></dialog>
   <script type="module" src="./test-gym.mjs"></script>
 </body>
 </html>

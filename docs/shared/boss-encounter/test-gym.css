@@ -7,15 +7,15 @@
   --us-accent: #5b9f8d;
 }
 body { max-inline-size: 78rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
-h1, h2, p { margin: 0; }
-header {
+body > header *, .controls * { margin: 0; }
+body > header {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: .3rem 1rem;
   align-items: end;
   margin-block-end: 1.25rem;
 }
-header p { grid-column: 1 / -1; color: #a8c7bf; font-size: .85rem; letter-spacing: .06em; }
+body > header p { grid-column: 1 / -1; color: #a8c7bf; font-size: .85rem; letter-spacing: .06em; }
 h1 { font: 700 clamp(1.75rem, 3.9vw, 2.9rem)/1.1 "Noto Serif TC", "Microsoft JhengHei", Georgia, serif; }
 h2 { font-size: 1rem; }
 .looks, .actions { display: flex; gap: .4rem; flex-wrap: wrap; }
@@ -79,7 +79,7 @@ button:focus-visible { outline: 2px solid #a4ead5; outline-offset: 3px; }
 .controls-head p, #receipt { color: #a8c7bf; font-size: .88rem; }
 button[data-act="settle"] { border-color: #87c9b5; background: #26483f; }
 @media (max-width: 500px) {
-  header { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; }
+  body > header { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; }
   .arena { min-block-size: min(48vh, 25rem); padding-block-start: .75rem; }
   .arena .n02-boss { inline-size: calc(100vw - 3rem); }
 }

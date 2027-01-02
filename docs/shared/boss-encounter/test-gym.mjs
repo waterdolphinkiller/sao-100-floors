@@ -1,6 +1,7 @@
 import { memoryAdapter, openSave } from '../aincrad-save/save.js';
 import { createBossEncounter } from './encounter.mjs';
 import { mountBossHud } from './boss-hud.mjs';
+import { createBossResults } from './boss-results.mjs';
 import { settleBossVictory } from './settlement.mjs';
 
 const config = { max: 420000, bars: 7, phases: ['掠水試探', '花落滿湖', '彩翼狂舞'] };
@@ -10,6 +11,27 @@ const receipt = document.getElementById('receipt');
 const arena = document.querySelector('.arena');
 let save = openDemoSave();
 let pending = false;
+const results = createBossResults({
+  dialog: document.getElementById('results'),
+  dismissAction: 'close',
+  onAction: action => { results.hide(); if (action === 'again') { reset(); actions.enter(); } },
+});
+
+// 示範資料。獎勵在存檔確認後才亮，這裡用計時器代替。
+function showResults() {
+  results.show({
+    floor: 61, outcome: 'victory', boss: '漣漪蜻王',
+    participants: [{ id: 'hero', name: '玩家', damage: 231000 }, { id: 'ally', name: '隊友', role: '電腦隊友', damage: 189000 }],
+    winner: { attackerId: 'hero', playerControlled: true },
+    stats: [{ label: '用時', value: '3:52' }, { label: '最高一擊', value: '7,947' }, { label: '精準彈反', value: 6 }, { label: '倒下', value: 0 }],
+    actions: [{ id: 'again', label: '再打一次', primary: true }, { id: 'close', label: '離開' }],
+    receipt: { status: 'pending' },
+  });
+  setTimeout(() => results.receipt({
+    status: 'committed', unlockedFloor: 62,
+    items: [{ id: 'membrane', name: '漣漪膜翅片', qty: 3 }, { id: 'blade', name: '湖光', qty: 1, detail: '最後一擊獎勵' }],
+  }), 1700);
+}
 
 function openDemoSave() {
   return openSave({ floor: 61, adapter: memoryAdapter(), channel: null, legacy: null, mirror: false });
@@ -47,6 +69,8 @@ async function submit(fault = false) {
 }
 
 const actions = {
+  enter: () => { hud.setVisible(false); hud.setVisible(true); },
+  results: showResults,
   hit: () => hud.render(boss.set(boss.view.hp - 19000)),
   break: () => hud.render(boss.set(Math.max(0, (boss.view.left - 1) * config.max / config.bars))),
   phase: () => {

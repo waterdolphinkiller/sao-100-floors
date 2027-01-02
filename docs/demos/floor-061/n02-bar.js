@@ -22,7 +22,7 @@ export function buildN02Bar({ renderer, root, name, lang }) {
   const english = lang === 'en';
   const phases = english ? PHASES.en : PHASES.zh;
   const boss = createBossEncounter({ max: 1, bars: name.bars, phases });
-  const hud = mountBossHud(root, { name: english ? name.en + ', ' + name.sub : name.zh, locale: lang });
+  const hud = mountBossHud(root, { name: english ? name.en + ', ' + name.sub : name.zh, locale: lang, alert: false, prefilled: 1 });   // 換階段的大字由 fighthud.js 顯示，第一條由登場的血環填好
   const hard = doc.createElement('span');
   hard.className = 'n02-difficulty';
   hard.textContent = english ? 'Hard' : '困難';

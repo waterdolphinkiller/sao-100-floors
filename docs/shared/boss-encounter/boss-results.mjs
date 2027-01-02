@@ -72,6 +72,7 @@ export function paintBossReceipt(dialog, view) {
   items.replaceChildren();
   for (const item of view.receipt.items) {
     const row = node(items, 'li', '', item.qty > 1 ? `${item.name} ×${item.qty}` : item.name);
+    row.style?.setProperty('--i', items.children.length - 1);
     if (item.detail) node(row, 'small', '', item.detail);
   }
   const active = dialog.ownerDocument.activeElement === retry;
@@ -88,12 +89,12 @@ function drawDefault(dialog, view) {
   if (view.floorLabel) node(header, 'p', 'boss-results-floor', view.floorLabel);
   node(header, 'h2', '', view.title);
   if (view.boss) node(header, 'p', 'boss-results-name', view.boss);
-  if (view.detail) node(header, 'p', 'boss-results-detail', view.detail);
 
   if (view.stats.length) {
     const stats = node(card, 'dl', 'boss-results-stats');
     for (const stat of view.stats) {
       const row = node(stats, 'div');
+      row.style.setProperty('--i', stats.children.length - 1);
       node(row, 'dt', '', stat.label);
       node(row, 'dd', '', stat.value);
     }
@@ -130,6 +131,8 @@ function drawDefault(dialog, view) {
   retry.dataset.bossAction = 'retry';
   retry.hidden = true;
 
+  if (view.detail) node(card, 'p', 'boss-results-detail', view.detail);
+
   if (view.actions.length) {
     const buttons = node(card, 'footer', 'boss-results-actions');
     for (const action of view.actions) {
@@ -161,12 +164,19 @@ export function createBossResults({ dialog, theme, onAction = () => {}, dismissA
     const button = event.target.closest?.('button[data-boss-action]');
     if (button && !button.disabled && dialog.contains(button)) onAction(button.dataset.bossAction);
   };
+  // 出場動畫不擋操作。按任何鍵或點一下就直接看完整內容。
+  const skip = () => {
+    for (const motion of dialog.getAnimations?.({ subtree: true }) ?? []) {
+      if (motion.playState !== 'finished' && motion.effect?.getTiming().iterations !== Infinity) motion.finish();
+    }
+  };
   const cancel = event => {
     event.preventDefault();
     if (dismissAction) onAction(dismissAction);
   };
   dialog.addEventListener('click', action);
   dialog.addEventListener('cancel', cancel);
+  if (!theme) for (const type of ['pointerdown', 'keydown']) dialog.addEventListener(type, skip);
 
   const hide = () => {
     current = view = null;
@@ -190,10 +200,11 @@ export function createBossResults({ dialog, theme, onAction = () => {}, dismissA
       if (!dialog.open) dialog.showModal();
       const primary = dialog.querySelector('[data-boss-primary]') ?? dialog.querySelector('.boss-results-actions button');
       primary?.focus({ preventScroll: true });
+      dialog.scrollTop = 0;   // showModal 會先捲到第一個按鈕
       theme?.start?.(dialog, view);
     },
     receipt,
     hide,
-    dispose() { hide(); dialog.removeEventListener('click', action); dialog.removeEventListener('cancel', cancel); },
+    dispose() { hide(); dialog.removeEventListener('click', action); dialog.removeEventListener('cancel', cancel); for (const type of ['pointerdown', 'keydown']) dialog.removeEventListener(type, skip); },
   };
 }

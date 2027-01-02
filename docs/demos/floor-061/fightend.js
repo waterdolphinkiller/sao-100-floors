@@ -52,8 +52,14 @@ body.fighting:has(#fight.over) #king { opacity: 0 !important; transition: opacit
   #fight .fePl { margin: 0; gap: 0 .5em; } #fight .fePl li { display: grid; grid-template-columns: 4.3em 1fr; column-gap: .45em; align-items: center; text-align: left; } #fight .feFc { width: 4.3em; margin: 0; grid-row: 1 / 4; } #fight .feFc span { background: radial-gradient(ellipse at 50% 40%, var(--g1), var(--g2) 78%); } #fight .feCw { width: 2.1em; margin-left: -1.05em; top: -.98em; } #fight .feNm { font-size: 1em; align-self: end; } #fight .feDg { font-size: 1.32em; } #fight .feBr { justify-content: start; margin: 0; align-self: start; gap: .35em; } #fight .feBr s { flex-basis: 2.9em; } #fight .feBr em { font-size: .95em; min-width: 0; } #fight .feRl { margin: .5em 0 .3em; height: .8em; } #fight .feRl svg { height: .8em; width: 1.6em; margin-left: -.8em; } #fight .feSt dd { font-size: 1.55em; } #fight .feSt dt { font-size: .98em; } #fight .feLA { height: auto; margin: 0; padding: .5em 0 .6em; flex-direction: column; gap: .25em; } #fight .feLA div { text-align: center; position: relative; z-index: 1; } #fight .feLA b { font-size: 1.6em; } #fight .feLA.en b { font-size: 1.35em; } #fight .feLA em { font-size: 1.12em; } #fight .feSd { width: 14.500em; } #fight .feBt { margin-top: 0; justify-content: flex-start; gap: 1.1em; } #fight .feBt button { font-size: 1.08em; height: 2.700em; } #fight .feBt.en { gap: .95em; } #fight .feBt.en button { min-width: 0; padding: 0 1.15em; letter-spacing: .05em; text-indent: .05em; } #fight .feHm { grid-area: 3 / 2; z-index: 1; justify-self: end; align-self: center; margin: 0; font-size: .96em; } #fight .feHm .hdP > span:first-child { display: none; } #fight .feHm .hdP button { padding: 0 .62em; min-height: 44px; letter-spacing: .06em; } #fight .end.bad .feRl { margin: .8em 0 .6em; } #fight .end.bad .feBt, #fight .end.bad .feHm { margin-top: .5em; } }
 #fight .feLA [hidden] { display: none !important; }
 #fight .feLA { height: auto; min-height: 4.2em; padding: .45em .25em; }
-#fight .feLA [data-boss-receipt] { display: block; margin: .2em 0 0; font: 400 .9em/1.35 var(--fz); letter-spacing: .02em; }
+#fight .feLA > div { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 1.5em; }   /* 左邊是誰、右邊拿到什麼，各自一欄，不會疊到上下兩條線 */
+#fight .feLA > div > small { align-self: end; } #fight .feLA > div > b { grid-column: 1; align-self: start; }
+#fight .feLA [data-boss-receipt] { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding-left: 1.5em; border-left: 1px solid rgba(216, 181, 102, .45); font: 400 1em/1.5 var(--fz); letter-spacing: .02em; color: #DDF4FF; }
+#fight .feLA [data-boss-receipt] em { display: block; margin: 0; font: inherit; }
 #fight .feLA [data-boss-receipt] ul { padding: 0; margin: 0; list-style: none; }
+#fight .feLA [data-boss-receipt][data-state="committed"] li { animation: feGain .4s calc(var(--i, 0) * .14s) cubic-bezier(.2, .7, .2, 1) backwards; } @keyframes feGain { from { opacity: 0; transform: translateY(.5em); } } @media (prefers-reduced-motion: reduce) { #fight .feLA [data-boss-receipt] li { animation: none !important; } } body.still #fight .feLA [data-boss-receipt] li { animation: none !important; }
+@media (max-aspect-ratio: 4/5) { #fight .feLA { flex-direction: column; gap: .4em; padding: .6em .25em; } #fight .feLA > div { column-gap: 1.1em; } #fight .feLA > div > * { white-space: nowrap; } #fight .feLA [data-boss-receipt] { padding-left: 1.1em; } }   /* 手機直放：劍移到字的下面，字才有地方 */
+@media (min-aspect-ratio: 5/4) and (max-height: 720px) { #fight .feLA > div { column-gap: 1em; } #fight .feLA [data-boss-receipt] { padding-left: 1em; text-align: left; line-height: 1.35; } }
 #fight .feLA button { margin-top: .3em; min-height: 44px; color: #f5ead3; background: #142852; border: 1px solid #b6a473; cursor: pointer; }
 /* 出现：窗浮上来 → 标题 → 三个人 → 数字、条、按钮；全部不到一秒半 */
 @media (prefers-reduced-motion: no-preference) {
@@ -92,7 +98,7 @@ export function buildEnd({ who, lang = 'zh', end, fmt, onEnd }) {
     if (!value.ok) return { status: 'failed', retry: true };
     const items = [];
     if (value.firstClear) items.push({ id: RIPPLEWING_REWARDS.membrane, name: T('漣漪膜翅片', 'Ripplewing Membrane'), qty: RIPPLEWING_REWARDS.firstClearQuantity });
-    if (value.lastAttack) items.push({ id: RIPPLEWING_REWARDS.lakelight, name: T('尾刀獎勵「湖光」已登記', 'Lakelight bonus recorded'), qty: 1 });
+    if (value.lastAttack) items.push({ id: RIPPLEWING_REWARDS.lakelight, name: T('湖光（最後一擊）', 'Lakelight (last attack)'), qty: 1 });
     return { status: items.length ? 'committed' : 'claimed', items, unlockedFloor: value.firstClear ? 62 : null };
   }
 

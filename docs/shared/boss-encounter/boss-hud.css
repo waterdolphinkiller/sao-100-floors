@@ -1,164 +1,132 @@
 /* ai_assisted: true · human_reviewed: false */
+/* 浮在畫面上的光：沒有整塊底板，只留細線、字和一疊血條。動畫只用位移、縮放、裁切和透明度。 */
 .n02-boss {
-  --n02-accent: var(--us-accent, #37786f);
-  --n02-fill: #86ddac;
-  --n02-fill-deep: #247b69;
-  --n02-surface: var(--us-sheet, #edf3f4);
-  --n02-ink: var(--us-ink, #172c32);
-  --n02-muted: var(--us-ink-2, #41555f);
-  --n02-rule: var(--us-rule, #a4b6ba);
+  --n02-line: color-mix(in srgb, var(--us-accent, #7fd6e8) 45%, #fff);
+  --n02-ink: #f4fbfd;
+  --n02-muted: #c9dce4;
+  --n02-life: #7fd957;
+  --n02-empty: #1b2a36b8;
+  /* 正在打的那條最粗，其他各留一條細線。總高度不隨破條改變。 */
+  --n02-current: 10px;
+  --n02-rest: clamp(2px, calc(1.9rem / var(--n02-bars, 5) - 2px), 5px);
   isolation: isolate;
   position: relative;
   box-sizing: border-box;
-  inline-size: min(38.5rem, calc(100vw - 2rem));
-  padding: .73rem 1rem .66rem;
+  inline-size: min(36rem, calc(100vw - 2rem));
+  padding: .5rem .9rem .6rem;
   color: var(--n02-ink);
   font: 600 .85rem/1.25 var(--us-font, system-ui, sans-serif);
   text-align: start;
-  text-shadow: none;
-  filter: drop-shadow(0 6px 16px #0008);
+  /* 亮的場景靠字的暗邊，暗的場景靠字本身 */
+  text-shadow: 0 0 3px #04101ae6, 0 1px 5px #04101ad9;
   pointer-events: none;
 }
-
 .n02-boss[hidden] { display: none; }
 .n02-boss[data-inactive] { visibility: hidden; }
-.n02-boss::before, .n02-boss::after {
+/* 兩端淡出的暗帶，不擋住首領。 */
+.n02-boss::before {
   content: "";
   position: absolute;
   z-index: -1;
-  pointer-events: none;
+  inset: -.6rem -1.5rem;
+  background: linear-gradient(90deg, transparent, #06101a80 18% 82%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 30% 70%, transparent);
+  mask-image: linear-gradient(transparent, #000 30% 70%, transparent);
 }
-.n02-boss::before {
-  inset: 0;
-  border-radius: .35rem;
-  background: var(--n02-surface);
-  box-shadow: inset 0 0 0 1px var(--n02-rule);
-}
-.n02-boss::after {
-  inset: 0 21% auto 1rem;
-  block-size: 1px;
-  background: linear-gradient(90deg, var(--n02-accent) 0 2rem, transparent 2rem);
-}
-[data-ui-skin="holo"] .n02-boss::before {
-  border-radius: 0;
-  clip-path: var(--us-shape, polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)));
-  background:
-    var(--us-corners, none),
-    repeating-linear-gradient(0deg, transparent 0 3px, #3572900d 4px, transparent 5px),
-    linear-gradient(115deg, #f4fbf9ed, transparent 88%), var(--n02-surface);
-}
-[data-ui-skin="holo"] .n02-boss::after {
-  background: linear-gradient(90deg, var(--n02-accent) 0 2rem, #e8fcff 25%, transparent 85%);
-}
-.n02-boss[data-health="low"] { --n02-fill: #f3cf83; --n02-fill-deep: #a97030; }
-.n02-boss[data-health="critical"] { --n02-fill: #f2a495; --n02-fill-deep: #bd4b50; }
+.n02-boss[data-health="low"] { --n02-life: #f2c94c; }
+.n02-boss[data-health="critical"] { --n02-life: #ff6257; }
 
-.n02-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .65rem;
-}
-.n02-emblem {
-  position: relative;
-  box-sizing: border-box;
-  inline-size: 1.21rem;
-  block-size: 1.21rem;
-  border: 1px solid var(--n02-accent);
-  transform: rotate(45deg);
-}
-.n02-emblem::before, .n02-emblem::after {
-  content: "";
+.n02-edge {
   position: absolute;
-  inset: 3px;
-  border: 1px solid var(--n02-accent);
+  inset-inline: 0;
+  block-size: 1px;
+  background: linear-gradient(90deg, var(--n02-line) 70%, transparent);
+  transform-origin: left center;
 }
-.n02-emblem::after {
-  inset: 6px;
-  border: 0;
-  background: var(--n02-accent);
+.n02-edge:first-child { inset-block-start: 0; }
+.n02-edge + .n02-edge {
+  inset-block: auto 0;
+  background: linear-gradient(270deg, var(--n02-line) 70%, transparent);
+  transform-origin: right center;
 }
-.n02-title { min-inline-size: 0; }
+
+.n02-heading { display: flex; align-items: baseline; gap: .7rem; }
+.n02-title { display: flex; flex: 1; align-items: baseline; gap: .7rem; min-inline-size: 0; }
 .n02-title strong {
-  display: block;
   overflow: hidden;
-  font: 700 clamp(1.05rem, 2.6vw, 1.55rem)/1.2 var(--us-serif, Georgia, "Noto Serif TC", "Microsoft JhengHei", serif);
+  font: 700 clamp(1.05rem, 2.4vw, 1.4rem)/1.3 var(--us-serif, Georgia, "Noto Serif TC", "Microsoft JhengHei", serif);
+  letter-spacing: .06em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.n02-title [data-boss-phase] { display: block; margin-block-start: .25rem; color: var(--n02-muted); }
-.n02-reading {
-  display: grid;
-  grid-auto-flow: column;
-  align-items: baseline;
-  gap: .48rem;
-  font-variant-numeric: tabular-nums;
-}
+.n02-title [data-boss-phase] { overflow: hidden; color: var(--n02-muted); text-overflow: ellipsis; white-space: nowrap; }
+.n02-reading { display: flex; align-items: baseline; gap: .55rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .n02-reading [data-boss-health] { color: var(--n02-muted); }
-.n02-total { display: grid; text-align: end; gap: .12rem; line-height: 1; }
-.n02-total [data-boss-total] { font: 600 .63rem/1 var(--us-font, system-ui, sans-serif); color: var(--n02-muted); }
-.n02-reading [data-boss-count] {
-  border-inline-start: 1px solid var(--n02-rule);
-  padding-inline-start: .55rem;
-  color: var(--n02-ink);
-  font: 700 1.45rem/1 var(--us-font, system-ui, sans-serif);
-  white-space: nowrap;
-}
-.n02-reading [data-boss-cue]:not([hidden]) {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  justify-self: end;
-  color: #792629;
-  font-weight: 700;
-  font-size: .72rem;
-  white-space: nowrap;
-}
-.n02-meter {
-  margin-block-start: .58rem;
-  padding: 2px;
-  background: #18282d;
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-}
+.n02-reading [data-boss-count] { font: 700 1.2rem/1 var(--us-font, system-ui, sans-serif); }
+.n02-reading [data-boss-cue] { color: #ffb3aa; font-size: .78rem; }
+.n02-reading [data-boss-cue][hidden] { display: none; }
+
+.n02-stack { display: grid; gap: 2px; margin-block-start: .4rem; }
 .n02-track {
+  --n02-size: var(--n02-rest);
+  --n02-cut: calc(var(--n02-size) * .7);
   position: relative;
-  block-size: .65rem;
+  block-size: var(--n02-size);
   overflow: hidden;
-  background:
-    repeating-linear-gradient(115deg, transparent 0 10px, #c2d1d222 10px 11px, transparent 11px 22px),
-    linear-gradient(#51686e, #304348);
+  background: var(--n02-empty);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--n02-cut)) 100%, 0 100%);
 }
-.n02-trail, .n02-fill, .n02-grain {
-  position: absolute;
-  inset: 0;
-  transform-origin: left center;
-}
-.n02-trail { background: #f4efe1; }
+/* 擊破以後沒有正在打的那條，由最後一條撐住高度。 */
+.n02-track[data-state="current"], .n02-boss[data-health="empty"] .n02-track:last-child { --n02-size: var(--n02-current); }
+.n02-trail, .n02-fill { position: absolute; inset: 0; transform-origin: left center; }
+.n02-trail { background: #fff; }
 .n02-fill {
-  background: linear-gradient(180deg, #ffffff78, transparent 42%), linear-gradient(90deg, var(--n02-fill-deep), var(--n02-fill));
-  transition: transform .15s cubic-bezier(.22,.65,.27,1);
+  background: linear-gradient(180deg, #ffffff73, transparent 55%), var(--n02-life);
+  transition: transform .12s ease-out, background-color .3s;
 }
-.n02-grain { background: linear-gradient(transparent 50%, #101d241f 52%, transparent 69%); }
+.n02-track[data-state="reserve"] .n02-fill { opacity: .75; }
+.n02-track[data-state="reserve"] .n02-trail { opacity: 0; }
 .n02-snap .n02-fill { transition: none; }
-.n02-segments { display: flex; gap: .18rem; margin-block-start: .33rem; }
-.n02-segments i {
-  flex: 1;
-  block-size: .20rem;
-  background: var(--n02-rule);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
-}
-.n02-segments [data-state="current"] { background: var(--n02-fill-deep); }
-.n02-segments [data-state="reserve"] { background: var(--n02-accent); opacity: .65; }
-.n02-segments [data-state="spent"] { background: transparent; box-shadow: inset 0 0 0 1px #405c673f; }
-.n02-break { position: relative; z-index: 1; }
-.n02-break i {
+
+/* 破掉的血條和擊破時的碎片。放在血條外層，血條收起來以後還能飄完。 */
+.n02-burst { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.n02-burst i {
   position: absolute;
-  inset-block-start: -.65rem;
-  inline-size: .52rem;
-  block-size: .58rem;
-  opacity: 0;
-  clip-path: polygon(0 21%, 91% 0, 63% 100%);
-  background: linear-gradient(140deg, white, var(--n02-fill) 48%, #b1dfef50 52%);
+  inline-size: 1.25rem;
+  block-size: 1.1rem;
+  margin: -.55rem 0 0 -.625rem;
+  background: linear-gradient(140deg, #fff 45%, var(--n02-shard, #9fe9ff));
 }
+.n02-burst i:nth-child(3n) { clip-path: polygon(0 21%, 91% 0, 63% 100%); }
+.n02-burst i:nth-child(3n + 1) { clip-path: polygon(50% 0, 100% 90%, 0 70%); }
+.n02-burst i:nth-child(3n + 2) { clip-path: polygon(10% 0, 100% 35%, 40% 100%); }
+
+/* 換階段的警告：血條下方，只出現一下。 */
+.n02-alert {
+  position: absolute;
+  inset: calc(100% + .5rem) 0 auto;
+  color: #ffc2ba;
+  font: 700 1rem/1.3 var(--us-font, system-ui, sans-serif);
+  letter-spacing: .28em;
+  text-align: center;
+  opacity: 0;
+}
+
+/* 白色浮列：只有名字那一列有淺底，血條照樣浮著。 */
+[data-ui-skin="white"] .n02-boss { --n02-line: #ffffffd9; }
+[data-ui-skin="white"] .n02-heading {
+  padding: .18rem .7rem .22rem;
+  border-radius: .3rem;
+  background: #f8fafbe6;
+  color: #17262f;
+  text-shadow: none;
+}
+[data-ui-skin="white"] .n02-boss :is([data-boss-phase], [data-boss-health]) { color: #435561; }
+[data-ui-skin="white"] .n02-boss [data-boss-cue] { color: #9a2d26; }
+[data-ui-skin="white"] .n02-edge { display: none; }
+[data-ui-skin="white"] .n02-boss::before { background: none; }
+[data-ui-skin="white"] .n02-stack { padding: 3px; background: #06101a66; }
+
 .n02-live {
   position: absolute;
   box-sizing: border-box;
@@ -170,17 +138,13 @@
 }
 
 @media (max-width: 480px), (max-height: 500px) {
-  .n02-boss { padding: .55rem .7rem .52rem; }
-  .n02-heading { gap: .5rem; }
-  .n02-emblem { inline-size: .92rem; block-size: .92rem; }
-  .n02-emblem::after { inset: 5px; }
+  .n02-boss { --n02-current: 7px; --n02-rest: clamp(1.5px, calc(1.2rem / var(--n02-bars, 5) - 1px), 3px); padding: .32rem .6rem .42rem; }
+  .n02-heading, .n02-title { gap: .45rem; }
+  .n02-title strong { font-size: 1rem; }
   .n02-title [data-boss-phase] { font-size: .72rem; }
-  .n02-reading [data-boss-count] { font-size: 1.16rem; }
-  .n02-meter { margin-block-start: .43rem; }
+  .n02-stack { gap: 1.5px; margin-block-start: .25rem; }
+  .n02-reading [data-boss-count] { font-size: 1.02rem; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .n02-fill { transition: none; }
-  .n02-break { display: none; }
-}
+@media (prefers-reduced-motion: reduce) { .n02-fill { transition: none; } .n02-burst { display: none; } }
 body.still .n02-fill { transition: none; }
-body.still .n02-break { display: none; }
+body.still .n02-burst { display: none; }
