@@ -1,0 +1,40 @@
+floor: 67
+map_version: "0.1"
+name_zh: "攻略會議・霜旗前線驛堡"
+name_en: "Frostbanner Strategy Keep"
+human_curator: "@GgQaQ2016"
+ai_assisted: true
+ai_role: "AI 擬定機讀座標、旗標門檻與地標"
+human_reviewed: true
+coordinates:
+  unit: m
+  origin: "原創驛堡情報板前；非樓層中心"
+  axes: [東, 上, 南]
+  full_floor_diameter_m: 3400
+  scope: "僅 v0.1 局部設計"
+  world_tower_east_north_m: null
+  world_stair_arrival_east_north_m: null
+locations:
+  arrival: {name: 轉移入口, xyz: [0, 0, 30], zone: safe_zone}
+  board: {name: 校準鐘與情報板, site: board, xyz: [0, 0, 0], zone: safe_zone}
+  herlan: {name: 值班記錄員赫蘭, site: herlan, xyz: [-6, 0, 2], zone: safe_zone}
+  mirel: {name: 點貨員米蕾, site: mirel, xyz: [-18, 0, -4], zone: safe_zone}
+  odtin: {name: 回報員奧汀, site: odtin, xyz: [18, 0, -4], zone: safe_zone}
+  supply: {name: 內台補給室, xyz: [-24, 0, -9], zone: safe_zone}
+  scout: {name: 北側偵察回廊, xyz: [24, 0, -16], zone: field}
+  lookout: {name: 外緣觀察臺, xyz: [38, 0, -24], zone: field}
+  assembly: {name: 驗證席與演練排班, site: assembly, xyz: [0, 0, -14], zone: safe_zone}
+  trial_entry: {name: 演練院入口, xyz: [0, 0, -28], zone: safe_zone}
+  trial: {name: 原創重甲地方演練室, site: trial, xyz: [0, 0, -43], zone: labyrinth}
+routes:
+  arrival: [arrival, board]
+  evidence: [board, herlan, mirel, supply, board, odtin, scout, board]
+  optional_lookout: [scout, lookout, scout]
+  supply_branch: {path: [board, supply, assembly], requires: flag_f067_route_supply}
+  scout_branch: {path: [board, scout, assembly], requires: flag_f067_route_scout}
+  trial: {path: [assembly, trial_entry, trial], requires: flag_f067_plan_selected}
+  return: [trial, trial_entry, assembly, board]
+notes:
+  - "原著攻略會議錨點僅保留名稱；位置、角色、事件、結果不由本原創驛堡確定。"
+  - "正式迷宮塔座標保留空值；請勿以局部 xyz 推算 F068 世界中心座標。"
+  - "本稿未提供實際 3D 碰撞、危險區傷害或跨層傳送。"

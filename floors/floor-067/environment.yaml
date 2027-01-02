@@ -1,0 +1,55 @@
+floor: 67
+zone_id: "floor-067-frostbanner"
+zone_name: "霜旗前線驛堡"
+human_curator: "@GgQaQ2016"
+ai_assisted: true
+ai_role: "AI 依 Act VII 擬定虛構感官與環境數值"
+human_reviewed: true
+physics:
+  gravity_m_s2: 9.81
+  atmospheric_pressure_kpa: 91.5
+  air_density_kg_m3: 1.12
+climate:
+  base_temp_c:
+    day: -9.0
+    night: -15.0
+  humidity_percent: 56
+  wind:
+    dominant_direction: "NW"
+    speed_m_s_range: [6.0, 13.0]
+    gust_character: "外露桁架切分風聲；前線旗面交替翻轉；有蓋回廊較穩定"
+  weather_cycle:
+    - state: "clear"
+      probability: 0.35
+    - state: "blizzard"
+      probability: 0.40
+    - state: "ice_mist"
+      probability: 0.25
+lighting:
+  sky_dome_ceiling_height_m: 280
+  sunlight_kelvin_noon: 6400
+  sunset_kelvin: 2750
+  night_ambient_source: "有罩路燈暖橘光；鐘面與告示維持高對比"
+  steel_visibility_percent: 65
+  steel_castle_visibility: "外緣觀察臺、上層底盤與堡廊裸露鋼架；人工天穹而非真實天空"
+sensory_details:
+  olfactory_scents:
+    - source: "補給室"
+      intensity: 0.50
+      note: "烘乾皮革與淡燈油"
+    - source: "值班室"
+      intensity: 0.36
+      note: "粗紙、木板、熱湯的微香"
+  tactile_surfaces:
+    - material: "有霜石板"
+      friction: 0.47
+      temperature_feel: "冷硬，薄霜略滑"
+      footstep_feedback: "短脆碎霜聲"
+    - material: "防滑粗木踏板"
+      friction: 0.70
+      temperature_feel: "乾燥，稍隔冷"
+      footstep_feedback: "沉穩木響"
+  soundscape_layers:
+    ambient_bed: "低沉風穿鋼架、旗布拍擊"
+    midground_events: ["值班鐘", "紙頁翻動", "運貨木箱落地", "重甲相碰"]
+    spatial_acoustics: "值班室短而乾；回廊金屬反射；外緣空曠。重要線索一律同步文字與形狀"
