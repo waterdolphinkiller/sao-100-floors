@@ -1,0 +1,55 @@
+floor: 37
+zone_id: "floor-037-amberdeep"
+zone_name: "琥珀深礦與根橋驛城"
+human_curator: "@GgQaQ2016"
+ai_assisted: true
+ai_role: "AI 起草虛構環境物理參數及可視回音等效設計"
+human_reviewed: true
+physics:
+  gravity_m_s2: 9.81
+  atmospheric_pressure_kpa: 97.2
+  air_density_kg_m3: 1.17
+climate:
+  base_temp_c:
+    day: 18.0
+    night: 11.5
+  humidity_percent: 82
+  wind:
+    dominant_direction: "NE"
+    speed_m_s_range: [1.2, 5.5]
+    gust_character: "雷雨前林冠短促起風，礦道沒有同幅度風速"
+  weather_cycle:
+    - state: "canopy_clear"
+      probability: 0.40
+    - state: "highland_thunderstorm"
+      probability: 0.25
+    - state: "forest_mist"
+      probability: 0.35
+lighting:
+  sky_dome_ceiling_height_m: 280
+  sunlight_kelvin_noon: 5500
+  sunset_kelvin: 2900
+  night_ambient_source: "根橋遮光油燈、礦廊防眩暖色地面標帶"
+  steel_visibility_percent: 30
+  steel_castle_visibility: "林冠缺口的上層底盤及驛城鉚接鋼肋，礦廊長梁"
+sensory_details:
+  olfactory_scents:
+    - source: "松脂棚"
+      intensity: 0.65
+      note: "樹脂、濕木、乾燥麻袋"
+    - source: "礦廊"
+      intensity: 0.4
+      note: "潮石、水滴、略冷的鐵味"
+  tactile_surfaces:
+    - material: "有留縫的防滑根橋木板"
+      friction: 0.71
+      temperature_feel: "微涼濕潤，木紋清楚"
+      footstep_feedback: "板端低沉微響"
+    - material: "潮濕碎礫"
+      friction: 0.53
+      temperature_feel: "硬冷，有鬆動顆粒"
+      footstep_feedback: "短碎摩擦聲"
+  soundscape_layers:
+    ambient_bed: "遠處雨滴穿過葉片、鐘匠敲木、軌道偶爾金屬響"
+    midground_events: ["鐘響", "反射聲", "風掠橋索"]
+    spatial_acoustics: "虛構校音板兩組已校驗反射：A 為 240ms，B 為 520ms；禁止將聲學回音當現實礦道安全判定。文字、刻度及脈衝呈現相同資訊。"

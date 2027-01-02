@@ -1,0 +1,44 @@
+floor: 37
+map_version: "0.1"
+name_zh: "琥珀深礦與根橋驛城"
+name_en: "Amberdeep Mine & Rootbridge Outpost"
+strata_act: 4
+ai_assisted: true
+ai_role: "AI 原創座標草案，尚未與鄰層塔出口數值協調"
+human_curator: "@GgQaQ2016"
+human_reviewed: true
+coordinate_system:
+  origin: "樓層圓盤中心"
+  axes: "x 東、y 北、z 上，單位 m；glTF: X 東、Y 上、-Z 北"
+dimensions:
+  diameter_m: 6400
+  radius_m: 3200
+  ceiling_z_m: 280
+  steel_visibility_percent: 30
+locations:
+  spawn: {name: 根橋轉移門, xyz: [-900, -900, 12], safe: true}
+  town: {name: 根橋驛城, xyz: [-850, -730, 16], safe: true}
+  rove: {name: 洛芙鐘匠台, xyz: [-880, -710, 16], npc: npc-f037-rove}
+  sishi: {name: 林緣契約秤台, xyz: [-760, -650, 16], npc: npc-f037-sishi}
+  rell: {name: 松脂棚, xyz: [-1000, -520, 10], npc: npc-f037-rell}
+  calibrate: {name: 三棱校音室, xyz: [-180, 380, 22]}
+  labyrinth: {name: 三岔礦廊入口, xyz: [620, 1080, -15]}
+  echo_a: {name: 短反射樣板, xyz: [680, 1140, -15]}
+  echo_b: {name: 長反射樣板, xyz: [740, 1150, -15]}
+  fork: {name: 層理岔口, xyz: [710, 1210, -16]}
+  publish: {name: 開放勘測廊, xyz: [560, 1320, -18]}
+  contract: {name: 承包短廊, xyz: [780, 1310, -18]}
+  join: {name: 支架會合點, xyz: [690, 1440, -12]}
+  boss: {name: 岩甲大廳, xyz: [710, 1550, -10], boss_id: boss-floor-037}
+  exit: {name: 樓梯出口候選點, xyz: [710, 1550, 240]}
+routes:
+  arrival: [spawn, town, calibrate, labyrinth, echo_a, echo_b, fork]
+  publish: [fork, publish, join]
+  contract: [fork, contract, join]
+  finish: [join, boss, exit]
+alignment:
+  labyrinth_tower_center_en_m: [710, 1550]
+  tower_radius_m: 42
+  next_floor_exit_en_m: [710, 1550]
+  status: "provisional_unverified_neighbor_alignment"
+  notes: "F036 map 只有轉移門連結，未明示樓梯出口東北座標；F038 README 描述東側神殿，未查到明確數值。不要宣稱已接軌。"
