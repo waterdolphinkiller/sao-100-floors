@@ -7,6 +7,7 @@ import { createSwordTrail } from '../../shared/sword-trail/sword-trail.js';
 import { T } from './kit.js';
 import { createDuel, wrap } from './duel.js';
 import { mend, skillOf, wilds } from './duel-plan.js';
+import { herds } from './spread-plan.js';
 import { createRumble } from './rumble.js';
 import { createFoes, onStage } from './foes.js';
 import { createCrownCues } from './crown-cues.js';
@@ -69,7 +70,7 @@ export function createClash({ scene, camera, sun, trek, admit, rules, gauge, hos
   const { avatar } = trek,
     // 塔裡一百七十五公尺的營地也是安全區。
     safe = (p) => zoneOf(p) === 'city' || inCamp(p),
-    duel = createDuel({ level: host.level(), rules, camp: wilds, safe, solid: (p) => !trek.ground.free(p.x, p.z, 0.3) }),
+    duel = createDuel({ level: host.level(), rules, camp: wilds, herds, safe, solid: (p) => !trek.ground.free(p.x, p.z, 0.3) }),
     foes = createFoes({ scene, sun, ground: trek.ground, admit, calm: host.quiet(), noise: (kind, k) => rumble.water(kind, k), tread: (q, away) => stomp(q, away) }),
     before = new Set(scene.children),
     trail = createSwordTrail({ THREE: T, scene, camera, colors: looks, level: matchMedia('(pointer: coarse)').matches ? 'phone' : 'full' }),
@@ -191,7 +192,8 @@ export function createClash({ scene, camera, sun, trek, admit, rules, gauge, hos
     if (wide) for (const s of [-1, 0, 1]) brush({ x: print.x + cos(duel.hero.facing) * s * 0.75, z: print.z - sin(duel.hero.facing) * s * 0.75, kind: 'step', radius: 0.95 });
     else brush({ ...print, kind: 'step', radius: 0.42 });
   }
-  const act = (name, o) => avatar.playAction(name, { fadeIn: 0.05, ...o });
+  // 動作庫裡麻痺、跪倒這幾個預設是循環的。有寫多久的一律只播一次，播完才會回到走路。
+  const act = (name, o) => avatar.playAction(name, { fadeIn: 0.05, loop: false, ...o });
   const foe = (id) => duel.foes.find((q) => q.id === id),
     // 出手的地方。荊棘和枯木沒有身體，就用腳邊的一點。
     source = (id) => foes.heart(id) ?? here().add({ x: 0, y: -0.6, z: 0.4 }),
@@ -1100,6 +1102,10 @@ export function createClash({ scene, camera, sun, trek, admit, rules, gauge, hos
       return crownCues;
     },
     // 鎖定的目標，鏡頭跟著它。
+    // 正在出招、挨打或舉著劍，姿勢不歸走路管。
+    get occupied() {
+      return !!duel.hero.act || !!duel.hero.guard || !!duel.hero.dead;
+    },
     get focus() {
       // 首領縮進蛋裡：鏡頭先看蛋合起來，再抬頭看巨劍的銅箍斷開、劍飛出去，最後低頭回到蛋上，交還給玩家。
       // 玩家已經動手處理蛋旁邊的東西，就不再佔著鏡頭。

@@ -9,8 +9,8 @@ import { chiefs } from './entrance.js';
 const barsWithin = 30;
 
 // For places, again and refuge see foes.js, for sparing foe-view.js.
-export async function createGroup({scene, places, ground, again, refuge, sparing, down}) {
-  const fx = createFoeFx(scene), foes = createFoes(places,{stand:footing(ground),emit:fx.emit,again,refuge,down});
+export async function createGroup({scene, places, ground, again, refuge, sparing, down, life}) {
+  const fx = createFoeFx(scene), foes = createFoes(places,{stand:footing(ground),emit:fx.emit,again,refuge,down,life});
   const view = await createFoeView(scene,foes.all,{sparing}).catch(error => { fx.dispose(); throw error; });
   const point = new T.Vector3(), targets = [], strikers = [...foes.all,...foes.shots];
   const sort = () => {
@@ -33,7 +33,8 @@ export async function createGroup({scene, places, ground, again, refuge, sparing
     draw(dt, rest, camera, aimed, light) {
       view.draw(dt,rest,camera,aimed,light);
       const lurking = foes.all.find(foe => foe.plan?.wave && foe.state === 'warning');
-      fx.wake(lurking,lurking ? lurking.t/lurking.plan.warn : null);
+      // It closes where the front of the leap comes down.
+      fx.wake(lurking,lurking ? lurking.t/lurking.plan.warn : null,lurking ? lurking.bound+.8 : 0);
       fx.update(dt,foes.shots,rest);
     },
     // Name and health of those in the fight, at a share of the picture's width and height.

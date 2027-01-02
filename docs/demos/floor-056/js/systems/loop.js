@@ -29,7 +29,7 @@ function loop(){
       lookTarget=kernel.updatePrompts();
       const dSnake=kernel.P.pos.distanceTo(kernel.snake.headPos);
       if(!lookTarget&&dSnake<44&&kernel.snake.dead===0)lookTarget=kernel.snake.headPos;
-      /* Gemini：村內安全區隱藏 Geocrawler 血條 HUD；近距離（<30m）/仇恨/戰鬥才顯示，
+      /* Gemini：村內安全圈隱藏 Geocrawler 血條 HUD；近距離（<30m）/仇恨/戰鬥才顯示，
          離開 40m 且無仇恨才收起（遲滯避免閃爍）。combat 受擊時直接加 on，條件與此一致 */
       const inVillage=Math.hypot(kernel.P.pos.x,kernel.P.pos.z)<(kernel.WALL_R||36);
       const snakeEngaged=kernel.snake.alert>=1||!!kernel.snake.attack||kernel.snake.hitT>0;
@@ -49,6 +49,10 @@ function loop(){
     if(kernel.applyFurniturePose)kernel.applyFurniturePose();
     kernel.animateNPCs(dt,time);
     if(typeof kernel.updateExpansion==="function")kernel.updateExpansion(dt,time);
+    if(typeof kernel.updateTrade==="function")kernel.updateTrade(dt,time);
+    if(typeof kernel.updateWild==="function")kernel.updateWild(dt,time);
+    if(typeof kernel.updateExt==="function")kernel.updateExt(dt,time);
+    if(kernel.updateNavGuide)kernel.updateNavGuide(dt,time); /* 導航引導線/標記 */
     if(typeof kernel.updateArtPolish==="function")kernel.updateArtPolish(dt,time);
     if(kernel.updateLabyrinthGate)kernel.updateLabyrinthGate(dt,time);
     kernel.updateCreatures(dt,time);
@@ -173,6 +177,7 @@ window.__floor56={renderer: kernel.renderer,scene: kernel.scene,camera: kernel.c
     startEscort:kernel.startEscort,ringBell:kernel.ringBell,buyItem:kernel.buyItem,
     sellItem:kernel.sellItem,openChest:kernel.openChestById,resetSave:kernel.resetExpansionSave},
   getDoor:()=>({open:kernel.doorOpen,target:kernel.doorTarget}),
+  navGuide:kernel.navGuide,
   teleport:(x,z,y,yaw)=>{kernel.P.pos.set(x,y==null?kernel.groundH(x,z):y,z);kernel.P.vel.set(0,0,0);
     kernel.P.vy=0;kernel.P.grounded=true;if(yaw!=null)kernel.P.yaw=yaw;return kernel.P.pos},
   debugState:()=>{

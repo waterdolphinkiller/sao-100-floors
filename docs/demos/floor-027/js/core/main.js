@@ -17,11 +17,15 @@ import { createMenu, settingsPanel, syncSettings, paintVolume } from '../../../.
 import { createFeel, hitStop, browserVibrate } from '../../../../shared/feel/feel.js';
 import { createDynres, enabled as dynresEnabled } from '../../../../shared/dynres/dynres.js';
 import { launchLinkStartLogin } from '../../../../shared/link-start-login.js';
+import { createUiSkin } from '../../../../shared/ui-skin/skin.js';
+import { createWallView } from '../../../../shared/camera/wall-view.js';
+import { createBossBar, barView } from '../../../../shared/status-hud/boss-bar.js';
+import { createPantongFx } from '../visuals/boss-shared-fx.js';
 
 import { ZONES, ZONE_BY_ID, VIEWS, getTerrainHeight, zoneAt, creekCenter, BRIDGES } from './zones.js';
 import { CollisionWorld } from './collision.js';
-import { buildWorld, installSnowPines, createAlpineBirds } from './world.js';
-import { loadHero, loadFloorModels, loadSnowPineTemplates, replaceLandmark, prepareBudgetModel, countObjectTris, downscaleObjectMaps, simplifyGeometryQEM } from './assets.js';
+import { buildWorld, installSnowPines, installAlpineChalets, createAlpineBirds } from './world.js';
+import { loadHero, loadFloorModels, loadSnowPineTemplates, loadAlpineChaletTemplates, replaceLandmark, prepareBudgetModel, prepareBudgetSkinnedModel, countObjectTris, downscaleObjectMaps, simplifyGeometryQEM } from './assets.js';
 import { createAudio } from './audio.js';
 import { createSaveStore } from './save.js';
 import { loadContent, updateContent, loadVisuals } from './content-bridge.js';
@@ -132,6 +136,17 @@ async function boot() {
 
   setLoad('載入主角 hero_kirito…');
   let hero = await loadHero({ lowPower: isMobile });
+  let heroTime = 0;
+  let heroWalkPhase = 0;
+  let heroPoseSpeed = 0;
+  let heroSkill = false;
+  let heroAttackStarted = false;
+  let heroAttackConsumed = false;
+  function resetHeroAttack(skill = false) {
+    heroSkill = skill;
+    heroAttackStarted = false;
+    heroAttackConsumed = false;
+  }
   if (hero) {
     if (isMobile) downscaleObjectMaps(hero.group, 512);
     playerRoot.add(hero.group);
@@ -179,6 +194,10 @@ function simplifyTemplateForPhone(root, targetTris) {
   const pineField = installSnowPines(world, pineTemplates, { sight, lowPower: isMobile, visualScale: 1.12 });
   const pineMeshes = pineField.meshes;
   const pineSnowMeshes = pineMeshes.filter(m => /^pines-v\d-snow$/.test(m.name));
+  // Two Blender Alpine timber-and-stone pitched-roof chalet variants replace the old box houses.
+  const chaletTemplates = await loadAlpineChaletTemplates({ low: isMobile });
+  if (isMobile) for (const tpl of chaletTemplates) downscaleObjectMaps(tpl, 128);
+  installAlpineChalets(world, chaletTemplates, { lowPower: isMobile });
 
   if (isMobile) {
     // Phone budget is 50k tris per view; the guild / plaza views hold the hero, 3-5 shared NPCs,
@@ -237,7 +256,8 @@ function simplifyTemplateForPhone(root, targetTris) {
     bossMax: 46667,
     bossOn: false,
     ended: !!W.ended,
-    snow: SNOW_DEFAULT,
+    // Saved snow preference wins unless the URL explicitly asks (?snow=0 / ?snow=1).
+    snow: params.has('snow') ? params.get('snow') !== '0' : (typeof W.snow === 'boolean' ? W.snow : SNOW_DEFAULT),
     zone: ZONES[0],
     dialogOpen: false,
     menuOpen: false,
@@ -286,6 +306,11 @@ function simplifyTemplateForPhone(root, targetTris) {
     cast: (origin, dir, far) => collision.castCamera(origin, dir, far),
   });
   const cam = { yaw: 0, pitch: 0.16, distance: 5.4 };
+  // Shared wall-view: when a wall pushes the camera in behind the hero, look less steeply down and widen the view
+  // so the hero stays in the picture. Only while the arm is shortened; otherwise the camera is unchanged.
+  const wallView = createWallView();
+  let wallAdjust = null;
+  let wallHeading = 0;
   let cinematic = null; // {position, target} when an acceptance view is locked
 
   // ---------- UI ----------
@@ -305,20 +330,25 @@ function simplifyTemplateForPhone(root, targetTris) {
   }
   function closeDialog() {
     state.dialogOpen = false;
-    ui.dialog.style.display = 'none';
+    if (state.contentDialog && contentCtl?.closeDialogue) {
+      state.contentDialog = false;
+      contentCtl.closeDialogue();
+    }
+    ui.dialog.classList.remove('talking');
     input.reset('dialog');
     canvas.focus({ preventScroll: true });
   }
   function say(name, text, buttons) {
     state.dialogOpen = true;
     input.clear();
-    ui.dialog.style.display = 'block';
+    ui.dialog.classList.add('talking');
     ui.dlgName.textContent = name;
     ui.dlgText.textContent = text;
     ui.dlgBtns.replaceChildren();
     for (const [label, fn] of (buttons && buttons.length ? buttons : [['關閉', closeDialog]])) {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = 'us-answer';
       b.textContent = label;
       b.addEventListener('click', () => { audio.playSfx('ui', { volume: 0.5 }); fn(); });
       ui.dlgBtns.appendChild(b);
@@ -326,8 +356,31 @@ function simplifyTemplateForPhone(root, targetTris) {
   }
 
   // ---------- save ----------
+  let activeContent = null;
+  let questSaveTimer = null;
+  function recordAutoSave(promise) {
+    promise.then(res => {
+      if (res?.ok === false) console.error('[floor027] autosave failed', res?.status, res?.reason);
+    }, error => console.error('[floor027] autosave failed', error));
+  }
+  function scheduleQuestSave() {
+    if (!activeContent || questSaveTimer !== null) return;
+    questSaveTimer = setTimeout(() => {
+      questSaveTimer = null;
+      recordAutoSave(persist('auto'));
+    }, 0);
+  }
   async function persist(reason = 'manual') {
+    if (questSaveTimer !== null) {
+      clearTimeout(questSaveTimer);
+      questSaveTimer = null;
+    }
     const res = await store.write(n => {
+      // Before content is restored, or when it is absent, keep the saved content.
+      if (activeContent && typeof activeContent.save === 'function') {
+        const data = activeContent.save();
+        if (data && typeof data === 'object' && !Array.isArray(data)) n.content = data;
+      }
       n.position = [player.pos.x, player.pos.y, player.pos.z];
       n.yaw = player.yaw;
       n.breathTime = state.breathTime;
@@ -338,7 +391,7 @@ function simplifyTemplateForPhone(root, targetTris) {
       n.branch = state.branch;
       n.corridorStep = state.corridorStep;
       n.bossHp = state.bossHp;
-      n.ended = state.ended;
+      n.ended = state.ended || !!n.ended;
       n.snow = state.snow;
     });
     const ok = res?.ok !== false;
@@ -403,6 +456,7 @@ function simplifyTemplateForPhone(root, targetTris) {
     if (modalOpen() || player.attackCd > 0 || state.ended) return 'rejected';
     if (contentCtl) {
       player.attackCd = 0.5;
+      resetHeroAttack();
       audio.playSfx('swing', { volume: 0.6 });
       const res = contentCtl.playerAttack?.({ facing: player.yaw });
       visuals?.handleEvent?.({ type: 'skill', position: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, trail: { yaw: player.yaw, color: 'kirito', radius: 1.7 } });
@@ -410,6 +464,7 @@ function simplifyTemplateForPhone(root, targetTris) {
       return 'accepted';
     }
     player.attackCd = 0.5;
+    resetHeroAttack();
     audio.playSfx('swing', { volume: 0.6 });
     const toBoss = new THREE.Vector3().subVectors(boss.pos, player.pos);
     const dist = Math.hypot(toBoss.x, toBoss.z);
@@ -446,6 +501,7 @@ function simplifyTemplateForPhone(root, targetTris) {
     if (modalOpen() || player.attackCd > 0 || state.ended) return 'rejected';
     if (contentCtl?.playerSkill) {
       player.attackCd = 0.7;
+      resetHeroAttack(true);
       audio.playSfx('swing', { volume: 0.75 });
       const res = contentCtl.playerSkill({ facing: player.yaw });
       visuals?.handleEvent?.({ type: 'skill', position: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, name: { zh: '水平四方斬', en: 'Horizontal Square' }, trail: { yaw: player.yaw, color: '#ffb347', radius: 2.2, life: 0.26 } });
@@ -668,7 +724,13 @@ function simplifyTemplateForPhone(root, targetTris) {
   });
 
   // keyboard fallback for arrows + Floor 27 combat hotkeys (Skill: 1/2/R, Switch: T, Parry: Q, Dodge: Space)
+  // Plus Escape to close open dialogue (desktop.mjs is paused while state.dialogOpen is true).
   addEventListener('keydown', e => {
+    if (e.code === 'Escape' && state.dialogOpen && !state.menuOpen) {
+      e.preventDefault();
+      closeDialog();
+      return;
+    }
     if (modalOpen() || e.target instanceof HTMLInputElement) return;
     if (e.code === 'ArrowUp') input.held.forward = true;
     if (e.code === 'ArrowDown') input.held.back = true;
@@ -689,9 +751,12 @@ function simplifyTemplateForPhone(root, targetTris) {
   });
 
   // ---------- aincrad-ui menu ----------
-  const prefs = { quality: 'auto', show: false, skip: false, quiet: false, radar: true, muted: false, effects: 70, ambient: 50, snow: SNOW_DEFAULT };
+  const audioPrefs = audio.getPreferences();
+  const prefs = { quality: 'auto', show: false, skip: false, quiet: false, radar: true, muted: audioPrefs.muted, effects: Math.round(audioPrefs.effects * 100), ambient: Math.round(audioPrefs.ambient * 100), snow: SNOW_DEFAULT };
   const dialog = $('menu');
   const menu = createMenu(dialog, { settings: ['設定', 'SYSTEM'], progress: ['進度', 'PROGRESS'] }, '27');
+  // S54: two interface skins, remembered per floor (aincrad-ui.skin.v1.027). Snowfield accent for white, ice blue for holo.
+  const uiSkin = createUiSkin({ floor: 27, accent: { white: '#3f86b5', holo: '#5bb8e8' }, lang: 'zh' });
   function openMenu(tab = 'settings') {
     state.menuOpen = true;
     input.clear();
@@ -707,9 +772,9 @@ function simplifyTemplateForPhone(root, targetTris) {
   function renderMenu(tab) {
     if (tab === 'progress') {
       const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-      menu.render({ id: 'progress', html: '<section class="f27-progress"><p>目前區域：' + esc(state.zone.name) + '</p><p>' + esc(objectiveText()) + '</p><p><button type="button" data-action="f27-save">存檔</button></p><p id="menuSaveMsg"></p></section>' });
+      menu.render({ id: 'progress', html: '<section class="f27-progress"><p>目前區域：' + esc(state.zone.name) + '</p><p>' + esc(ctx.ui.objectiveOverride ?? objectiveText()) + '</p><p><button type="button" data-action="f27-save">存檔</button></p><p id="menuSaveMsg"></p></section>' });
     } else {
-      menu.render({ id: 'settings', html: settingsPanel(prefs) + '<section class="f27-progress"><button type="button" data-action="toggle-snow" aria-pressed="' + prefs.snow + '">雪景：' + (prefs.snow ? '開' : '關') + '</button></section>' });
+      menu.render({ id: 'settings', html: uiSkin.control() + settingsPanel(prefs) + '<section class="f27-progress"><button type="button" data-action="toggle-snow" aria-pressed="' + prefs.snow + '">雪景：' + (prefs.snow ? '開' : '關') + '</button></section>' });
       syncSettings(dialog, prefs);
     }
   }
@@ -800,7 +865,7 @@ function simplifyTemplateForPhone(root, targetTris) {
     { id: 'arena', safe: false, x: 174, z: 0, r: 23 },
   ];
   const CONTENT_NPCS = {
-    shen: { x: 34, z: 24.5 }, awu: { x: 55, z: -21 }, tao: { x: 0, z: -26 },
+    shen: { x: 34, z: 24.5 }, awu: { x: 55, z: -21 }, tao: { x: -3.2, z: -22.2 },
     bai: { x: 1, z: 11 }, lu: { x: 20, z: -24 }, gu: { x: 14, z: -24 },
   };
   const CONTENT_OBJECTS = {
@@ -819,6 +884,8 @@ function simplifyTemplateForPhone(root, targetTris) {
     { species: 'mistGuardian', zone: 'corridor', x: 128, z: 0 }, { species: 'valveGuardian', zone: 'corridor', x: 138, z: 2 },
   ];
   const contentModelCache = new Map();
+  const animatedTexCache = new Map();
+  const ANIMATED_NPC_IDS = new Set(['npc_swordsman_corin', 'npc_blacksmith_marla']);
   const LOW_SHARED_REWRITE = {
     'monster_reedshade_wolf.glb': 'monster_reedshade_wolf_low.glb',
   };
@@ -830,10 +897,43 @@ function simplifyTemplateForPhone(root, targetTris) {
     }
     const isMonster = /\/monsters\//.test(chosenPath);
     const isNpc = /\/npcs\//.test(chosenPath);
+    const url = new URL(chosenPath, new URL('../../', import.meta.url)).href;
+
+    // Animated shared NPCs (Corin / Marla): load each instance with its own Skeleton + AnimationClips
+    // so AnimationMixer drives Idle / Talk / Walk / Wave independently, while sharing textures.
+    if (ANIMATED_NPC_IDS.has(id)) {
+      const targetTris = isMobile ? 1050 : 3600;
+      const gltf = await new Promise((res, rej) => getSmartGltfLoader().load(url, res, undefined, rej));
+      const prepared = prepareBudgetSkinnedModel(gltf, { targetTris, targetHeight: 1.68, castShadow: !isMobile });
+      if (!prepared) {
+        console.error('[floor027] prepareBudgetSkinnedModel failed', id, chosenPath);
+        return null;
+      }
+      downscaleObjectMaps(prepared.scene, isMobile ? 256 : 512);
+      // Reuse decoded WebP texture instances per material/image name so texture VRAM is never duplicated.
+      prepared.scene.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+            const tx = m[slot];
+            if (!tx) continue;
+            const key = url + '|' + (m.name || '') + '|' + slot;
+            const existing = animatedTexCache.get(key);
+            if (existing) {
+              if (m[slot] !== existing) { tx.dispose?.(); m[slot] = existing; }
+            } else {
+              animatedTexCache.set(key, tx);
+            }
+          }
+        }
+      });
+      return prepared;
+    }
+
     // Shared NPC/monster GLBs are 45k–196k tris. Quadric-simplify into Gold budgets
     // so the real PBR characters stay readable instead of collapsing into blobs.
-    const targetTris = isNpc ? (isMobile ? 1500 : 6800) : (isMonster ? (isMobile ? 1800 : 7800) : (isMobile ? 2200 : 9000));
-    const url = new URL(chosenPath, new URL('../../', import.meta.url)).href;
+    const targetTris = isNpc ? (isMobile ? 1150 : 4400) : (isMonster ? (isMobile ? 1800 : 7200) : (isMobile ? 2200 : 8500));
     let cached = contentModelCache.get(url);
     if (!cached) {
       cached = new Promise((res, rej) => getSmartGltfLoader().load(url, g => res(g.scene), undefined, rej))
@@ -898,7 +998,7 @@ function simplifyTemplateForPhone(root, targetTris) {
       object: boss.group,
       position: boss.pos,
       get hp() { return state.bossHp; },
-      setActive(on) { state.bossOn = !!on; ui.bossWrap.style.display = on ? 'block' : 'none'; },
+      setActive(on) { state.bossOn = !!on; ui.bossWrap.style.display = on && !sharedBossBar ? 'block' : 'none'; },
     },
     models,
     terrainHeight: getTerrainHeight,
@@ -910,7 +1010,11 @@ function simplifyTemplateForPhone(root, targetTris) {
     loadModel: loadContentModel,
     useSharedNpcModels: true,
     isMobile,
-    savedContent: store.world.content ?? null,
+    savedContent: store.savedContent,
+    onEvent: (type, detail) => {
+      if (String(type).startsWith('quest:')) scheduleQuestSave();
+      else audio.handleEvent(type, detail);
+    },
     applyAtmosphere: false,
     events: {
       on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); },
@@ -921,6 +1025,11 @@ function simplifyTemplateForPhone(root, targetTris) {
   setLoad('載入內容模組…');
   content = await loadContent(ctx);
   const contentCtl = content.kind === 'floor27' ? content.controller : null;
+  activeContent = contentCtl;
+  if (store.needsBossSync) {
+    // Reconcile older saves that recorded a defeated boss but no shared progression.
+    recordAutoSave(store.write());
+  }
   if (contentCtl) {
     // Content owns NPCs, quest objects, monsters and the boss logic.
     boss.group.visible = false;
@@ -1014,6 +1123,12 @@ function simplifyTemplateForPhone(root, targetTris) {
 
   // ---------- optional visuals module ----------
   setLoad('載入視覺模組…');
+  // Shared boss-fx (S49), physical parts only; see js/visuals/boss-shared-fx.js.
+  const pantongFx = createPantongFx(THREE, scene, { phone: isMobile, calm: still.matches });
+  // Shared boss bar (status-hud) with notches where 磐瞳 changes phase: 70% and 40% of its total HP.
+  const sharedBossBar = createBossBar({ parent: document.body, ids: { bar: 'f027SharedBossBar' } });
+  const BOSS_PHASE_MARKS = [0.7, 0.4];
+
   visuals = await loadVisuals({
     THREE, scene, camera, renderer,
     player: playerRoot,
@@ -1048,7 +1163,7 @@ function simplifyTemplateForPhone(root, targetTris) {
       },
     },
   });
-  // Subtle anime-style silhouette rim lift on NPCs so they pop cleanly against the PBR snow town
+    // Subtle anime-style silhouette rim lift on NPCs & field monsters so they pop cleanly against the PBR snow town
   const nRootInit = scene.getObjectByName('floor27-content-npcs-quests');
   if (nRootInit) {
     nRootInit.traverse(o => {
@@ -1058,6 +1173,18 @@ function simplifyTemplateForPhone(root, targetTris) {
         if (!m.emissive) continue;
         m.emissive.set(0x2d4b6e);
         m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 0.24);
+      }
+    });
+  }
+  const mRootInit = scene.getObjectByName('floor27-content-monsters');
+  if (mRootInit) {
+    mRootInit.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m.emissive || m.emissiveIntensity >= 0.22) continue;
+        m.emissive.set(0x1f334a);
+        m.emissiveIntensity = 0.22;
       }
     });
   }
@@ -1171,16 +1298,27 @@ function simplifyTemplateForPhone(root, targetTris) {
     return moveDir;
   }
 
+  const CLEARED_OBJECTIVE = '守望交接完成（通關）・第 28 層已解鎖';
+  function mainCleared(h) {
+    return !!(h?.quests?.main?.status === 'complete' || h?.flags?.flag_f027_vigil_handover
+      || h?.boss?.state === 'done' || state.ended || contentCtl?.boss?.state === 'done');
+  }
   function applyContentHud(h) {
     if (h.breath?.phaseName || h.breath?.phase) ui.phase.textContent = h.breath.phaseName ?? h.breath.phase;
     if (h.meters) {
       state.vibration = h.meters.vibration?.value ?? state.vibration;
       state.heat = h.meters.heat?.value ?? state.heat;
     }
-    if (h.trackedObjective?.objective) ctx.ui.objectiveOverride = h.trackedObjective.objective;
+    if (mainCleared(h)) ctx.ui.objectiveOverride = CLEARED_OBJECTIVE;
+    else if (h.trackedObjective?.objective) ctx.ui.objectiveOverride = h.trackedObjective.objective;
     if (h.zone?.name) ui.zone.textContent = h.zone.name;
+    // The shared boss bar carries the boss HP; the legacy #bossWrap only shows without it, and only in an active fight.
+    if (h.boss && h.boss.active && !mainCleared(h) && Number.isFinite(h.boss.hp)) {
+      ui.bossWrap.style.display = sharedBossBar ? 'none' : 'block';
+    } else if (contentCtl) {
+      ui.bossWrap.style.display = 'none';
+    }
     if (h.boss && Number.isFinite(h.boss.hp)) {
-      ui.bossWrap.style.display = 'block';
       const mx = h.boss.maxHp ?? h.boss.hpMax ?? state.bossMax;
       ui.bossFill.style.width = (100 * h.boss.hp / mx) + '%';
       ui.bossHp.textContent = Math.ceil(h.boss.hp) + ' / ' + Math.ceil(mx);
@@ -1188,8 +1326,15 @@ function simplifyTemplateForPhone(root, targetTris) {
     if (contentCtl && h.dialogue && !state.dialogOpen) syncContentDialogue(contentCtl);
   }
 
+  // Sync chalet snow_cap visibility right after installAlpineChalets registered them.
+  for (const mesh of world.snowStaticMeshes || []) mesh.visible = state.snow;
+
   let ridgeMesh = null;
-  world.root.traverse(o => { if (o.name === 'distant-alpine-ridge') ridgeMesh = o; });
+  let ridgeFarMesh = null;
+  world.root.traverse(o => {
+    if (o.name === 'distant-alpine-ridge') ridgeMesh = o;
+    else if (o.name === 'distant-alpine-ridge-far') ridgeFarMesh = o;
+  });
   const canopyShell = () => visuals?.pbr?.canopy?.getObjectByName?.('f027_canopy_shell') || null;
   let last = performance.now();
   let autoSave = 0;
@@ -1288,16 +1433,47 @@ function simplifyTemplateForPhone(root, targetTris) {
         player.yaw += dy * Math.min(1, simDt * 12);
         speedNow = sp;
       }
-      const ground = collision.groundHeight(player.pos.x, player.pos.z, player.pos.y);
-      player.pos.y += (ground - player.pos.y) * Math.min(1, simDt * 18);
+      // No jump exists on this floor, so the player is always grounded: snap to the ground at the new (x, z)
+      // instead of easing, which lagged behind on steep downhill sprints.
+      player.pos.y = collision.groundHeight(player.pos.x, player.pos.z, player.pos.y);
     }
     player.speed = speedNow;
     playerRoot.position.copy(player.pos);
     playerRoot.rotation.y = player.yaw;
     if (hero) {
-      hero.update(simDt);
-      const bob = speedNow > 0.1 ? Math.abs(Math.sin(now * 0.012)) * 0.05 : 0;
-      hero.group.position.y = bob;
+      // Hold the current locomotion state while dialogue, menus, or hitstop pause the simulation.
+      if (simDt > 0) {
+        // Kirito rig: Walk >= 0.06, Run >= 0.48, Sprint >= 0.96. Avoid the hunched Sprint clip.
+        if (speedNow <= 0.1) heroPoseSpeed = 0;
+        else if (input.held.sprint || player.dodge > 0 || speedNow > 4.4 + 1e-6) heroPoseSpeed = 0.76;
+        else heroPoseSpeed = 0.35;
+        heroTime += simDt;
+        if (heroPoseSpeed > 0) {
+          heroWalkPhase = (heroWalkPhase + simDt * Math.PI * 2 / (heroPoseSpeed >= 0.48 ? 0.75 : 1.0)) % (Math.PI * 2);
+        }
+      }
+      let attackType = 'none';
+      if (player.parry > 0) attackType = 'parry';
+      else if (player.dodge > 0) attackType = 'dodge';
+      else if (player.attackCd > 0.25 && !heroAttackConsumed) attackType = heroSkill ? 'skill' : 'attack';
+      if (attackType === 'attack' || attackType === 'skill') heroAttackStarted = true;
+      else if ((attackType === 'parry' || attackType === 'dodge') && heroAttackStarted) {
+        // Do not replay an attack that was interrupted by a parry or dodge.
+        heroAttackConsumed = true;
+      }
+      hero.update(simDt, {
+        dt: simDt,
+        speed: heroPoseSpeed,
+        walkPhase: heroWalkPhase,
+        time: heroTime,
+        combatReady: Boolean(state.bossOn || player.attackCd > 0),
+        attackType,
+      });
+      if (hero.animated) {
+        hero.group.position.y = 0;
+      } else {
+        hero.group.position.y = speedNow > 0.1 ? Math.abs(Math.sin(now * 0.012)) * 0.05 : 0;
+      }
       const camDist = camera.position.distanceTo(player.pos);
       hero.setLod(camDist > 28 ? 'low' : 'high');
     }
@@ -1327,6 +1503,7 @@ function simplifyTemplateForPhone(root, targetTris) {
     if (content?.present) {
       const hudState = updateContent(content, simDt, ctx, {
         player: playerRoot.position, facing: player.yaw, paused: frozen,
+        animDt: state.menuOpen ? 0 : dt,
         dialogueOpen: state.dialogOpen, running: input.held.sprint, night: (sky.lighting?.night ?? 1) > 0.5,
       });
       if (contentCtl && hudState) applyContentHud(hudState);
@@ -1339,19 +1516,36 @@ function simplifyTemplateForPhone(root, targetTris) {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       cam.yaw += dy * Math.min(1, dt * 4);
     }
+    wallAdjust = null;
     if (cinematic) {
       camera.position.copy(cinematic.position);
       camera.lookAt(cinematic.target);
     } else {
       follow.update(player.pos, cam.yaw, cam.pitch, dt);
       follow.apply(camera, hero ? hero.group : null);
+      wallHeading = camera.rotation.y;
+      const fs = follow.state;
+      const back = Math.hypot(fs.position.x - player.pos.x, fs.position.z - player.pos.z);
+      const high = fs.position.y - player.pos.y;
+      wallAdjust = wallView.step(dt, {
+        back, high,
+        down: Math.atan2(fs.position.y - fs.lookAt.y, Math.max(back, 1e-3)),
+        own: cam.pitch,
+        half: 54 * Math.PI / 360,
+        on: fs.blocked,
+      });
     }
     sight.update(player.pos, dt, !cinematic && !state.menuOpen);
     const fv = feel.step(dt, !!cinematic || state.menuOpen);
     if (!cinematic) {
       camera.position.x += fv.x; camera.position.y += fv.y; camera.position.z += fv.z;
       camera.rotateZ(fv.roll);
-      const fov = 54 - fv.fov;
+      let fov = 54 - fv.fov;
+      if (wallAdjust) {
+        // Keep the follow camera's horizontal heading; only the downward tilt and the field of view change.
+        camera.rotation.set(-wallAdjust.down, wallHeading, 0, 'YXZ');
+        fov = wallAdjust.half * 360 / Math.PI - fv.fov;
+      }
       if (Math.abs(camera.fov - fov) > 0.001) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
 
@@ -1374,12 +1568,17 @@ function simplifyTemplateForPhone(root, targetTris) {
       hemi.intensity = Math.max(hemi.intensity, 1.05);
       if (scene.fog) {
         scene.fog.color.set(0x284566);
-        scene.fog.density = 0.0056;
+        scene.fog.density = 0.0024;
       }
       if (ridgeMesh?.material) {
-        ridgeMesh.material.color.set(0x3a5470);
-        ridgeMesh.material.emissive.set(0x16263a);
-        ridgeMesh.material.emissiveIntensity = 0.42;
+        ridgeMesh.material.color.set(0x88aad0);
+        ridgeMesh.material.emissive.set(0x335376);
+        ridgeMesh.material.emissiveIntensity = 0.58;
+      }
+      if (ridgeFarMesh?.material) {
+        ridgeFarMesh.material.color.set(0xb0cae4);
+        ridgeFarMesh.material.emissive.set(0x4b7098);
+        ridgeFarMesh.material.emissiveIntensity = 0.66;
       }
       const cs = canopyShell();
       if (cs?.material?.uniforms?.uOpacity) cs.material.uniforms.uOpacity.value = 0.36;
@@ -1394,12 +1593,17 @@ function simplifyTemplateForPhone(root, targetTris) {
       hemi.intensity = Math.max(hemi.intensity, 0.96);
       if (scene.fog) {
         scene.fog.color.set(0x8cb2d4);
-        scene.fog.density = 0.0042;
+        scene.fog.density = 0.0021;
       }
       if (ridgeMesh?.material) {
-        ridgeMesh.material.color.set(0x7ca2c4);
-        ridgeMesh.material.emissive.set(0x4c78a0);
-        ridgeMesh.material.emissiveIntensity = 0.38;
+        ridgeMesh.material.color.set(0x8ab0d0);
+        ridgeMesh.material.emissive.set(0x527ea6);
+        ridgeMesh.material.emissiveIntensity = 0.42;
+      }
+      if (ridgeFarMesh?.material) {
+        ridgeFarMesh.material.color.set(0xa4c4e2);
+        ridgeFarMesh.material.emissive.set(0x6c96be);
+        ridgeFarMesh.material.emissiveIntensity = 0.48;
       }
       const cs = canopyShell();
       if (cs?.material?.uniforms?.uOpacity) cs.material.uniforms.uOpacity.value = 0.06;
@@ -1407,6 +1611,14 @@ function simplifyTemplateForPhone(root, targetTris) {
     birds.update(now * 0.001);
     nearWeather.update(dt);
     audio.updateListener(camera);
+    audio.update(dt, {
+      position: player.pos, zone: state.zone, speed: player.speed,
+      breath: contentCtl?.breath ?? { phase: phaseAt().id, phaseProgress: ((((state.breathTime % state.cycle) + state.cycle) % state.cycle) % (state.cycle / 4)) / (state.cycle / 4), period: state.cycle },
+      paused: frozen, dodging: player.dodge > 0,
+      boss: contentCtl?.boss
+        ? { active: contentCtl.boss.active && contentCtl.boss.hp > 0 && !['dying', 'shatter', 'settlement', 'shadow', 'done'].includes(contentCtl.boss.state), phase: contentCtl.boss.phase }
+        : { active: state.bossOn && !state.ended, phase: state.bossHp / state.bossMax > 0.7 ? 1 : state.bossHp / state.bossMax > 0.4 ? 2 : 3 },
+    });
 
     // teleport ring animations
     for (let i = teleportRings.length - 1; i >= 0; i--) {
@@ -1439,7 +1651,9 @@ function simplifyTemplateForPhone(root, targetTris) {
 
     // HUD text
     const ph = phaseAt();
-    ui.phase.textContent = ph.name;
+    // Content owns the real 240 s breath cycle; the core 120 s clock is only a fallback without content.
+    const contentBreath = contentCtl?.getHudState?.()?.breath;
+    ui.phase.textContent = contentBreath?.phaseName ?? ph.name;
     ui.vib.textContent = Math.round(state.vibration);
     ui.heat.textContent = Math.round(state.heat);
     ui.vfill.style.width = state.vibration + '%';
@@ -1460,6 +1674,17 @@ function simplifyTemplateForPhone(root, targetTris) {
       else if (type === 'boss:telegraph' || type === 'telegraph') visuals?.handleEvent?.({ type: 'telegraph', area: ev.area, windup: ev.windup });
       else if (type === 'boss:shatter' || type === 'boss:settlement') visuals?.handleEvent?.({ type: 'bossDefeated', position: { x: 174, y: 3, z: 0 }, banner: 'CONGRATULATIONS' });
       else if (type === 'boss:switch') visuals?.handleEvent?.({ type: 'switch', position: { x: player.pos.x, y: player.pos.y + 1.5, z: player.pos.z } });
+      else if (type === 'boss:land' || type === 'land') pantongFx.land(ev.skill, ev.area, ev.pos);
+      else if (type === 'boss:phase' || type === 'phase') pantongFx.phase(contentCtl?.boss?.pos);
+      else if (type === 'boss:start' || type === 'start') pantongFx.warm(ev.pos?.x ?? 174, 0, ev.pos?.z ?? 0);
+    }
+    pantongFx.update(dt, player.pos, camera.position);
+    {
+      const bs = contentCtl?.boss?.getState?.();
+      if (bs?.active && Number.isFinite(bs.hp) && bs.maxHp > 0) {
+        const v = barView({ now: bs.hp, max: bs.maxHp, bars: 5 });
+        sharedBossBar.render({ name: '磐瞳 ' + Math.ceil(bs.hp) + ' / ' + Math.ceil(bs.maxHp), share: bs.hp / bs.maxHp, count: '×' + v.left, marks: BOSS_PHASE_MARKS });
+      } else sharedBossBar.render(null);
     }
     const bossState = contentCtl?.boss?.getState?.();
     visuals?.update?.(dt, {
@@ -1467,7 +1692,7 @@ function simplifyTemplateForPhone(root, targetTris) {
       hp: { now: player.hp, max: player.hpMax },
       sp: { now: 100, max: 100 },
       zone: state.zone.name,
-      env: { temperature: -3.5, snowfall: state.snow ? 0.85 : 0, visibility: 180, breath: phaseAt().name },
+      env: { temperature: -3.5, snowfall: state.snow ? 0.85 : 0, visibility: 180, breath: contentCtl?.breath?.getState?.()?.phaseName ?? phaseAt().name },
       boss: state.bossOn || bossState?.active ? { x: contentCtl?.boss?.pos?.x ?? boss.pos.x, z: contentCtl?.boss?.pos?.z ?? boss.pos.z, hp: bossState?.hp ?? state.bossHp, maxHp: bossState?.maxHp ?? state.bossMax } : undefined,
       bossHud: bossState?.active ? { hp: bossState.hp, maxHp: bossState.maxHp } : undefined,
       switchPrompt: bossState?.switchWindow,
@@ -1498,7 +1723,12 @@ function simplifyTemplateForPhone(root, targetTris) {
   }
   requestAnimationFrame(frame);
 
-  addEventListener('pagehide', () => { if (ready.controls) persist('auto'); });
+  addEventListener('pagehide', () => { if (ready.controls || questSaveTimer !== null) persist('auto'); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && activeContent && (ready.controls || questSaveTimer !== null)) {
+      recordAutoSave(persist('auto'));
+    }
+  });
 }
 
 boot().catch(err => {

@@ -73,6 +73,7 @@ const realClock = {
 export function createLegacyFrameModule({
   url, params = {}, forward = [], title = '', readyWhen = null, failedWhen = null, progress = null,
   readyMessage = false, readyTimeoutMs = READY_TIMEOUT_MS, clock = realClock,
+  crystalAllowed = null,
 }) {
   async function waitUntilReady(frame, services, context, isolation, messages, readyMsg) {
     const { signal, scope, log } = context;
@@ -225,6 +226,7 @@ export function createLegacyFrameModule({
         return {
           kind: 'legacy-frame', // 主程式用它認得出這是嵌入的舊頁（收不到主程式的設定）
           status,
+          crystalAllowed: () => status === 'ready' && !scope.closed && crystalAllowed?.(frame.contentWindow) === true,
           focus: () => frame.focus(),
           unmount: () => scope.close(),
         };
@@ -451,6 +453,8 @@ function isolateFrame(frame) {
 function releaseFrame(frame) {
   let doc = null;
   try { doc = frame.contentDocument; } catch {}
+  // 同源子頁在仍有完整場景與 GPU 上下文時同步收尾，無須等跨視窗回覆。
+  try { doc?.dispatchEvent?.(new Event('aincrad:dispose-floor-gfx')); } catch {}
   try { doc?.exitPointerLock?.(); } catch {}
   let media = [];
   try { media = [...(doc?.querySelectorAll('audio, video') ?? [])]; } catch {}

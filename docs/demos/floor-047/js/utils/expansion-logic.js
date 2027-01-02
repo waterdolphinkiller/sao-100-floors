@@ -146,7 +146,7 @@ export function defaultSave() {
     wishes: 0, bouquetBest: 0, greenhouseBlooms: 0, rareFlowers: 0,
     milestones: [], petalTrail: false, flowerCrown: false, lampOn: true,
     windmillOn: true, waterwheelOn: true, campfireLit: false,
-    innSave: null, col: null }; // col: 柯爾持久化（null=未存，用起始值）
+    innSave: null, col: null }; // col: 珂爾持久化（null=未存，用起始值）
 }
 export function mergeSave(raw) {
   const base = defaultSave();
@@ -166,6 +166,8 @@ export function mergeSave(raw) {
             equipped: typeof raw.innSave.weapons.equipped === 'string'
               ? raw.innSave.weapons.equipped : '' }
         : null,
+      trade: (raw.innSave.trade && typeof raw.innSave.trade === 'object' && !Array.isArray(raw.innSave.trade))
+        ? raw.innSave.trade : null, /* 內容由 trade.restore 清理未知 id/數值 */
       at: raw.innSave.at || '' };
   return base;
 }

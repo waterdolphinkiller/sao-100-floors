@@ -17,7 +17,9 @@ import { phoneReady } from './phone-ready.js';
 import { HEROES } from './hero-cast.js';
 import { glyph, paintGlyphs } from '../../shared/ui-skin/glyphs.js';
 import { floorSkin, readUiPrefs, UI_PREFS_KEY } from './floor-skin.js';
+import { fieldRewardText, mountFieldXp } from '../../shared/status-hud/field-xp.js';
 import { createCraftDialog, enhanceLevel, enhanceMult, yieldOf, HAND_BONUS, MAX_ENHANCE } from './world-crafts.js';
+import { report, openWhenReady, showFailure } from './arrival-screen.js';
 import { launchLinkStartLogin } from '../../shared/link-start-login.js';
 import { initSaoVfx } from '../../sao-vfx.js';
 import { Floor015WorldEngine } from './world-engine.js';
@@ -100,6 +102,7 @@ const radarCtx = $('radar-canvas').getContext('2d');
 const damageLayer = $('damage-layer');
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const roomBeside = matchMedia('(min-width: 1081px)'); // an open menu leaves part of the scene free
 const savedPrefs = readUiPrefs();
 
 const prefs = {
@@ -305,14 +308,14 @@ function makeRadarBase(flooded) {
   // Outer circular district soft pads
   ctx.fillStyle = 'rgba(214, 168, 90, 0.22)';
   [
-    [-198, 0, 32], [-115, -212, 26], [-195, 165, 28],
+    [-208, 0, 88], [-115, -212, 26], [-195, 165, 28],
     [216, 10, 34], [225, 212, 24], [166, -140, 22], [0, 212, 22]
   ].forEach(([dx, dz, dr]) => {
     ctx.beginPath(); ctx.arc(rx(dx), ry(dz), dr * scale, 0, Math.PI * 2); ctx.fill();
   });
   // Brine-Mist Fen
   ctx.fillStyle = 'rgba(38, 118, 102, 0.56)';
-  ctx.beginPath(); ctx.arc(rx(-96), ry(102), 14, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(rx(-96), ry(158), 14, 0, Math.PI * 2); ctx.fill();
   // Subtle inner concentric ring (r=160m)
   ctx.strokeStyle = 'rgba(226, 200, 148, 0.16)';
   ctx.lineWidth = 0.8;
@@ -468,8 +471,8 @@ function drawRadar(data, force = false) {
  * INSTANTIATE 3D ENGINE
  * ============================================================================ */
 const wepButtons = Array.from(document.querySelectorAll('.us-slot[data-wep]'));
+const fieldXp = mountFieldXp($('field-xp'));
 const HUD = {
-  lv: $('hud-lv'),
   hpTrack: $('hud-hp-track'),
   hpTrail: $('hud-hp-trail'),
   hpFill: $('hud-hp-fill'),
@@ -644,6 +647,15 @@ try {
     canvas: $('world-canvas'),
     callbacks: {
     onToast: addToast,
+    onArrival: report,
+    onFieldReward(receipt, def) {
+      const message = fieldRewardText(receipt, lang === 'en');
+      if (!message) return;
+      const prefix = receipt.status === 'paid' && def
+        ? (lang === 'en' ? `Defeated ${def.en || def.name} Lv.${def.lv}! ` : `擊破 ${def.name} Lv.${def.lv}！`)
+        : '';
+      addToast(prefix + message, receipt.ok ? 'good' : 'warn');
+    },
     onDiscProgress: (v) => { if (v === 1) setTimeout(() => { if (sheet.open && page === 'map') show('map', true); }); },
     onFloatingDamage(x, y, text, color) {
       const el = dmgPoolNodes[dmgPoolCursor];
@@ -760,7 +772,7 @@ try {
     onHudUpdate(d) {
       latestHud = d;
       const st = d.state;
-      _setHudText('lv', HUD.lv, `LV ${st.lv}`);
+      fieldXp({ level: st.lv, exp: st.exp, need: st.lv < 150 ? st.expNext : 0 });
       // Pure GPU-composited scaleX() dual-buffer skewed HP bar (0ms Layout reflow, crisp edge at 5% HP!)
       const ratio = Math.max(0, Math.min(1, st.hp / Math.max(1, st.hpMax)));
       if (Math.abs(ratio - _lastHpRatio) > 0.0004) {
@@ -844,8 +856,10 @@ try {
     }
   }
   });
+  openWhenReady(engine);
 } catch (err) {
   engineInitError = err;
+  showFailure(err);
   console.error('[Floor015World] Engine init failed:', err);
   const heroBox = titleOverlay?.querySelector('.hero-box');
   if (heroBox) {
@@ -934,7 +948,7 @@ function renderProfile() {
         ${bar('dur', en ? 'Weapon' : '耐久', durPct, `${Math.round(st.durability)}%`)}
       </dl>
       <dl class="us-status-facts">
-        <div><dt>${en ? 'Money' : '持有柯爾'}</dt><dd>${st.col.toLocaleString()} Col</dd></div>
+        <div><dt>${en ? 'Money' : '持有珂爾'}</dt><dd>${st.col.toLocaleString()} Col</dd></div>
         <div><dt>${en ? 'Blade' : '武器保養'}</dt><dd>${oilText}</dd></div>
         ${load ? `<div><dt>${en ? 'Load' : '負重'}</dt><dd>${load}</dd></div>` : ''}
       </dl>
@@ -1238,7 +1252,7 @@ function gorgeChartSvg() {
   const names = [
     ['布萊恩港', -94, 2], ['鍛造街', -98, -30], ['潮鐘樓', -88, 24], ['西渡口', -66, 9], ['東渡口', 66, 14],
     ['索爾特崖採鹽村', 88, -6], ['高架木橋', 61, -72], ['錨石站', 58, -124], ['海門要塞', 0, -124],
-    ['沉潮海閘塔', 0, -170], ['鋼柱潮穴', 0, 82], ['淬火窖', -50, 50], ['鹽沼', -100, 92],
+    ['沉潮海閘塔', 0, -170], ['鋼柱潮穴', 0, 82], ['淬火窖', -50, 50], ['鹽沼', -100, 122], ['北崖上城', -92, -112], ['東岸街區', 160, 92], ['潮燈騎士團', 96, 192],
     ['西崖棧道', -62, -58], ['東崖棧道', 62, 24], ['低潮堤道', -4, 26]
   ].map(([t, x, z]) => mapLabel(mapX(x), mapY(z), en ? (GORGE_LABEL_EN[t] || t) : t, en ? 7.6 : 8.4)).join('');
   return `<svg class="fjord-chart fjord-chart-gorge" viewBox="0 0 ${W} ${H + 40}" role="img" aria-label="${en ? 'Core gorge roads and landmarks chart' : '峽灣核心區道路與據點詳圖'}">
@@ -1246,7 +1260,7 @@ function gorgeChartSvg() {
     <g clip-path="url(#f15-gorge-clip)">
       <rect width="${W}" height="${H}" fill="#3a4f45"/>
       ${L.gorge}
-      <ellipse cx="${mapX(-96)}" cy="${mapY(102)}" rx="44" ry="32" fill="#2c7a72" opacity=".5"/>
+      <ellipse cx="${mapX(-96)}" cy="${mapY(158)}" rx="44" ry="32" fill="#2c7a72" opacity=".5"/>
       ${L.roads}
       <rect x="${mapX(-42)}" y="${mapY(-121.2)}" width="${74 * k}" height="${6.4 * k}" fill="#a8a294" stroke="#2b2f33" stroke-width=".8"/>
       <rect x="${mapX(-15.1)}" y="${mapY(-122.5)}" width="${8.2 * k}" height="${9 * k}" fill="#c4beae" stroke="#2b2f33" stroke-width=".8"/>
@@ -1346,9 +1360,9 @@ function renderTools() {
     [0, '暫停'], [1, '1× 即時'], [30, '30× 預設'], [60, '60× 探索'], [300, '300× 觀潮']
   ];
   const moods = en ? [
-    ['afternoon', 'Nordic Sun'], ['dawn', 'Dawn Mist'], ['dusk', 'Amber Dusk'], ['warning', 'Crimson Alert']
+    ['afternoon', 'Nordic Sun'], ['dawn', 'Dawn Mist'], ['dusk', 'Amber Dusk'], ['night', 'Lantern Night'], ['warning', 'Crimson Alert']
   ] : [
-    ['afternoon', '北歐晴日'], ['dawn', '晨曦薄霧'], ['dusk', '黃昏金雲'], ['warning', '紅蓮警戒']
+    ['afternoon', '北歐晴日'], ['dawn', '晨曦薄霧'], ['dusk', '黃昏金雲'], ['night', '入夜燈火'], ['warning', '紅蓮警戒']
   ];
   const qualModes = en ? [
     ['cinema', 'Cinema 4×AO'], ['balanced', 'Balanced 60fps'], ['fast', 'Fast / Battery']
@@ -1380,7 +1394,7 @@ function renderTools() {
       `<button type="button" data-action="mood-${id}" aria-pressed="${engine.lightingMood === id}">${label}</button>`
     ).join('')}</div>
     ${caption(en ? 'Render quality' : '進階畫質')}
-    <div class="us-picks cols-3">${qualModes.map(([id, label]) =>
+    <div class="us-picks">${qualModes.map(([id, label]) =>
       `<button type="button" data-action="rawqual-${id}" aria-pressed="${engine.qualityMode === id}">${label}</button>`
     ).join('')}</div>
     ${caption(en ? 'Shortcuts' : '捷徑')}
@@ -1455,7 +1469,7 @@ const SHOP_ITEM_LABELS = {
   fjord_fish: '峽灣鮮魚'
 };
 const SHOP_FAIL = {
-  not_enough_col: ['柯爾不夠', 'not enough Col'],
+  not_enough_col: ['珂爾不夠', 'not enough Col'],
   out_of_stock: ['今天賣完了', 'sold out today'],
   not_enough_items: ['身上沒有這件貨', 'you carry none'],
   budget_exhausted: ['攤商今天的收購金用完了', 'the vendor is out of coin today'],
@@ -1528,7 +1542,7 @@ function addEnhanceActs(addAct) {
     : [...Object.entries(next.inputs).map(([k, n]) => `${MATERIALS[k].name}×${n}（持有 ${st.materials[k] || 0}）`), `${next.fee} Col`].join('、');
   const strike = (quality) => {
     const res = engine.smithy.enhance(wep.id, { quality, opId: _newTxId() });
-    if (!res.ok) return addToast(say('材料或柯爾不足，克勞斯把武器還給了你。', 'Not enough materials or Col—Klaus hands your weapon back.'), 'warn');
+    if (!res.ok) return addToast(say('材料或珂爾不足，克勞斯把武器還給了你。', 'Not enough materials or Col—Klaus hands your weapon back.'), 'warn');
     detail(engine.audio,res.success?'forge':'fracture');
     if (res.success) {
       engine.celebrate();
@@ -1543,7 +1557,7 @@ function addEnhanceActs(addAct) {
       ), 'warn');
     }
   };
-  const short = () => addToast(say('材料或柯爾不足！', 'Not enough materials or Col!'), 'warn');
+  const short = () => addToast(say('材料或珂爾不足！', 'Not enough materials or Col!'), 'warn');
   addAct(
     en ? `Enhance ${wName} +${level} → +${next.to} (${pct(next.rate)} chance)` : `強化《${wep.name}》+${level} → +${next.to}（成功率 ${pct(next.rate)}）`,
     en ? `Let Klaus forge · ${cost} · no downgrade on fail` : `交給克勞斯 · ${cost} · 失敗不降級`,
@@ -1763,6 +1777,7 @@ function openTalk() {
   engine.audio.playUiPing(first ? 780 : 920);
   if (!first) return;
   document.body.classList.add('talking');
+  if (document.body.classList.contains('has-touch')) touchHud?.reset('talk'); // the stick goes away under the thumb: let go of it, or he walks on by himself
   engine.talkingNpcId = activeNpcId;
   interactBtn.disabled = true;
   let hp = engine.state.hp;
@@ -1828,7 +1843,7 @@ function renderNpc() {
     const langCode = en ? 'en' : 'zh';
     if (roleKey === 'guard') {
       addAct(
-        en ? 'Ask about tide, bells & nearest safe ground' : '問目前潮位、下一次鐘聲與安全區',
+        en ? 'Ask about tide, bells & nearest safe ground' : '問目前潮位、下一次鐘聲與安全地點',
         en ? 'Live water level, 45/20/5m bell & refuge bearing' : '查詢即時水位、潮鐘倒數與高處石龕方向',
         () => {
           npcQuoteOverride = tideReport();
@@ -2106,7 +2121,7 @@ function renderNpc() {
         if (st.col < price) {
           npcQuoteOverride = en
             ? `“Short on Col—${nameEn} is ${price} Col. Even the broth costs firewood.”`
-            : `「柯爾不夠喔，${nameZh}一碗 ${price} Col，連柴火錢都不夠補呢。」`;
+            : `「珂爾不夠喔，${nameZh}一碗 ${price} Col，連柴火錢都不夠補呢。」`;
           return;
         }
         st.col -= price;
@@ -2229,7 +2244,7 @@ function renderNpc() {
       en ? `Buy Fjord Survey Chart (${chartMapPrice} Col)` : `購買峽灣探勘海圖（${chartMapPrice} Col）`,
       en ? 'S13: Reveals Crustflat / Cliffline / Fen map info (visit on foot to unlock warp)' : 'S13 解鎖鹽灘／斷崖／鹽沼地圖資訊（未到訪前不可傳送）',
       () => {
-        if (st.col < chartMapPrice) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < chartMapPrice) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         if (engine.exploration?.chartFjord?.()) {
           st.col -= chartMapPrice;
           addToast(say(
@@ -2246,7 +2261,7 @@ function renderNpc() {
       en ? `Buy Daily Hand-Copied Tide Chart (${chartPrice} Col)` : `購買當日手抄潮汐表（${chartPrice} Col）`,
       en ? 'Read live water level, pillar pitch & Quench-Vault window' : '即時讀取水位、鋼柱頻率與淬火室露口條件',
       () => {
-        if (st.col < chartPrice) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < chartPrice) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         st.col -= chartPrice;
         engine.audio.playTuningFork(68, true);
         addToast(say(
@@ -2330,7 +2345,7 @@ function renderNpc() {
       } else if (q.choice === 'A' && (q.canyonKills || 0) >= 3) {
         addAct(
           en ? 'Complete Canyon Convoy Delivery' : '完成底谷搶運交貨',
-          en ? 'Permanent -15% on oil & food + Col, Fillets ×4, Anti-Rust Oil ×3' : '防鏽油／料理永久 85 折 ＋ 柯爾、魚排×4、防鏽油×3',
+          en ? 'Permanent -15% on oil & food + Col, Fillets ×4, Anti-Rust Oil ×3' : '防鏽油／料理永久 85 折 ＋ 珂爾、魚排×4、防鏽油×3',
           () => {
             q.status = 'completed';
             f.flag_f015_salt_convoy_canyon_route = true;
@@ -2354,7 +2369,7 @@ function renderNpc() {
       en ? `Buy Smoked Fjord-Salt Fillet (${filletP} Col)` : `購買《煙燻峽鹽魚排》（${filletP} Col）`,
       en ? 'Restores 380 HP and grants Warmth' : '回復 380 HP 並附加驅寒穩息',
       () => {
-        if (st.col < filletP) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < filletP) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         st.col -= filletP;
         st.items['item-f015-smoked-fjord-fillet'] = (st.items['item-f015-smoked-fjord-fillet'] || 0) + 1;
         addToast(say('🍖 已購入《索爾特崖煙燻峽鹽厚切魚排 ×1》！', '🍖 Bought Smoked Fjord-Salt Fillet ×1!'), 'good');
@@ -2364,7 +2379,7 @@ function renderNpc() {
       en ? `Buy Salt-Bath Anti-Rust Oil (${oilP} Col)` : `購買《鹽浴回火防鏽油》（${oilP} Col）`,
       en ? 'Negates Floor 15 salt-spray weapon corrosion' : '抵消第 15 層鹽霧武器腐蝕',
       () => {
-        if (st.col < oilP) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < oilP) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         st.col -= oilP;
         st.items['item-f015-salt-bath-oil'] = (st.items['item-f015-salt-bath-oil'] || 0) + 1;
         addToast(say('🧪 已購入《鹽浴回火防鏽油 ×1》！', '🧪 Bought Salt-Bath Anti-Rust Oil ×1!'), 'good');
@@ -2375,7 +2390,7 @@ function renderNpc() {
         en ? 'Buy Hemp-Cleat Salt Boots (1,450 Col)' : '購買《粗麻防滑縛鞋》（1,450 Col）',
         en ? 'Locks minimum wet traction at μ ≥ 0.56' : '鹽泥與濕鹽苔石道防滑強制 ≥ 0.56',
         () => {
-          if (st.col < 1450) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+          if (st.col < 1450) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
           st.col -= 1450;
           st.hasBoots = true;
           addToast(say('🥾 已裝備《粗麻防滑縛鞋》！白殼鹽灘與濕鹽苔古石道不再打滑！', '🥾 Equipped Hemp-Cleat Salt Boots! No more slipping on mud or moss stone!'), 'good');
@@ -2391,7 +2406,7 @@ function renderNpc() {
           : (en ? 'Buy Brine-Mist Slicker Coat (4,800 Col)' : '購買《礁霧韌革防潮大衣》（4,800 Col）'),
         en ? 'Max HP +60 · Cuts knee-deep water drag to -6%' : 'HP 上限 +60 · 水中移速懲罰降為 -6%',
         () => {
-          if (st.col < cost) return addToast(say(`柯爾不足（需 ${cost} Col）！`, `Not enough Col (need ${cost} Col)!`), 'warn');
+          if (st.col < cost) return addToast(say(`珂爾不足（需 ${cost} Col）！`, `Not enough Col (need ${cost} Col)!`), 'warn');
           st.col -= cost;
           if (fl >= 3) st.materials.fen_leather -= 3;
           st.hasCoat = true;
@@ -2423,7 +2438,7 @@ function renderNpc() {
         en ? 'Buy Salted Crab Bait (300 Col)' : '購買《鹽漬魚餌筐》（300 Col）',
         en ? 'Peacefully relocate the Central Niche hermit crabs (Lotti’s quest)' : '供洛緹支線和平誘遷中央避潮石龕蟹窩',
         () => {
-          if (st.col < 300) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+          if (st.col < 300) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
           st.col -= 300;
           st.materials.salted_crab_bait = 1;
           addToast(say(
@@ -2475,7 +2490,7 @@ function renderNpc() {
       en ? `Repair & Sharpen Weapon (${repCost === 0 ? 'Free with LA' : `${repCost} Col`})` : `武器修繕磨刃（${repCost === 0 ? 'LA 免費' : `${repCost} Col`}）`,
       en ? 'Restores weapon durability to 100% immediately' : '立刻將武器耐久度恢復至 100%',
       () => {
-        if (st.col < repCost) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < repCost) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         st.col -= repCost;
         st.durability = 100;
         detail(engine.audio,'repair');
@@ -2488,7 +2503,7 @@ function renderNpc() {
         en ? '24h Salt-Bath Anti-Rust Tempering (150 Col)' : '進行 24 小時「鹽浴回火防鏽加工」（150 Col）',
         en ? 'Full durability + 24h immunity to brine corrosion' : '耐久回滿且 24 小時免疫鹽霧腐蝕',
         () => {
-          if (st.col < 150) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+          if (st.col < 150) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
           st.col -= 150;
           st.oilTimerMin = 24 * 60;
           st.durability = 100;
@@ -2503,7 +2518,7 @@ function renderNpc() {
       en ? `Buy Salt-Bath Anti-Rust Oil (${oilP} Col)` : `購買《鹽浴回火防鏽油》（${oilP} Col）`,
       en ? 'Portable anti-rust coating' : '隨身備用防鏽塗層',
       () => {
-        if (st.col < oilP) return addToast(say('柯爾不足！', 'Not enough Col!'), 'warn');
+        if (st.col < oilP) return addToast(say('珂爾不足！', 'Not enough Col!'), 'warn');
         st.col -= oilP;
         st.items['item-f015-salt-bath-oil'] = (st.items['item-f015-salt-bath-oil'] || 0) + 1;
         addToast(say('🧪 已購入《鹽浴回火防鏽油 ×1》！', '🧪 Bought Salt-Bath Anti-Rust Oil ×1!'), 'good');
@@ -2825,8 +2840,9 @@ function lockEngine() {
   const paused = sheet.open || ask.open || !!puzzleDialog?.open || crafts.open || !!touchHud?.editing;
   if (paused) unbindKeyboard?.release?.();
   engine?.setPaused?.(paused);
-  engine?.setMenuShot?.(sheet.open && matchMedia('(min-width: 1081px)').matches ? 0.52 : 0); // narrower, the panel covers the hero
+  engine?.setMenuShot?.(sheet.open && roomBeside.matches ? 0.52 : 0); // narrower, the panel covers the hero
 }
+roomBeside.addEventListener('change', () => { if (sheet.open) lockEngine(); });
 
 // The shared menu writes its rail and settings in Chinese only; these are the same words for English players.
 const MENU_EN = {
@@ -3220,12 +3236,12 @@ function useAction(action) {
   }
   if (action === 'toggle-pov') {
     engine.toggleFirstPerson();
-    if (sheet.open) show(page, true);
+    if (sheet.open) { show(page, true); lockEngine(); }
     return;
   }
   if (action === 'toggle-cam') {
     engine.toggleCameraMode();
-    if (sheet.open) show(page, true);
+    if (sheet.open) { show(page, true); lockEngine(); }
     return;
   }
   if (action === 'edit-hud') {
@@ -3443,7 +3459,6 @@ function enterWorldDirect(orbit = false) {
   titleOverlay.inert = true;
   hudLayer.inert = false;
   hudLayer.classList.add('visible');
-  engine.warmupShaders?.();
   engine.startWorld();
   syncPrefs({ applyQuality: false });
   if (orbit) engine.toggleCameraMode('orbit');
@@ -3451,8 +3466,6 @@ function enterWorldDirect(orbit = false) {
 
 $('btn-enter-world').addEventListener('click', () => {
   if (!engine) { location.reload(); return; }
-  // Pre-compile all world/combat shaders during LINK START overlay to eliminate first-slash stutter!
-  engine.warmupShaders?.();
   if (prefs.skip || !motion()) {
     enterWorldDirect(false);
     return;

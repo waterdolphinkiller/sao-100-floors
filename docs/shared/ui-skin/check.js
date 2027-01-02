@@ -8,9 +8,10 @@ import { createUiSkin, DEFAULT_ACCENT } from './skin.js';
 export function parseColour(text) {
   const m = /^(rgba?|color)\((srgb )?([^)]+)\)$/.exec(String(text).trim());
   if (!m || (m[1] === 'color' && !m[2])) return null;
-  const [r, g, b, a = 1] = m[3].split(/[\s,/]+/).filter(Boolean).map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : Number(v)));
-  const by = m[1] === 'color' ? 255 : 1;
-  return [r, g, b].every(Number.isFinite) ? [r * by, g * by, b * by, a] : null;
+  const part = m[3].split(/[\s,/]+/).filter(Boolean), wide = m[1] === 'color'; // color() counts to 1, rgb() to 255
+  const [r, g, b] = part.slice(0, 3).map((v) => (v.endsWith('%') ? (parseFloat(v) / 100) * 255 : Number(v) * (wide ? 255 : 1)));
+  const a = part[3] === undefined ? 1 : part[3].endsWith('%') ? parseFloat(part[3]) / 100 : Number(part[3]);
+  return [r, g, b, a].every(Number.isFinite) ? [r, g, b, a] : null;
 }
 const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
 const light = (c) => [0, 1, 2].reduce((sum, i) => {
@@ -37,6 +38,27 @@ export function filled({ backgroundImage, backgroundSize }) {
   return layers.some((l, i) => l.trim() !== 'none' && !/^\s*[\d.]+px [\d.]+px\s*$/.test(sizes[i % sizes.length]));
 }
 
+/** Whether a ::before or ::after is a ground under the words (z-index below 0), such as the slider of a switch. */
+export const slides = (s) => s.content !== 'none' && s.content !== 'normal' && /^(absolute|fixed)$/.test(s.position) && Number(s.zIndex) < 0 && (!!parseColour(s.backgroundColor)?.[3] || s.backgroundImage !== 'none');
+
+/** How many pixels taller the skin makes an element. 0 is wanted for what a floor measures, such as the boss bar on phones. */
+export function taller(el, root = document.documentElement) {
+  const id = root.dataset.uiSkin, high = () => el.getBoundingClientRect().height, on = high();
+  if (!id) return 0;
+  delete root.dataset.uiSkin;
+  const off = high();
+  root.dataset.uiSkin = id;
+  return on - off;
+}
+
+/** Whether an element shows, also in browsers without checkVisibility() (Safari before 17.4). */
+export function shows(el, styleOf = (e) => getComputedStyle(e)) {
+  if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  if (!el.getClientRects().length || styleOf(el).visibility !== 'visible') return false;
+  for (let at = el; at; at = at.parentElement) if (Number(styleOf(at).opacity) === 0) return false;
+  return true;
+}
+
 /** Looks at the text that can be seen now. Open each page of the menu and call it again. */
 export function checkPage({ root, min = 4.5, max = 40 } = {}) {
   const doc = document;
@@ -45,11 +67,12 @@ export function checkPage({ root, min = 4.5, max = 40 } = {}) {
   const name = (el) => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + [...el.classList].slice(0, 3).map((c) => `.${c}`).join('');
   for (const el of root.querySelectorAll('*')) {
     const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join(' ').trim();
-    if (!words || !el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (!words || !shows(el)) continue;
     const look = getComputedStyle(el), colour = parseColour(look.color), grounds = [];
     let picture = false;
     for (let at = el; at; at = at.parentElement) {
       const s = getComputedStyle(at), c = parseColour(s.backgroundColor);
+      if (['::before', '::after'].some((p) => slides(getComputedStyle(at, p)))) { picture = true; break; } // the picked side of a switch: look yourself
       if (filled(s)) { picture = grounds.reduce((bare, g) => bare * (1 - g[3]), 1) > 0.5; break; } // under a pane it counts as scene
       if (c?.[3]) grounds.push(c);
       if (c?.[3] === 1 || at === root) break;

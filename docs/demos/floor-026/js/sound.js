@@ -3,15 +3,17 @@
 // Every sound is its own file, so each can stop on its own.
 import { BgmCrossfader } from '../../../shared/audio/bgm-player.js?v=1';
 import { createSharedSfx } from '../../../shared/audio/sfx-player.js';
-import { unlockOnTap, pauseInBackground } from '../../../shared/phone/sound.js?v=1';
+import { unlockOnTap, pauseInBackground, playWhenSilent } from '../../../shared/phone/sound.js?v=1';
 import { clamp, mix, smooth, distanceTo, southPath, northPath } from './land.js';
+import { TOWN, HOUSES, deck, toBox, toPaving } from './town-plan.js';
+import { createClosing } from './windows.js';
 
 // The files live with the rest of the floor, outside the part of the project that becomes the website.
 // On the website they are read from the project's main branch, as Floor 3 does.
 const HERE = new URL('../../../../floors/floor-026/audio/', import.meta.url).href;
 const PROJECT = 'https://raw.githubusercontent.com/waterdolphinkiller/sao-100-floors/main/floors/floor-026/audio/';
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-const TUNES = { morning: '02-before-the-mist-lifts-morning', afternoon: '03-long-afternoon', sunset: '04-the-way-home-sunset', night: '05-one-lantern-night' };
+const TUNES = { town: '01-the-view-town', morning: '02-before-the-mist-lifts-morning', afternoon: '03-long-afternoon', sunset: '04-the-way-home-sunset', night: '05-one-lantern-night' };
 const KEY = 'f026.sound', LIFT = 5, MUSIC = .56; // LIFT: decibels added to everything, as in the approved listening scene
 const db = v => 10 ** (v / 20), pick = n => 1 + Math.floor(Math.random() * n);
 
@@ -22,6 +24,23 @@ const STRIKES = [
   [['goat-bells-few', 40.13, 2.6], ['goat-bells-few', 24.42, 2.6]], [['goat-bells-few', 46.01, 2.6]], [['goat-bells-few', 36.34, 2.6]],
 ];
 
+const porches = HOUSES.map(deck).filter(b => b?.floor), inTown = (x, z) => Math.hypot(x - TOWN.x, z - TOWN.z), CHOPPING = [92, 1112]; // somebody splits wood behind the last houses in the south-east
+
+/** An iPhone doesn't let a page set how loud an <audio> is: every tune would come at full strength, and cut instead of fading.
+    There its sound goes through the same mixer as everything else, which can. It takes the number at first, and puts it back to
+    1 a moment later, so that can't be tried out on the spot: what the device says it is counts too. */
+const probe = new Audio(); probe.volume = .5;
+const fixedVolume = () => probe.volume !== .5 || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // an iPad says it is a Mac
+class Tunes extends BgmCrossfader {
+  constructor(ctx, options) { super(options); this.ctx = ctx; }
+  _ensureElement(id) {
+    const had = this.elements.has(id), el = super._ensureElement(id); if (!el || had) return el;
+    if (!fixedVolume()) return el;
+    const gain = this.ctx.createGain(); let level = 0; gain.gain.value = 0; el.crossOrigin = 'anonymous'; el.src = this.trackUrls[id]; this.ctx.createMediaElementSource(el).connect(gain); gain.connect(this.ctx.destination);
+    Object.defineProperty(el, 'volume', { configurable: true, get: () => level, set: v => { level = v; gain.gain.setTargetAtTime(v, this.ctx.currentTime, .015); } }); return el;
+  }
+}
+
 export function createSound({ onChange, onFail }) {
   let ctx = null, out = null, meter = null, bgm = null, steps = null, base = LOCAL ? HERE : PROJECT, began = 0, on = true, wait = 0, failed = false, tune = null;
   let guitar = null, nextNote = 0, nextClink = 0, nextShutter = 0, flown = false, rung = 0;
@@ -30,8 +49,9 @@ export function createSound({ onChange, onFail }) {
 
   async function load(name) {
     const get = async from => { const r = await fetch(from + name + '.ogg'); if (!r.ok) throw new Error(`${r.status} ${name}`); return ctx.decodeAudioData(await r.arrayBuffer()); };
-    try { return await get(base); } catch (error) { if (base === PROJECT) throw error; base = PROJECT; return get(base); }
+    const from = base; try { return await get(from); } catch (error) { if (from === PROJECT) throw error; base = PROJECT; return get(PROJECT); } // many are asked for at once, and each may find out for itself
   }
+  const closing = createClosing(); // shutters
   const file = name => { if (!files.has(name)) files.set(name, load(name).catch(error => { if (!failed) { failed = true; console.warn('A sound could not be loaded', error); onFail?.(); } files.delete(name); return null; })); return files.get(name); }; // one that failed is asked for again next time
 
   // A place around you. Only the direction is real; how loud it is, is decided below.
@@ -57,9 +77,9 @@ export function createSound({ onChange, onFail }) {
       },
     };
   }
-  async function once(name, level, at = null) {
+  async function once(name, level, at = null, dull = 0) { // dull: where its treble starts to go, in hertz, for one that is far away
     const buffer = await file('sounds/' + name); if (!buffer || !ctx) return null;
-    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffer; g.gain.value = level; s.connect(g);
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffer; g.gain.value = level; if (dull) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = dull; f.Q.value = .4; s.connect(f); f.connect(g); } else s.connect(g);
     if (at) { const p = place(); p.set(...at, true); g.connect(p.node); s.onended = () => p.node.disconnect(); } else g.connect(out);
     s.start(); return { stop(seconds = .6) { g.gain.setTargetAtTime(0, ctx.currentTime, seconds / 3); s.stop(ctx.currentTime + seconds * 2); } };
   }
@@ -75,6 +95,7 @@ export function createSound({ onChange, onFail }) {
   function start() { // called once you have come in; browsers allow sound only after a click or a key
     if (ctx) return;
     const Context = window.AudioContext ?? window.webkitAudioContext; if (!Context) return onFail?.();
+    playWhenSilent(); // the ringer switch of an iPhone would silence everything but the tunes
     ctx = new Context(); out = ctx.createGain(); out.gain.value = on ? db(LIFT) : 0;
     const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -8; guard.ratio.value = 12; guard.attack.value = .004; guard.release.value = .2;
     meter = ctx.createAnalyser(); meter.fftSize = 2048; out.connect(guard); guard.connect(meter); meter.connect(ctx.destination);
@@ -83,22 +104,22 @@ export function createSound({ onChange, onFail }) {
       wind: loop('hill-wind'), leaves: loop('tree-leaves'), near: loop('birds', { placed: true }), far: loop('birds', { placed: true, dull: 5000 }), sheep: loop('sheep', { placed: true, dull: 4200 }),
       grazing: loop('goat-bells-grazing', { placed: true, dull: 2600 }), walking: loop('goat-bells-walking', { placed: true, dull: 2600 }), wood: loop('wood-chopping', { placed: true }),
     });
-    steps = createSharedSfx({ map: { grass: [1, 2, 3].map(n => `footstep-grass-0${n}.ogg`), path: { files: [1, 2, 3].map(n => `footstep-mud-leaf-0${n}.ogg`), pitch: 1.06 } }, getContext: () => ctx, getDestination: () => out, isEnabled: () => on });
+    steps = createSharedSfx({ map: { grass: [1, 2, 3].map(n => `footstep-grass-0${n}.ogg`), path: { files: [1, 2, 3].map(n => `footstep-mud-leaf-0${n}.ogg`), pitch: 1.06 }, stone: [1, 2, 3].map(n => `footstep-stone-0${n}.ogg`), wood: [1, 2, 3].map(n => `footstep-wood-0${n}.ogg`) }, getContext: () => ctx, getDestination: () => out, isEnabled: () => on });
     steps.preload();
-    for (const name of ['birds-fly-up', 'flock-running', 'roots-tearing', 'ground-falls', 'burr-whine-1', 'burr-whine-2', 'burr-whine-3']) file('sounds/' + name); // a warning can't wait for a download
+    for (const name of ['birds-fly-up', 'flock-running', 'roots-tearing', 'ground-falls', 'burr-whine-1', 'burr-whine-2', 'burr-whine-3', 'lamb-lost-1', 'lamb-lost-2', 'ewe-call-1', 'ewe-call-2']) file('sounds/' + name); // a warning can't wait for a download
     file('sounds/hill-wind').then(() => { // by now it is clear where the files are
-      bgm = new BgmCrossfader({ tracks: Object.fromEntries(Object.entries(TUNES).map(([k, v]) => [k, base + v + '.ogg'])), defaultVolume: MUSIC, onFallback: () => {} }); bgm.setMuted(!on, 0);
+      bgm = new Tunes(ctx, { tracks: Object.fromEntries(Object.entries(TUNES).map(([k, v]) => [k, base + v + '.ogg'])), defaultVolume: MUSIC, onFallback: () => {} }); bgm.setMuted(!on, 0);
     });
     unlockOnTap(() => { if (ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) ctx.resume().catch(() => {}); if (bgm && !bgm.unlocked) bgm.unlock(); });
     pauseInBackground({ pause: () => ctx.suspend(), resume: () => ctx.resume(), close: () => { bgm?.destroy(); ctx.close(); } });
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
 
-  function step(surface, running) { if (ctx?.state === 'running') steps?.play(surface, { gain: (running ? .30 : .17) * (surface === 'path' ? 1.25 : 1), pitch: .94 + .12 * Math.random() }); }
+  function step(surface, running) { if (ctx?.state === 'running') steps?.play(surface, { gain: (running ? .30 : .17) * ({ path: 1.25, stone: .95, wood: .9 }[surface] ?? 1), pitch: .94 + .12 * Math.random() }); }
 
   const faces = { a: null };
-  function update(dt, { camera, player, day, rest, lights, herd, hollows, shepherd }) {
-    const heard = hollows.heard.splice(0), cries = shepherd ? shepherd.stubborn.heard.splice(0) : [];
+  function update(dt, { camera, player, day, rest, lights, herd, hollows, shepherd, lamb }) {
+    const heard = hollows.heard.splice(0), bleats = lamb.heard.splice(0), cries = shepherd ? shepherd.stubborn.heard.splice(0) : [];
     if (!ctx || ctx.state !== 'running') return;
     const eye = camera.position, L = ctx.listener, f = camera.getWorldDirection(faces.a ??= camera.position.clone()), t = ctx.currentTime;
     if (L.positionX) { L.positionX.value = eye.x; L.positionY.value = eye.y; L.positionZ.value = eye.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; } else { L.setPosition(eye.x, eye.y, eye.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
@@ -115,6 +136,8 @@ export function createSound({ onChange, onFail }) {
       const dx = at.x - eye.x, dy = (at.y ?? eye.y) + .3 - eye.y, dz = at.z - eye.z, d = Math.hypot(dx, dy, dz) || 1, near = Math.min(1, (5 / d) ** .75) * (1 - smooth(d, 42, 75)); if (!near) continue;
       if (name === 'scuffle') steps?.play('grass', { gain: .26 * near, pitch: .74 + .08 * Math.random() }); else once(name, db(-9) * near, [eye.x + dx / d * Math.min(6, d), eye.y + dy / d * Math.min(6, d), eye.z + dz / d * Math.min(6, d)]);
     }
+    // The lamb calls to its mother, and she to it. When it is lost, you can hear it right across the hill, but not under the tree.
+    for (const { name, at, loud, lost, far } of bleats) { if (!name) continue; const dx = at.x - eye.x, dy = (at.y ?? eye.y) + .4 - eye.y, dz = at.z - eye.z, d = Math.hypot(dx, dy, dz) || 1, near = lost ? Math.min(1, (30 / d) ** .38) * (1 - smooth(d, 400, 500)) * smooth(Math.hypot(player.at.x, player.at.z), 56, 72) : far ? Math.min(1, (14 / d) ** .5) * (1 - smooth(d, 210, 300)) : Math.min(1, (5 / d) ** .7) * (1 - smooth(d, 70, 130)); if (near) once(name, db(lost ? -1 : far ? -6 : -10) * loud * near, [eye.x + dx / d * Math.min(6, d), eye.y + dy / d * Math.min(6, d), eye.z + dz / d * Math.min(6, d)], lost || far ? mix(9000, 2800, smooth(d, 20, 300)) : 0); }
     // A bell close by rings when that goat moves its neck, not before and not after.
     for (let i = 0; i < 6; i++) {
       const b = herd.beasts[i]; if (!b.rang) continue; const loud = b.rang, d = Math.hypot(b.x - eye.x, b.z - eye.z, (b.y ?? eye.y) - eye.y); b.rang = 0;
@@ -140,9 +163,13 @@ export function createSound({ onChange, onFail }) {
       for (const [k, busy] of [['grazing', !going], ['walking', going]]) { loops[k].spot.set(...at.slice(0, 3)); loops[k].soft.frequency.setTargetAtTime(clear, t, .5); loops[k].to(busy && !flockHush ? db(k === 'walking' ? -13 : -10) * near * notice * alone : 0, flockHush ? .25 : slow); }
       loops.sheep.spot.set(...sheep.slice(0, 3)); loops.sheep.to(db(-9) * Math.min(near, 1.2) * notice * (1 - flockHush), flockHush ? .25 : slow);
     } else for (const k of ['grazing', 'walking', 'sheep']) loops[k].to(0);
-    const town = toward(0, 1000), work = smooth(m, 12, 18) * (1 - smooth(m, 82, 88));
-    loops.wood.spot.set(...town.slice(0, 3)); loops.wood.to(work * mix(db(-3) * clamp(560 / town[3], .3, 1), db(sat > 20 ? 0 : -13), top), slow);
-    if (m > 86 && m < 101 && t > nextShutter) { if (nextShutter) once('shutter-' + pick(2), db(-3) * clamp(460 / town[3], .16, 1), town.slice(0, 3)); nextShutter = t + 4 + 8 * Math.random(); }
+    const town = toward(0, 1000), work = smooth(m, 12, 18) * (1 - smooth(m, 82, 88)), home2 = 1 - smooth(inTown(player.at.x, player.at.z), 110, 260), chop = toward(...CHOPPING), axe = home2 > .5 ? chop : town;
+    // The recording is of an axe some way off, so in the town it stays quiet and never comes close.
+    loops.wood.spot.set(...axe.slice(0, 3)); loops.wood.to(work * mix(mix(db(-3) * clamp(560 / town[3], .3, 1), db(-12) * clamp(70 / chop[3], .45, 1), home2), db(sat > 20 ? 0 : -13), top), slow);
+    // Shutters. In the town you hear each one that closes near you; from the hill, now and then one of them.
+    let clacks = 0; for (const w of closing(m + .005)) { // the recording claps shut after three tenths of a second
+      const at = toward(w.x, w.z, clamp(w.y - eye.y, -1, 3)), near = Math.min(1, (7 / at[3]) ** .85) * (1 - smooth(at[3], 45, 90)); if (near > .01 && clacks++ < 3) once('shutter-' + pick(2), db(-5) * near, at.slice(0, 3)); }
+    if (home2 < .3 && m > 86 && m < 101 && t > nextShutter) { if (nextShutter) once('shutter-' + pick(2), db(-3) * clamp(460 / town[3], .16, 1), town.slice(0, 3)); nextShutter = t + 4 + 8 * Math.random(); }
 
     // The handle of the scout's lantern taps against it, every second step.
     const L2 = lights.lantern, far = Math.hypot(L2.x - eye.x, L2.z - eye.z);
@@ -154,7 +181,8 @@ export function createSound({ onChange, onFail }) {
 
     // Tunes, on the hillside only, one for each part of the day.
     if (bgm) {
-      const want = r > (tune ? 74 : 94) && !noTune ? day.phase : null;
+      // In the town its own tune, until night falls; then the night's, as on the hill.
+      const here = inTown(player.at.x, player.at.z) < (tune === 'town' ? 190 : 150) && day.phase !== 'night', want = r > (tune ? 74 : 94) && !noTune ? here ? 'town' : day.phase : null;
       if (want !== tune) { if (want) bgm.play(want, { fadeInMs: 6000, fadeOutMs: 5000, restart: true }); else bgm.stop({ fadeMs: 6000 }); tune = want; }
     }
   }
@@ -166,6 +194,6 @@ export function createSound({ onChange, onFail }) {
     /** Loudness coming out right now (without the tunes), in decibels. For checking. */
     level() { if (!meter) return null; const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a); let s = 0, p = 0; for (const v of a) { s += v * v; p = Math.max(p, Math.abs(v)); } return { rms: 10 * Math.log10(s / a.length + 1e-12), peak: 20 * Math.log10(p + 1e-9) }; },
     set(value) { on = value; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* it just won't be remembered */ } if (ctx) out.gain.setTargetAtTime(on ? db(LIFT) : 0, ctx.currentTime, .12); bgm?.setMuted(!on); onChange?.(on); },
-    surface: (x, z) => distanceTo(southPath, x, z) < 1.15 || distanceTo(northPath, x, z) < 1.15 ? 'path' : 'grass',
+    surface: (x, z) => inTown(x, z) < TOWN.wall + 3 && (porches.some(b => toBox(b, x, z) < .1) ? 'wood' : toPaving(x, z) < .1 ? 'stone' : null) || (distanceTo(southPath, x, z) < 1.15 || distanceTo(northPath, x, z) < 1.15 ? 'path' : 'grass'),
   };
 }

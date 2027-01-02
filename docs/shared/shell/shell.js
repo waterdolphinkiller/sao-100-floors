@@ -10,6 +10,8 @@ import { createFrameService } from './services/frame.js';
 import { createSettings } from './services/settings.js';
 import { createSaveService } from './services/save.js';
 import { createShellUi } from './ui.js';
+import { createI18n } from '../i18n/i18n.mjs';
+import { COMMON_BUNDLES } from '../i18n/common.mjs';
 import { MENU_TO_SETTING, VOLATILE_NOTE, exportMessage, watchSaveStorage, guardedSave } from './menu.js';
 import { createSessionStore } from './services/session.js';
 import { createTravelController, createShellEntries, destinationUrl, reloadPlan } from './travel.js';
@@ -20,6 +22,8 @@ import { decideBootDestination, readSavedForBoot, TRIAL_DEFAULT_FLOOR } from './
 import { createAlmanacService, resolveTowerClock, readAlmanacNow, readAlmanacForecast } from './services/almanac.js';
 import { composeSnapshot, forecast as forecastAlmanac, checkConfig as checkAlmanacConfig } from '../almanac/compose.js';
 import { lightningBetween } from '../almanac/weather.js';
+import { loadItemCatalog } from '../items/catalog.mjs';
+import { newCrystalOperation } from '../items/crystals.mjs';
 
 const log = {
   info: (...a) => console.info(...a),
@@ -30,8 +34,16 @@ const log = {
 
 const qs = new URLSearchParams(location.search);
 const host = document.getElementById('scene-host');
+const locale = createI18n({ bundles: COMMON_BUNDLES });
+document.documentElement.lang = locale.locale;
+locale.subscribe(language => {
+  document.documentElement.lang = language;
+  const url = new URL(location.href);
+  url.searchParams.set('lang', language);
+  history.replaceState(history.state, '', url);
+});
 // 錯誤畫面蓋著時，場景的容器和觸控介面不能操作也不能取得焦點
-const ui = createShellUi({ root: document.getElementById('shell-ui'), inertTargets: () => [host, ...document.querySelectorAll('.th-root')] });
+const ui = createShellUi({ root: document.getElementById('shell-ui'), locale, inertTargets: () => [host, ...document.querySelectorAll('.th-root')] });
 const settings = createSettings();
 if (qs.get('esc') === 'menu-once' || qs.get('esc') === 'rfc0004') settings.set('escMode', qs.get('esc'));
 const frame = createFrameService({ log });
@@ -88,6 +100,12 @@ const controller = createTravelController({
   env: {
     setUrl(floor, scene) {
       history.replaceState(null, '', destinationUrl(location.href, floor, scene).href);
+    },
+    clearDestination() {
+      const url = new URL(location.href);
+      url.searchParams.delete('floor');
+      url.searchParams.delete('scene');
+      history.replaceState(null, '', url.href);
     },
     setTitle(text) { document.title = text; },
     createSlot() {
@@ -173,6 +191,27 @@ function escapeMenu() {
   if (!ui.backMenu()) closeMenu();
 }
 
+let catalogLoad;
+const readItemCatalog = () => (catalogLoad ??= loadItemCatalog().catch(err => {
+  catalogLoad = null;
+  log.warn('[shell] 物品目錄讀取失敗', err);
+  return null;
+}));
+let crystalInFlight = false;
+async function useTravelCrystal(dest) {
+  const from = controller.current;
+  if (crystalInFlight || !controller.crystalAllowed(from) || typeof save.crystalRoute !== 'function') return;
+  crystalInFlight = true;
+  try {
+    const catalog = await readItemCatalog();
+    const route = await save.crystalRoute(from, dest, catalog);
+    if (!route || !ui.menuOpen || from !== controller.current) return '目前無法使用轉移結晶。';
+    await travel(dest.floor, dest.scene, { kind: 'crystal', crystal: { ...route, from, catalog, operation: newCrystalOperation() } });
+  } finally {
+    crystalInFlight = false;
+  }
+}
+
 ui.setHandlers({
   onMenu: openMenu,
   onResume: closeMenu,
@@ -188,7 +227,16 @@ ui.setHandlers({
   onEscLogClear: () => input.clearEscLog(),
   loadAlmanac: () => menuState().dev?.almanac ?? { snapshot: null, forecast: [] },
   // 存檔服務可能沒有背包、備份狀態、匯出和測試物品這幾個函式；沒有時，選單顯示「存檔還沒接上」
-  loadInventory: () => (typeof save.inventory === 'function' && controller.current ? save.inventory(controller.current.floor) : { status: 'missing' }),
+  loadInventory: async () => {
+    const from = controller.current;
+    if (!from || typeof save.inventory !== 'function') return { status: 'missing' };
+    const catalog = await readItemCatalog();
+    if (from !== controller.current) return { status: 'missing' };
+    const destinations = controller.crystalAllowed(from) ? listDestinations().filter(d =>
+      (d.floor !== from.floor || d.scene !== from.scene) && FLOORS[d.floor].scenes[d.scene].crystal_town === true) : [];
+    return save.inventory(from.floor, { destinations, catalog });
+  },
+  onCrystalTravel: useTravelCrystal,
   loadBackup: () => (typeof save.backupStatus === 'function' && controller.current ? save.backupStatus(controller.current.floor) : null),
   // 選單現在查存檔有沒有保存（開著選單時才壞掉也要知道），不用打開時的快照
   isPersistent: () => save.persistent,

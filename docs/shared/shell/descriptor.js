@@ -38,6 +38,7 @@ export const NOT_MOUNTED = {
   feel: '只算鏡頭偏移量，由樓層套用到自己的鏡頭',
   camera: '鏡頭碰撞，由樓層套用到自己的鏡頭',
   dynres: '動態解析度，由樓層套用到自己的繪圖',
+  'gfx-guard': '清理 GPU 資源和處理渲染中斷，須由擁有場景的樓層掛載',
   'seed-port': '樓層的單層頁要放進 The Seed 的網站時才用，由樓層在自己的頁面載入',
   phone: '手機轉向、連點放大和聲音的處理；這一版主程式沒有代掛，由樓層自己決定要不要載入',
   shell: '主程式本身',
@@ -201,6 +202,7 @@ function findFieldProblem(entry) {
     const problem = need(isId(id), at, '的 ID 要是 1–32 字的小寫英數和連字號', id)
       ?? need(isObject(scene), at, '要是物件', scene)
       ?? need(isId(scene.safe_point), `${at}.safe_point`, '要是 1–32 字的小寫英數和連字號', scene.safe_point)
+      ?? need(scene.crystal_town === undefined || typeof scene.crystal_town === 'boolean', `${at}.crystal_town`, '要是布林值', scene.crystal_town)
       ?? need(isText(scene.title), `${at}.title`, '要是非空字串', scene.title)
       ?? need(scene.title_en === undefined || isText(scene.title_en), `${at}.title_en`, '要是非空字串', scene.title_en)
       ?? need(typeof scene.load === 'function', `${at}.load`, '要是函式', scene.load)

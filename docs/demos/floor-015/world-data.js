@@ -6,8 +6,11 @@
  */
 
 import { isRewardClaimed } from '../../shared/aincrad-save/save.js';
-import { FLOOR, START_CLAIM, readProgress, patchLatest, unpaid } from './progress.js';
+import { FLOOR, START_CLAIM, readProgress, patchLatest, patchProgress, unpaid } from './progress.js';
+import { createFieldRewards } from '../../shared/field-rewards/rewards.mjs';
+import { materialId as materialItemId, fieldTable } from './field-loot.js';
 import { heroId } from './hero-cast.js';
+import { SPAWN } from './town-plan.js';
 import { adopt, mergeLevel, mergeWorld, SHOWN } from './save-merge.js';
 import { discCatalog, discQuestState, backfillOuterQuestFlags } from './disc/story.js';
 
@@ -168,9 +171,9 @@ export const LANDMARKS = {
     id: 'plaza',
     name: '布萊恩港・轉移門廣場',
     zone: 'brinehold',
-    x: -98.5, z: 0, elev: 32,
+    x: SPAWN.x, z: SPAWN.z, elev: 32,
     safe: true,
-    note: '海拔 +32m 安全圈主城西側轉移門拱廊'
+    note: '全層最大的城鎮・轉移門、公會大廳、潮鐘門、市集街與四個街區'
   },
   belltower: {
     id: 'belltower',
@@ -232,7 +235,7 @@ export const LANDMARKS = {
     id: 'fen',
     name: '海霧鹽沼（西南濕地）',
     zone: 'fen',
-    x: -96, z: 102, elev: 4.0,
+    x: -96, z: 158, elev: 4.0,
     safe: false,
     note: '常年鹹濕白霧・礁霧蜥棲地與沼澤韌革產區'
   },
@@ -262,11 +265,11 @@ export const LANDMARKS = {
   },
   west_bazaar: {
     id: 'west_bazaar',
-    name: '海風市集・西崖貿易廣場',
+    name: '海風市集・南門市集街',
     zone: 'west_bazaar',
-    x: -198, z: 0, elev: 32,
+    x: -186, z: 58, elev: 32,
     safe: true,
-    note: '西側外環繁華市集・費利克斯雜貨、米娜鍛造攤與潮鐘禮拜堂'
+    note: '布萊恩港主城通往南門的市集街・兩側攤位與商家'
   },
   nw_ruins: {
     id: 'nw_ruins',
@@ -474,7 +477,7 @@ export const TAVERN_RUMORS = [
     title: '異聞三：《沉潮海閘塔原本有第五根鹽柱？》',
     source: '前封測開荒老兵',
     body: '「封測時頂層 Boss 廳中央原本還有一根最粗的第五根中心鹽柱，能把斷潮重螯・克萊斯死死卡在半場之外安全繞圈打；正式版開服後卻憑空消失，只剩廳底碎鹽基座與北壁斷裂青銅鎖鏈——沒人敢再拍胸脯保證封測打法正式版一定行。」',
-    hint: '💡 實戰情報：正式版克萊斯在 Phase 3 滿潮（4.2m）會發動「斷柱撞擊」，刻意撞垮完整鹽柱，但右爪會卡柱硬直 3.2 秒（×1.95 Break）！'
+    hint: '💡 實戰情報：克萊斯衝撞時只走直線。讓完好的石柱留在自己背後再側閃，牠撞上去就會露出破綻（×1.95 Break）！'
   }
 ];
 
@@ -678,7 +681,7 @@ export const NPC_DEFS = [
     role: '主懸索渡口總管（系統原住民）',
     x: -60.0, z: 5.8, elev: 32, rotY: -1.1,
     coatHex: 0x3b424c, trimHex: 0xc28135, hairHex: 0x8b3a2b,
-    catchphrase: '「紅旗掛上去就是 14 公尺側風，你拿一百萬柯爾來我也不鬆煞車閘！」',
+    catchphrase: '「紅旗掛上去就是 14 公尺側風，你拿一百萬珂爾來我也不鬆煞車閘！」',
     questIds: ['salt_convoy']
   },
   {
@@ -716,7 +719,7 @@ export const NPC_DEFS = [
     name: '市集商人・費利克斯',
     en: 'Felix the Bazaar Merchant',
     role: '海風市集總管（S19 商店）',
-    x: -190, z: -8, elev: 32, rotY: 0.25,
+    x: -208.5, z: 24.5, elev: 32, rotY: 2.45,
     coatHex: 0x4b3b2a, trimHex: 0x38bdf8, hairHex: 0x5c4632,
     catchphrase: '「西崖海風市集天天有新貨！想寄急件鹽箱去東岸嗎？報酬絕不虧待！」',
     shopId: 'brinehold_bazaar',
@@ -727,7 +730,7 @@ export const NPC_DEFS = [
     name: '見習鍛造師・米娜',
     en: 'Mina the Apprentice Armorer',
     role: '海風市集裝備坊 · 燈塔潮鐘委託',
-    x: -206, z: -16, elev: 32, rotY: -0.35,
+    x: -215.5, z: -20, elev: 32, rotY: 1.0,
     coatHex: 0x6b2f3f, trimHex: 0xe2c894, hairHex: 0xd98aa0,
     catchphrase: '「聽說南東岬角大燈塔的潮鐘跟西崖有和聲共鳴，能幫我去敲一次對音嗎？」',
     shopId: 'smithy_exchange',
@@ -758,7 +761,7 @@ export const NPC_DEFS = [
     name: '斥候・奧托',
     en: 'Scout Otto',
     role: '西南鹽沼／礁灣漁村偵察員',
-    x: -102.5, z: 113.5, elev: 4, rotY: -0.9,
+    x: -102.5, z: 169.5, elev: 4, rotY: -0.9,
     coatHex: 0x3b4d3b, trimHex: 0xa38b6d, hairHex: 0x52463a,
     catchphrase: '「礁灣碼頭藏著一隻走私鹽庫密碼箱，聽說解開 1A2B 暗號就能打開它！」',
     shopId: 'wharf_fishmonger',
@@ -847,7 +850,7 @@ export const QUEST_CATALOG = {
     title: '西崖市集的急件鹽箱',
     en: 'Express Salt Cargo from West Bazaar',
     giver: '市集商人・費利克斯',
-    summary: '把海風市集的封印精鹽急件送交東岸索爾特崖鹽官托比亞斯，賺取豐厚柯爾與防鏽油！',
+    summary: '把海風市集的封印精鹽急件送交東岸索爾特崖鹽官托比亞斯，賺取豐厚珂爾與防鏽油！',
     objectives: ['向西崖海風市集費利克斯接取急件', '前往東岸索爾特崖與托比亞斯交貨', '回報費利克斯領取 650 Col 與防鏽油 ×2']
   },
   windmill_sync: {
@@ -958,8 +961,22 @@ function isFloor015GearId(gearId) {
   );
 }
 
-/** Shared-inventory id of a floor material. */
-const materialItemId = (key) => `${F015_MANAGED_ITEM_PREFIX}${key.replaceAll('_', '-')}`;
+const xpSteps = [600];
+for (let level = 28; level <= 150; level++) {
+  xpSteps.push(Math.min(Number.MAX_SAFE_INTEGER, Math.round(xpSteps.at(-1) * 1.28)));
+}
+export const worldExpNeed = level => xpSteps[Math.max(0, Math.min(level, 150) - 27)];
+export const fieldRewards = createFieldRewards({
+  floor: FLOOR, tables: fieldTable(MONSTER_DEFS, MATERIALS), patch: patchProgress, read: readProgress, need: worldExpNeed,
+  growHp(w, player, growth) {
+    const hp = player.hp_max + (growth.level - player.level) * 45;
+    w.setPlayer({ hp, hp_max: hp });
+  },
+  project(w, receipt) {
+    const own = GEAR.filter(g => !g.key && receipt.items.some(item => item.itemId === g.id));
+    if (own.length) w.setWorld({ ...w.world(), ...Object.fromEntries(own.map(g => [g.owned, true])) });
+  },
+});
 /** What this floor counts in the shared inventory: consumables and materials. Gear is owned or not, see GEAR. */
 const BAG = [
   ...Object.values(ITEMS).filter((it) => it.category === 'consumable')
@@ -1094,6 +1111,7 @@ export function loadPersistedState() {
       st.hp = Math.max(0, Math.min(st.hpMax, Math.round(st.hp)));
     }
   } catch {}
+  st.expNext = worldExpNeed(st.lv);
   base = remember(st, readProgress());
   return st;
 }
@@ -1196,7 +1214,13 @@ function snapshot(st) {
 }
 
 /** Saves the world state. Returns a promise, but callers need not wait: writes queue up in order. */
+let fieldPending = null;
 export function persistState(st) {
+  if (fieldPending) return fieldPending.then(() => persistState(st));
+  return persistSnapshot(st);
+}
+
+function persistSnapshot(st) {
   const now = tally(st), snap = snapshot(st);
   const claims = [...unsettled.values()]; // kept by reference: an earlier write may settle them while this one waits
   return patchLatest((w) => writeWorld(w, snap, now, base, claims), ({ value }) => {
@@ -1211,6 +1235,39 @@ export function persistState(st) {
       if (gave.state === 'repeat') { takeBack(st, gave); onRepeat?.(gave.id); }
     }
   });
+}
+
+export function settleWorldField(st, ticket) {
+  const previous = fieldPending ?? Promise.resolve();
+  const job = previous.then(async () => {
+    const saved = await persistSnapshot(st);
+    if (!saved.ok) return saved;
+    const receipt = await fieldRewards.settle(ticket);
+    if (!receipt.ok || receipt.status !== 'paid') return receipt;
+    const { growth, col, items } = receipt;
+    st.col += col;
+    st.exp = Math.max(0, growth.exp + st.exp - base.exp);
+    st.lv = Math.max(st.lv, growth.level);
+    st.expNext = worldExpNeed(st.lv);
+    if (growth.level > growth.fromLevel) {
+      st.hpMax = Math.max(st.hpMax, receipt.doc.player.hp_max);
+      st.hp = st.hpMax;
+    }
+    base = { ...base, col: base.col + col, exp: growth.exp, lv: growth.level, expNext: worldExpNeed(growth.level),
+      bag: { ...base.bag } };
+    for (const item of items) {
+      const gear = GEAR.find(entry => entry.id === item.itemId && !entry.key);
+      if (gear) st[gear.owned] = true;
+      const local = BAG.find(entry => entry.id === item.itemId);
+      if (!local) continue;
+      st[local.from][local.key] = (st[local.from][local.key] ?? 0) + item.qty;
+      base.bag[item.itemId] = (base.bag[item.itemId] ?? 0) + item.qty;
+    }
+    return receipt;
+  }).catch(error => ({ ok: false, status: 'rejected', reason: String(error) }));
+  fieldPending = job;
+  job.then(() => { if (fieldPending === job) fieldPending = null; });
+  return job;
 }
 
 /**
