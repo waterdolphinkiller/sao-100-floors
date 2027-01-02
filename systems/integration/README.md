@@ -77,6 +77,7 @@ status: integration_guide
 |S56|N02 共用首領戰鬥：多段血條、韌性、彈反、碰撞推離、尾刀與換皮結算窗|可用|docs/shared/boss-encounter/README.md docs/shared/boss-encounter/encounter.mjs#createBossEncounter docs/shared/boss-encounter/combat.mjs#createBossPoise,createBossParry,resolveBodyPush,stepBossMovement,bossLastAttack docs/shared/boss-encounter/boss-hud.mjs#mountBossHud,barShares docs/shared/boss-encounter/boss-hud.css docs/shared/boss-encounter/boss-results.mjs#createBossResults,bossResultView,bossReceiptView,paintBossReceipt docs/shared/boss-encounter/boss-results.css docs/shared/boss-encounter/settlement.mjs#settleBossVictory docs/shared/boss-encounter/test-gym.html docs/shared/boss-encounter/test-gym.mjs docs/shared/boss-encounter/test-gym.css|
 |S57|野外擊殺獎勵：經驗、Col、材料與裝備，同次重送防重、重生可重領|可用|docs/shared/field-rewards/README.md docs/shared/field-rewards/rewards.mjs#createFieldRewards,advanceFieldGrowth|
 |S58|WebGL 樓層的離場／換區清理、中斷復原提示與自動畫質|可用|docs/shared/gfx-guard/README.md docs/shared/gfx-guard/device-check.html docs/shared/gfx-guard/gfx-guard.js#createGfxGuard,disposeObjectSubtree,detectHardwareTier,GFX_TIERS,TIER_PRESETS,FLOOR_GFX_DISPOSE_EVENT docs/shared/gfx-guard/resources.js#disposeObjectSubtree docs/shared/gfx-guard/recovery-ui.js#createRecoveryUi|
+|S59|N06 共用 NPC 協議與對話：商人、鐵匠、情報商、居民、衛兵的統一寫法，含對話畫面、按鍵、觸控與焦點|可用|docs/shared/npc-talk/README.md docs/shared/npc-talk/npc.mjs#KINDS,checkNpc,defineNpc,signOf,createNpcTalk docs/shared/npc-talk/talk-view.mjs#createTalkView,loadStyles docs/shared/npc-talk/text.mjs#localeOf,textIn,pagesOf,keepQuotes,pageLimit,readingTime docs/shared/npc-talk/adapters.mjs#goodsFromShop,questsFromLog,standingFromSave docs/shared/npc-talk/npc-talk.css docs/shared/npc-talk/test-gym.html docs/shared/npc-talk/test-gym.mjs docs/shared/npc-talk/test-gym.css|
 
 只需機讀清單時可執行 `python3 scripts/validate_integration.py --json`。無 Python 時直接讀兩表。索引完整不證明樓層有載入。
 
@@ -422,6 +423,10 @@ F040、059 引用 F1/town-assets.js 的 createTownPBRMaterials。檢查風場參
 ### S58　3D 資源清理與安全降級
 
 適用：擁有 WebGL 畫布及場景資源的樓層。先讀 [gfx-guard 的接法與所有權規則](../../docs/shared/gfx-guard/README.md)。第 80 層戰鬥試驗場是 S40 原生模組接入範例，使用 `scope.defer()` 釋放場景。單頁樓層使用 `pagehide`，同源 iframe 可在 S40 拆除前同步清理。已有 S25 的入口傳入 `dynres`，讓解析度先調整；S52 的暫時休眠仍可用於會重返的區域。使用 `disposeSubtree()` 永久卸載，並保護快取及其他區域仍持有的貼圖。用 `?gfx=safe`、`WEBGL_lose_context`、連續切回第 80 層兩個測試場景，以及本模組 Node 測試核對降檔、逾時、復原和清理。
+
+### S59　N06 共用 NPC 協議與對話
+
+適用：有 NPC 對話的樓層，沒有 NPC 就不需要。來源：#958 的 N06 與核心規範 §4，流程取自第 15 層。先讀 [接法](../../docs/shared/npc-talk/README.md)。新做的對話用 `defineNpc` 寫資料、`createNpcTalk` 開口；已有劇本的樓層只用 `createTalkView` 換對話框；決議前已上線且運作良好的自製版可以保留。模組不碰錢包、背包、任務與存檔，S19、S15、S06 用 `adapters.mjs` 接，S42 傳 `shell`。S08 在對話中要把 `active` 設為 false。接入範例：第 43 層只換對話框，劇本不動。驗收：鍵盤與觸控都能走完並離開、打字時不搶焦點、F6 可用、英文與長文不溢框、兩款外觀、付款失敗不扣錢。
 
 ### 新增或更新共用系統
 

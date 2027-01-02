@@ -1,7 +1,7 @@
 // 走近人和物件時的互動：提示（S14）、對話和目前的任務目標。按鍵、觸控和滑鼠都走同一個目標。
 import { createInteractTargets } from '../../shared/interact/target.js';
 import { errand } from './errand.js';
-import { createTalkBox } from './talk-box.js';
+import { createTalkView } from '../../shared/npc-talk/talk-view.mjs';
 import { pastAct1 } from './passage.js';
 import { lead } from './walk.js';
 import { apart } from './spire-plan.js';
@@ -25,7 +25,7 @@ export function createEncounter(host) {
   for (const n of [goal, prompt]) n.addEventListener('mousedown', (e) => e.preventDefault());
   document.body.append(goal, prompt);
   const say = (pair) => pair[+host.en],
-    talk = createTalkBox({ labels: () => ({ next: say(['繼續', 'Next']), leave: say(['離開', 'Leave']), answers: say(['回答', 'Answers']) }), onEnd: farewell });
+    talk = createTalkView({ id: 'talk', exclusive: true, words: () => ({ next: say(['繼續', 'Next']), leave: say(['離開', 'Leave']), answers: say(['回答', 'Answers']) }), onEnd: farewell });
   let trek = null,
     hud = null,
     // 正在說話的對象和段落。
@@ -57,13 +57,14 @@ export function createEncounter(host) {
   // ---- 對話 ----
   function show() {
     const spot = spotOf(who),
-      options = node.choices ?? [];
+      options = node.choices ?? [],
+      bye = (o, i) => i === options.length - 1 && !o.do && !o.to;
     talk.say(
       { name: say(spot.name), role: spot.role && say(spot.role) },
       node.lines.map(say),
       // 排在最後、什麼也不做的那一句是道別，按鈕小一些。
-      options.map((o, i) => ({ text: say(o.text), quiet: i === options.length - 1 && !o.do && !o.to, act: () => choose(o) })),
-      host.en ? 150 : 64,
+      options.map((o, i) => ({ text: say(o.text), quiet: bye(o, i), leave: bye(o, i), act: () => choose(o) })),
+      { limit: host.en ? 150 : 64 },
     );
   }
   function enter(id) {

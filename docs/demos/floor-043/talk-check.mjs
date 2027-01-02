@@ -1,6 +1,6 @@
 // 對話分頁的檢查。無需瀏覽器。
 import assert from 'node:assert/strict';
-import { pagesOf } from './talk-box.js';
+import { pagesOf } from '../../shared/npc-talk/text.mjs';
 import { spots, sceneOf } from './story.js';
 
 assert.deepEqual(pagesOf('短短一句。', 64), ['短短一句。']);

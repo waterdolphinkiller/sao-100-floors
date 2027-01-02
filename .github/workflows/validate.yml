@@ -110,6 +110,9 @@ jobs:
       - name: Test shared wild monster rewards and pilot floors
         run: node --test docs/shared/field-rewards/tests/rewards.test.mjs docs/demos/floor-015/field-loot.test.mjs docs/demos/floor-024/field-loot.test.mjs
 
+      - name: Test the shared NPC protocol and talk
+        run: node --test "docs/shared/npc-talk/tests/*.test.mjs"
+
       - name: List external asset changes for reviewers (never blocks)
         continue-on-error: true
         run: |
