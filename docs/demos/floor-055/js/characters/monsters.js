@@ -156,6 +156,8 @@ function addMonster(def){
     hp:def.hp,maxHp:def.hp,state:"patrol",t:kernel.rr(0,3),tx:def.x,tz:def.z,speed:0,
     phase:kernel.rnd()*6.28,alert:0,atkCd:0,stagger:0,dead:0,windup:0,
     label:kernel.makeLabel(def.name,"Lv."+def.lv,true)};
+  if(def.pilot57&&kernel.fieldLoot55){m.ticket=kernel.fieldLoot55.life();
+    if(m.ticket&&m.ticket.wait>0){m.dead=m.ticket.wait/1000;rig.g.visible=false;}}
   kernel.monsters.push(m);return m;
 }
 
@@ -214,7 +216,10 @@ function updateMonster(m,t,dt){
   var def=m.def;
   if(m.dead>0){
     m.dead-=dt;m.label.el.style.display="none";m.label.bubble.style.display="none";
-    if(m.dead<=0){m.hp=m.maxHp;m.x=m.home.x;m.z=m.home.z;m.state="patrol";m.rig.g.visible=true;
+    if(m.dead<=0){
+      if(m.def.pilot57&&kernel.fieldLoot55){var tk=kernel.fieldLoot55.life();
+        if(tk&&tk.wait>0){m.dead=tk.wait/1000;return;} m.ticket=tk;}
+      m.hp=m.maxHp;m.x=m.home.x;m.z=m.home.z;m.state="patrol";m.rig.g.visible=true;
       kernel.burst(m.x,1.4,m.z,26,0x8fc4e8,3,2);}
     return;
   }
@@ -320,7 +325,7 @@ addMonster({kind:"bone",name:"凍骨 Frozen Bone",lv:75,x:-80,z:14,hp:5600,dmg:6
 
 addMonster({kind:"bone",name:"凍骨衛士",lv:76,x:-86,z:-30,hp:6400,dmg:740,spd:3.3,range:2.4,xp:"霜紋鋼片"});
 
-addMonster({kind:"wolf",name:"雪原白狼",lv:73,x:-64,z:22,hp:3800,dmg:520,spd:6.2,range:2.0,pack:"wolf",xp:"白狼毛皮"});
+addMonster({kind:"wolf",name:"雪原白狼",lv:73,x:-64,z:22,hp:3800,dmg:520,spd:6.2,range:2.0,pack:"wolf",xp:"白狼毛皮",pilot57:true}); /* S57 試點 */
 
 addMonster({kind:"wolf",name:"雪原白狼",lv:73,x:-72,z:28,hp:3800,dmg:520,spd:6.4,range:2.0,pack:"wolf",xp:"白狼毛皮"});
 

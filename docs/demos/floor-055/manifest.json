@@ -365,6 +365,18 @@
       "title": "延伸面板",
       "desc": "今日/生活技能/NPC日程支線三頁＋雙語切換套用",
       "lines": 289
+    },
+    {
+      "file": "js/systems/shared-save.js",
+      "title": "S06共用存檔橋接",
+      "desc": "aincrad-save A方案/舊鍵once遷移登記/claimReward/onReplaced停寫",
+      "lines": 102
+    },
+    {
+      "file": "js/systems/field-loot.js",
+      "title": "S57野怪獎勵試接",
+      "desc": "雪原白狼EXP420/素材走settle本層隔離/Col440計每日上限/S36經驗條",
+      "lines": 128
     }
   ],
   "css": [

@@ -58,7 +58,7 @@ function applyLang() {
     kernel.refreshHUD?.();
   }
   const hp = $("hpname");
-  if (hp) hp.innerHTML = `${T("traveler")} <span class="lv">Lv.74　${T("oneHand")}</span>`;
+  if (hp) hp.innerHTML = `${T("traveler")} <span class="lv">Lv.${kernel.growth55?.level ?? 74}　${T("oneHand")}</span>`;
   const rep = $("rep");
   if (rep) rep.innerHTML =
     `<span><i class="dot" style="background:#d63a2e"></i>${T("kob")} <b id="repK">0</b></span>` +
