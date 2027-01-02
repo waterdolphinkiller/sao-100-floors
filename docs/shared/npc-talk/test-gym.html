@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant" data-ui-skin="holo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <title>NPC 對話演練</title>
+  <link rel="stylesheet" href="../ui-skin/skin.css">
+  <link rel="stylesheet" href="../ui-skin/holo.css">
+  <link rel="stylesheet" href="../ui-skin/talk.css">
+  <link rel="stylesheet" href="./npc-talk.css">
+  <link rel="stylesheet" href="./test-gym.css">
+</head>
+<body>
+  <main class="square" tabindex="-1">
+    <svg class="town" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#152342"/><stop offset=".55" stop-color="#4a5a86"/><stop offset=".8" stop-color="#d99a78"/></linearGradient>
+        <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#6d6470"/><stop offset="1" stop-color="#2b2a3a"/></linearGradient>
+      </defs>
+      <path fill="url(#sky)" d="M0 0h1600v640H0z"/>
+      <path fill="#31406a" d="M0 560V420l70-60 70 60v-70h90v-60l45-50 45 50v130h110v-90l80-70 80 70v60h90V250l55-90 55 90v170h120v-70l70-60 70 60v60h110V300l50-60 50 60v130h100v-80l75-65 75 65v90h90v160z"/>
+      <path fill="#1f2b4c" d="M0 640V500l95-75 95 75h60v-60l85-70 85 70v80h80v-90h150v70h70v-90l95-80 95 80v70h90v-60h140v80h70v-80l90-75 90 75v60h80v-50h130v150z"/>
+      <g fill="#ffd18a"><path d="M120 540h20v32h-20zM320 470h22v34h-22zM372 470h22v34h-22zM560 500h18v28h-18zM620 500h18v28h-18zM800 480h22v34h-22zM850 480h22v34h-22zM1060 520h18v28h-18zM1300 500h22v34h-22zM1345 500h22v34h-22zM1510 530h20v30h-20z" opacity=".85"/></g>
+      <path fill="url(#ground)" d="M0 640h1600v260H0z"/>
+      <g stroke="#ffffff14" stroke-width="2"><path d="M0 690h1600M0 755h1600M0 835h1600M800 640v260M610 640 380 900M990 640l230 260M430 640-20 860M1170 640l450 220"/></g>
+    </svg>
+    <div class="people" role="group" aria-label="廣場上的人"></div>
+    <div class="status"><b data-col></b><span data-cursor></span><span data-bag></span></div>
+  </main>
+  <form class="panel" onsubmit="return false">
+    <h1>NPC 對話演練</h1>
+    <div role="group" aria-label="外觀"><button type="button" data-set="skin" data-value="holo">全息投影</button><button type="button" data-set="skin" data-value="white">白色浮列</button></div>
+    <div role="group" aria-label="語言"><button type="button" data-set="lang" data-value="zh">中文</button><button type="button" data-set="lang" data-value="en">English</button><button type="button" data-set="lang" data-value="ja">日本語</button></div>
+    <div role="group" aria-label="台詞位置"><button type="button" data-set="layout" data-value="subtitle">字幕</button><button type="button" data-set="layout" data-value="panel">底部橫幅</button></div>
+    <div role="group" aria-label="游標顏色"><button type="button" data-set="cursor" data-value="Green">綠名</button><button type="button" data-set="cursor" data-value="Orange">橘名</button><button type="button" data-set="cursor" data-value="Red">紅名</button></div>
+    <button type="button" data-do="save">存檔會失敗：<output>否</output></button>
+    <label>聊天欄<input placeholder="打字時按鍵不會被搶走"></label>
+  </form>
+  <dialog class="forge"><h2>強化武器</h2><p>這是樓層自己的面板。對話已經先收起來，鍵盤歸這裡。</p><button type="button">關閉</button></dialog>
+  <script type="module" src="./test-gym.mjs"></script>
+</body>
+</html>

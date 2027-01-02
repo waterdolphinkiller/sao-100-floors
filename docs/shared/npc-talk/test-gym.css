@@ -1,0 +1,32 @@
+/* ai_assisted: true · human_reviewed: false */
+:root { --us-accent: #6fc3dc; color-scheme: dark; }
+body { margin: 0; overflow: hidden; font: 500 15px/1.5 "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; color: #f2f6fb; background: #151d31; }
+.square { position: fixed; inset: 0; outline: none; }
+.town { position: absolute; inset: 0; width: 100%; height: 100%; }
+.people { position: absolute; inset: auto 3vw 30vh; display: flex; justify-content: center; gap: clamp(.4rem, 3.2vw, 4rem); }
+.person { position: relative; display: grid; justify-items: center; gap: .2rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.person svg { width: clamp(44px, 7vw, 104px); filter: drop-shadow(0 10px 8px #0008); transition: transform .2s; }
+.person:is(:hover, :focus-visible) svg { transform: translateY(-4px); }
+.person:focus-visible { outline: 2px solid #fff; outline-offset: 6px; border-radius: 6px; }
+.person > span { font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; }
+.person small { font-size: .8em; opacity: .9; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+.person i { position: absolute; top: -2.1rem; display: grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; font: 800 .95rem/1 system-ui; color: #1b1503; background: #ffd35c; }
+.person i[data-sign="ready"] { background: #7fe08c; }
+.person i[data-sign="shop"] { color: #e9f7ff; background: #2b6d93; }
+.person i:empty { display: none; }
+.status { position: absolute; top: max(1rem, env(safe-area-inset-top)); left: max(1rem, env(safe-area-inset-left)); display: grid; gap: .1rem; text-shadow: 0 1px 4px #000; }
+.status b { font-size: 1.3rem; }
+.panel { position: fixed; top: max(.8rem, env(safe-area-inset-top)); right: max(.8rem, env(safe-area-inset-right)); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem .8rem; max-width: 46rem; }
+.panel h1 { flex-basis: 100%; margin: 0; font-size: 1.05rem; text-align: right; text-shadow: 0 1px 4px #000; }
+.panel div { display: flex; }
+.panel button, .forge button { min-height: 36px; padding: .2rem .7rem; border: 1px solid #ffffff40; color: #f2f6fb; background: #17223ccc; font: inherit; font-size: .85rem; cursor: pointer; }
+.panel button[aria-pressed="true"] { color: #10202b; background: #bfe6f2; }
+.panel label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; text-shadow: 0 1px 4px #000; }
+.panel input { width: 11rem; min-height: 34px; padding: 0 .5rem; border: 1px solid #ffffff40; color: #fff; background: #17223ccc; font: inherit; font-size: 16px; }
+.forge { max-width: 24rem; border: 1px solid #ffffff40; color: #f2f6fb; background: #17223c; }
+.npc-talk.talking ~ .panel { visibility: hidden; }
+@media (max-width: 760px), (max-height: 520px) {
+  .panel h1, .panel label { display: none; }
+  .panel { gap: .3rem; max-width: 62vw; } .panel button { min-height: 32px; padding: .1rem .45rem; font-size: .75rem; }
+  .people { flex-wrap: wrap; gap: 2.4rem 1rem; bottom: 34vh; }
+}

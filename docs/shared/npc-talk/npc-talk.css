@@ -1,0 +1,14 @@
+/* ai_assisted: true · human_reviewed: false */
+/* 外觀都在 S54 的 talk.css，這裡只補共用對話多出來的部分。顏色沿用 --us-* 與 --talk-*，沒有接 S54 也讀得到。 */
+.npc-talk .us-talk-line b > span, .npc-talk .us-talk-line b > small { display: inline; }
+.npc-talk .us-talk-line b > small { font-size: .82em; font-weight: 500; opacity: .82; }
+.npc-talk .us-talk-line b > small:not(:empty) { margin-inline-start: .7em; }
+.npc-talk.talking .us-talk-line { cursor: pointer; }
+.npc-talk .us-answer.on:focus-visible { outline: none; }
+.npc-talk[aria-busy="true"] .us-talk-answers { opacity: .6; pointer-events: none; }
+.npc-talk[aria-busy="true"] button.us-answer { cursor: progress; }
+/* 角色會停下來的樓層：點畫面任何地方都能繼續。 */
+.npc-talk-exclusive.talking { pointer-events: auto; }
+/* 說話時收起 S08 的觸控鍵，拇指才不會按到後面的搖桿。 */
+body:has(.npc-talk.talking) .th-root { visibility: hidden; pointer-events: none; }
+body.still .npc-talk::before, body.still .npc-talk * { animation: none !important; transition: none !important; }
