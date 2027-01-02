@@ -1,4 +1,6 @@
 /* ai_assisted: true · human_reviewed: false */
+/* 樓層常有 header、small、i 這類全域樣式。先還原成瀏覽器預設，血條在每一層長得一樣。 */
+.n02-boss, .n02-burst, .n02-boss *, .n02-burst * { all: revert; }
 /* 浮在畫面上的光：沒有整塊底板，只留細線、字和一疊血條。動畫只用位移、縮放、裁切和透明度。 */
 .n02-boss {
   --n02-line: color-mix(in srgb, var(--us-accent, #7fd6e8) 45%, #fff);

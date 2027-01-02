@@ -20,6 +20,27 @@ node --test "docs/shared/boss-encounter/tests/*.test.mjs" docs/demos/floor-015/b
 
 ## UI 與層主接入
 
+任何有首領的樓層都能接，不限樓層、血條數、階段數或隊伍人數。血條、結算、韌性、彈反、推離和尾刀各自獨立，可以只接需要的部分。沒有接 S54 的樓層也有預設配色。樓層的全域元素樣式（`header`、`button`、`small` 等）不會影響血條和結算窗。
+
+```html
+<link rel="stylesheet" href="../../shared/boss-encounter/boss-hud.css">
+<div id="boss-bar" style="position:fixed;top:1rem;left:50%;transform:translateX(-50%);z-index:5"></div>
+```
+
+```js
+import { createBossEncounter } from '../../shared/boss-encounter/encounter.mjs';
+import { mountBossHud } from '../../shared/boss-encounter/boss-hud.mjs';
+
+const fight = createBossEncounter({ max: 42000, bars: 4, phases: ['試探', '狂暴'] });
+const hud = mountBossHud(document.getElementById('boss-bar'), { name: '首領名稱', locale: 'zh' });
+hud.render(fight.reset());
+hud.setVisible(true);                            // 進場
+hud.render(fight.set(hp, { phase }));            // 血量或階段改變時，可每幀呼叫
+hud.setVisible(false);                           // 擊破或離場
+hud.dispose();                                   // 卸載
+```
+
+- 只有一條血時不顯示 `×N`，剩兩成才轉紅。只有一個階段時只顯示階段名稱，名稱留空就不顯示。
 - 每段生命各有一條，正在打的最粗，排在最上面，打完留下空槽。`×N` 是剩餘段數。血條沒有底板，只有上下細線和兩端淡出的暗帶，蓋住的畫面較少。用文字和數量保留色弱／減少動態時的讀法。
 - 動效都只播一次，播完即清掉，沒有常駐動畫。只動位移、縮放、裁切與透明度。減少動態時全部略過，數值直接更新。
   - 登場：先畫框線，再掃出名字，血條由上往下注滿。

@@ -144,17 +144,20 @@ export function mountBossHud(parent, { name, locale = 'zh', alert = true, prefil
     last = view;
     const percent = visualPct(view.ratio);
     const phaseText = wording.phase + ' ' + (roman[view.phase - 1] ?? view.phase);
-    const label = view.phaseName ? `${phaseText} · ${view.phaseName}` : phaseText;
-    const note = view.defeated ? wording.end : view.left === 1 ? wording.last : '';
+    const label = view.phaseCount === 1 ? view.phaseName : view.phaseName ? `${phaseText} · ${view.phaseName}` : phaseText;
+    // 只有一條血的首領沒有「最後一條」，改看剩餘比例。
+    const single = view.bars === 1;
+    const critical = single ? view.ratio <= 0.2 : view.left === 1;
+    const note = view.defeated ? wording.end : critical && !single ? wording.last : '';
     root.dataset.phase = String(view.phase);
-    root.dataset.health = view.defeated ? 'empty' : view.left === 1 ? 'critical' : view.ratio <= 0.5 ? 'low' : 'steady';
+    root.dataset.health = view.defeated ? 'empty' : critical ? 'critical' : view.ratio <= 0.5 ? 'low' : 'steady';
     phase.textContent = label;
     health.textContent = view.defeated ? '' : percent + '%';
-    count.textContent = view.defeated ? '' : '×' + view.left;
+    count.textContent = view.defeated || single ? '' : '×' + view.left;
     cue.textContent = note;
     cue.hidden = !note;
     stack.setAttribute('aria-valuenow', String(percent));
-    stack.setAttribute('aria-valuetext', `${percent}% · ${label} · ×${view.left}`);
+    stack.setAttribute('aria-valuetext', [percent + '%', label, !single && '×' + view.left].filter(Boolean).join(' · '));
     if (rows.length !== view.bars) build(view.bars);
     if (view.reset) {
       clearMotion();

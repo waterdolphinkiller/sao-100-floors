@@ -1,4 +1,6 @@
 /* S54 supplies the colours and font. Floor styles may set --boss-result-* on this dialog. */
+/* 樓層的全域元素樣式不影響結算窗。層主用下面的變數換色，或傳自己的 theme。 */
+.boss-results, .boss-results * { all: revert; }
 .boss-results {
   --boss-result-accent: var(--us-accent, #387570);
   --boss-result-paper: var(--us-window, #f8fafb);
