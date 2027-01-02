@@ -6,4 +6,6 @@ export const FOES = [
   { kind: 'lizardman', x: 468, z: -683, yaw: -1, leash: 30, roam: 7 }, { kind: 'lizardman', x: -52, z: -398, yaw: 2.2, leash: 28, roam: 6 },
   { kind: 'servant', x: -341, y: 22, z: -482, yaw: 0, leash: 26 }, { kind: 'servant', x: -330, y: 22, z: -500, yaw: .4, leash: 26 },
 ];
+// Kept out of sight until something on the road needs them (src/events.mjs). They come wounded, so with fewer hit points.
+export const RESERVE = [0, 1].map(i => ({ kind: 'lizardman', tag: 'roadside', reserve: true, x: -520 + i * 3, z: 190, yaw: 0, leash: 30, roam: 3, hp: .45 }));
 export const DUMMIES = [[-636, 907], [-633.2, 909.6], [-637.4, 911]];

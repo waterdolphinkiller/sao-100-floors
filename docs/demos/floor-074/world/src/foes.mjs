@@ -1,6 +1,6 @@
 // The monsters of floor 74 that floors/floor-074/README.md section 4 records: Lizardman Lord and Demonic Servant.
 // One skeleton (tools/foes.mjs), poses written as bone rotations, and an AI that announces every blow at least 0.8 s ahead.
-// ai_assisted: true, human_reviewed: false
+// ai_assisted: true, human_reviewed: true
 import * as THREE from 'three';
 import { halve } from './people.mjs';
 import { getSmartGltfLoader } from '../../../../shared/models/rig-loader.js';
@@ -49,7 +49,7 @@ function template(kind) { if (!files.has(kind)) files.set(kind, fetch(url('model
 const shared = {}; // textures of the first copy serve the rest
 let serial = 0;
 class Foe {
-  constructor(kind, at, root, bones, mats, opts) { Object.assign(this, { kind, K: KINDS[kind], id: `${kind}-${++serial}`, home: { x: at.x, z: at.z, y: at.y, yaw: at.yaw ?? 0 }, root, bones, mats, opts }); this.p = { x: at.x, y: at.y, z: at.z }; this.yaw = this.home.yaw; this.max = this.K.hp; this.pose = {}; for (const n in bones) this.pose[n] = [0, 0, 0]; this.reset(); }
+  constructor(kind, at, root, bones, mats, opts) { Object.assign(this, { kind, K: KINDS[kind], id: `${kind}-${++serial}`, home: { x: at.x, z: at.z, y: at.y, yaw: at.yaw ?? 0 }, root, bones, mats, opts }); this.p = { x: at.x, y: at.y, z: at.z }; this.yaw = this.home.yaw; this.max = Math.round(this.K.hp * (at.hp ?? 1)); this.pose = {}; for (const n in bones) this.pose[n] = [0, 0, 0]; this.reset(); }
   reset() { Object.assign(this, { hp: this.max, state: 'idle', t: 0, blow: null, chain: 0, v: 0, step: 0, hurt: 0, wait: 1, level: 0, seen: [], weak: 0, stagger: 0, gone: 0, dead: false, roam: null, struck: false, side: 0 }); Object.assign(this.p, { x: this.home.x, y: this.home.y, z: this.home.z }); this.yaw = this.home.yaw; this.root.visible = false; this.root.position.set(this.p.x, this.p.y, this.p.z); this.root.rotation.y = this.yaw; }
   get radius() { return this.K.radius; } get alive() { return !this.dead; } get active() { return this.alive && this.state !== 'idle' && this.state !== 'home'; }
   name(en) { return en ? this.K.en : this.K.zh; }
@@ -60,7 +60,7 @@ class Foe {
  */
 export async function createFoes(scene, spots, ctx) {
   const list = [], group = new THREE.Group(); group.name = 'foes'; scene.add(group); const loader = getSmartGltfLoader(), rnd = ctx.rng ?? Math.random;
-  for (const s of spots) { const g = await new Promise(async (ok, no) => loader.parse((await template(s.kind)).slice(0), '', ok, no)); const root = new THREE.Group(), bones = {}, mats = []; g.scene.traverse(n => { if (n.isBone) { bones[n.name] = n; n.userData.rest = n.quaternion.clone(); n.userData.y = n.position.y; } if (n.isSkinnedMesh) { n.frustumCulled = false; n.receiveShadow = true; const key = s.kind + (n.material.map ? 'map' : ''), src = shared[key] ??= n.material, { m, u } = foeMaterial(src, s.kind); n.material = m; mats.push(u); } }); root.add(g.scene); group.add(root); const f = new Foe(s.kind, s, root, bones, mats, s); list.push(f); }
+  for (const s of spots) { const g = await new Promise(async (ok, no) => loader.parse((await template(s.kind)).slice(0), '', ok, no)); const root = new THREE.Group(), bones = {}, mats = []; g.scene.traverse(n => { if (n.isBone) { bones[n.name] = n; n.userData.rest = n.quaternion.clone(); n.userData.y = n.position.y; } if (n.isSkinnedMesh) { n.frustumCulled = false; n.receiveShadow = true; const key = s.kind + (n.material.map ? 'map' : ''), src = shared[key] ??= n.material, { m, u } = foeMaterial(src, s.kind); n.material = m; mats.push(u); } }); root.add(g.scene); group.add(root); const f = new Foe(s.kind, s, root, bones, mats, s); if (s.reserve) { f.dead = true; f.gone = 1; f.again = Infinity; f.t = 9; f.state = 'dead'; } list.push(f); }
   const e = new THREE.Euler(), q = new THREE.Quaternion(), D = { x: 0, z: 0 };
   const ease = t => t * t * (3 - 2 * t);
   function shape(f, dt, now) { // blends the pose towards what the state asks for, then adds steps, breath and tail
@@ -100,9 +100,12 @@ export async function createFoes(scene, spots, ctx) {
       if (f.K.learns && f.weak <= 0 && f.reply === 'guard' && f.state !== 'strike') { out = 'guard'; k *= .2; f.blow = null; f.go('guard'); } else if (f.K.learns && f.weak <= 0 && f.reply === 'evade' && f.state !== 'strike') { f.side = rnd() < .5 ? 1 : -1; f.blow = null; if (f.state !== 'evade') f.go('evade'); ctx.event('evade', f); return { out: 'evade', dmg: 0 }; }
       const n = Math.max(1, Math.round(dmg * k)); f.hp -= n; if (out === 'hit') { f.hurt = heavy ? .28 : .12; f.stagger += heavy ? 2 : 1; if (heavy && f.stagger >= 6 && f.state !== 'strike') { f.stagger = 0; f.blow = null; f.go('open'); f.t = 1.4; } }
       if (f.opts.yields && f.hp <= f.max * f.opts.yields && !f.yielded) { f.yielded = true; f.hp = Math.max(f.hp, f.max * f.opts.yields * .5); ctx.event('yield', f); }
-      if (f.hp <= 0) { f.hp = 0; f.dead = true; f.go('dead'); f.blow = null; f.again = 38; ctx.event('down', f); } return { out: f.dead ? 'kill' : out, dmg: n, weak: f.weak > 0, k };
+      if (f.hp <= 0) { f.hp = 0; f.dead = true; f.go('dead'); f.blow = null; f.again = f.opts.reserve ? Infinity : 38; ctx.event('down', f); } return { out: f.dead ? 'kill' : out, dmg: n, weak: f.weak > 0, k };
     },
     push(f, dir, m) { const o = { x: f.p.x, z: f.p.z }; f.p.x += Math.sin(dir) * m; f.p.z += Math.cos(dir) * m; settle(f, o); },
+    /** Puts the reserved foes with this tag at new places; unsummon() takes them away again. */
+    summon(tag, spots) { const own = list.filter(f => f.opts.reserve && f.opts.tag === tag).slice(0, spots.length); own.forEach((f, i) => { const s = spots[i]; f.home = { x: s.x, z: s.z, y: s.y, yaw: s.yaw ?? 0 }; f.reset(); f.gone = 0; f.yielded = false; }); return own; },
+    unsummon(tag) { for (const f of list) if (f.opts.reserve && f.opts.tag === tag) { f.dead = true; f.go('dead'); f.t = 9; f.gone = 1; f.again = Infinity; f.root.visible = false; } },
     calm() { for (const f of list) if (f.active) { f.blow = null; f.go('home'); } },
     dismiss(f) { f.dead = true; f.go('dead'); f.t = 9; f.again = 60; f.root.visible = false; },
     update(dt, now, shown) { const P = ctx.player(); for (const f of list) { const d = Math.hypot(P.x - f.p.x, P.z - f.p.z), near = d < 70 && Math.abs(P.y - f.p.y) < 30; f.root.visible = near && f.gone < 1 && shown !== false; if (f.dead) { f.t += dt; f.again -= dt; if (f.t > 1.1) f.gone = clamp((f.t - 1.1) / .9, 0, 1); if (f.again <= 0 && d > 18) { f.reset(); f.gone = 0; f.yielded = false; } } else if (near) think(f, dt, P); else if (f.active) { f.go('home'); continue; } if (!near) continue; shape(f, dt, now); f.root.position.set(f.p.x, f.p.y, f.p.z); f.root.rotation.y = f.yaw; const w = f.state === 'windup' ? clamp(f.t / f.blow.t[0], 0, 1) : f.state === 'strike' ? 1 : 0; for (const u of f.mats) { u.uFlash.value = f.hurt > 0 ? clamp(f.hurt * 6, 0, .6) : 0; u.uGone.value = f.gone; const g = f.weak > 0 ? [1.1, .75, .1] : null, c = f.blow?.glow; if (g) u.uGlow.value.setRGB(...g).multiplyScalar(.6 + .4 * Math.sin(now * 9)); else if (w) u.uGlow.value.set(c ?? 0xffb060).multiplyScalar(w * (c ? 1.3 : .35)); else u.uGlow.value.setRGB(0, 0, 0); } } },

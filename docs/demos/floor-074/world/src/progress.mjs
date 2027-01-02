@@ -1,5 +1,5 @@
 // Shared save (S06): level, EXP, Col, items, this floor's flags and choices. Every change goes through save.patch(); `now` mirrors what the player has.
-// ?dev=1 and tests never touch the player's save. ai_assisted: true, human_reviewed: false
+// ?dev=1 and tests never touch the player's save. ai_assisted: true, human_reviewed: true
 import { openSave } from '../../../../shared/aincrad-save/save.js';
 import { ITEMS } from './quests.mjs';
 
