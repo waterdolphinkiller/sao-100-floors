@@ -8,6 +8,7 @@
 // 不改碰撞、走線、揭景、地塊表與階地地形。任何一步失敗都不換裝，維持 M14 的樣子。
 import { buildRock, rockCheck } from './m23-rock.js';
 import { buildWalls } from './m23-wall.js';
+import { free34, isPhone34 } from './m34-phone.js';
 import { createWaterMaterial } from '../../shared/water/water-material.js';
 
 const BOX = [-30, 534, -262, 262], RES = 0.5, HY = [8, 168]; // 貼圖範圍（城軸 u0,u1,v0,v1）、格距、高度編碼範圍
@@ -24,7 +25,7 @@ export async function dressCity(api, ex, { art, city, street }) {
   const src = art.src, own = [], group = new T.Group(); group.name = 'm23-city';
 
   // ---------------------------------------------------------------- 1. 城區貼圖
-  const nu = Math.round((BOX[1] - BOX[0]) / RES), nv = Math.round((BOX[3] - BOX[2]) / RES), AO = new Float32Array(nu * nv).fill(1), LI = new Float32Array(nu * nv), LH = new Float32Array(nu * nv), GY = new Float32Array(nu * nv);
+  const nu = Math.round((BOX[1] - BOX[0]) / RES), nv = Math.round((BOX[3] - BOX[2]) / RES); let AO = new Float32Array(nu * nv).fill(1), LI = new Float32Array(nu * nv), LH = new Float32Array(nu * nv), GY = new Float32Array(nu * nv);
   const o0 = fromC(0, 0), oU = fromC(1, 0), oV = fromC(0, 1), U = [oU[0] - o0[0], -(oU[1] - o0[1])], V = [oV[0] - o0[0], -(oV[1] - o0[1])]; // 世界 xz 平面上的城軸
   const uv = (x, z) => { const dx = x - o0[0], dz = z + o0[1]; return [dx * U[0] + dz * U[1], dx * V[0] + dz * V[1]]; };
   const sd = api.sun.position.clone().sub(api.sun.target.position).normalize(), sh = Math.max(0.2, sd.y), sU = -(sd.x * U[0] + sd.z * U[1]) / sh, sV = -(sd.x * V[0] + sd.z * V[1]) / sh; // 每 1 m 高的影子位移
@@ -48,7 +49,7 @@ export async function dressCity(api, ex, { art, city, street }) {
   for (const s of M10.SOL) if (s.tier !== null && s.tier !== undefined && (s.kind === 'shop' || s.kind === 'named' || s.kind === 'house')) { const h = rnd(Math.round(s.u0), Math.round(s.v0)); if (s.kind === 'house' && h < 0.45) continue; if (s.lot) { const L = s.lot; lamp(L.front[0] + L.out[0] * 0.5, L.front[1] + L.out[1] * 0.5, s.g + 1.9, 0.30 + 0.2 * h, 7); continue; } for (let v = s.v0 + 2.5; v < s.v1; v += 7) lamp(s.u0 - 0.4, v, s.g + 1.9, 0.34 + 0.2 * h, 7.5); } // 洞內臨街門窗透出的光
   const px = new Uint8Array(nu * nv * 4), eH = (y) => Math.round(255 * clamp((y - HY[0]) / (HY[1] - HY[0]), 0, 1));
   for (let o = 0; o < nu * nv; o++) { px[o * 4] = Math.round(255 * clamp(AO[o], 0.3, 1)); px[o * 4 + 1] = Math.round(255 * Math.min(1, LI[o] / 1.5)); px[o * 4 + 2] = eH(LI[o] > 0 ? LH[o] : GY[o] + 2); px[o * 4 + 3] = eH(GY[o]); }
-  const tex = new T.DataTexture(px, nu, nv, T.RGBAFormat); tex.minFilter = tex.magFilter = T.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true; tex.name = 'c23T'; own.push(tex);
+  const tex = new T.DataTexture(px, nu, nv, T.RGBAFormat); tex.minFilter = tex.magFilter = T.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true; tex.name = 'c23T'; free34(tex); own.push(tex); if (isPhone34()) AO = LI = LH = GY = null; // 底稿用完就放
   const UC = { c23T: { value: tex }, c23O: { value: new T.Vector4(o0[0], -o0[1], 0, 0) }, c23A: { value: new T.Vector4(U[0], U[1], V[0], V[1]) } };
 
   // ---------------------------------------------------------------- 2. 共用光照片段：掛在城內與洞內所有材質的最後一步

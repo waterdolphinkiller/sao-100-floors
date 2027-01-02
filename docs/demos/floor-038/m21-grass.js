@@ -4,6 +4,7 @@
 //   第十四步起 M20 材質在 road=21 全程保留（m20-art 的 KEEP），正常走路只會用到 M20 那一份；手動把 M20 關掉時才會用到另一份，範圍內顏色相同。顏色只有反照率的變化，日照與陰影仍由燈光決定。
 // 顏色來源：M17 的程序雜訊（大尺度色調起伏）、M18 已載入的三張 diff 貼圖（草、林土、岩，只取相對明暗）。
 import { groundOf } from './m21-ground.js';
+import { free34 } from './m34-phone.js';
 
 // 第十四步起推到全線：過橋後約 354 m 開始漸變、378 m 起完全生效，到外城門前。M20 的地表材質現在全程保留（見 m20-art 的 KEEP），所以這裡只負責路邊這一帶的色調與路肩，兩側淡出後接到 M20 的草地。
 export const AREA = { d0: 368, d1: 1262, in: 24, out: 14, side: 74, plain: 128, pd: [745, 850], cliff: [585, 606] }; // 生效里程、頭尾漸變長度（m）、離路心多遠淡出（平原段 pd 漸寬到 plain）；cliff 之前的山壁沿用已認可的 M20 岩面，只換草坡與路肩
@@ -32,7 +33,7 @@ export async function dress(api) {
     let e = Math.abs(L.o) - GR.mainW(L.d); for (const b of M21.BR) { const q = b.poly.query(x, n, RD); if (q) e = Math.min(e, q.d - b.hw); } if (P) e = Math.min(e, Math.hypot(x - P.c[0], n - P.c[1]) - P.r); D[k + 1] = Math.round(255 * clamp(e / RD, 0, 1));
     let f = WD; for (const [a, b, r] of foot) { if (Math.abs(a[0] - x) > 6 || Math.abs(a[1] - n) > 6) continue; const dx = b[0] - a[0], dn = b[1] - a[1], l2 = dx * dx + dn * dn || 1, u = clamp(((x - a[0]) * dx + (n - a[1]) * dn) / l2, 0, 1); f = Math.min(f, Math.hypot(x - a[0] - dx * u, n - a[1] - dn * u) - r); } D[k + 2] = Math.round(255 * clamp(1 - f / WD, 0, 1));
   } }
-  const tm = new T.DataTexture(D, W, H, T.RGBAFormat); tm.minFilter = tm.magFilter = T.LinearFilter; tm.wrapS = tm.wrapT = T.ClampToEdgeWrapping; tm.generateMipmaps = false; tm.needsUpdate = true; tm.name = 'm21-grass-mask'; info.size = [W, H];
+  const tm = new T.DataTexture(D, W, H, T.RGBAFormat); tm.minFilter = tm.magFilter = T.LinearFilter; tm.wrapS = tm.wrapT = T.ClampToEdgeWrapping; tm.generateMipmaps = false; tm.needsUpdate = true; tm.name = 'm21-grass-mask'; free34(tm); info.size = [W, H];
 
   // ---------------------------------------------------------------- 著色器段落（GLSL 內不放中文）
   const U = { g21_m: { value: tm }, g21_b: { value: new T.Vector4(bb[0], bb[2], 1 / W, 1 / H) } }, own = { g21_n: tx.uNA, g21_g: tx.m18_gD, g21_a: tx.m18_aD, g21_r: tx.m18_rD }, v3 = (v) => `vec3(${['x', 'y', 'z'].map((k) => v.value[k].toFixed(4)).join(', ')})`;

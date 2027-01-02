@@ -4,6 +4,7 @@
 // 路面、渡口簡橋、隱蔽古階、天階與平台、洞室封頂蓋與洞內殿、三樓樓板與門位、寬水面、鎖鏈占位、開發標記。
 // 步行碰撞、路線、視點、導覽全部取自 m8-world（QA 用同一套）。天空畫共用天空 v0.2（失敗時退回頁面底色）。
 // M10／M11：科里基昂 v0.2 城鎮、洞內城與林口→初見的路旁占位由 m10-build 建成一組量體，只在實景顯示（鳥瞰維持封頂縮略），進出時切換洞腹遮罩。
+import { phone34 } from './m34-phone.js';
 import * as THREE from 'three';
 import { buildTown } from './m10-build.js';
 
@@ -206,7 +207,7 @@ export function createExplore(api) {
   scene.add(dev);
 
   // ---------------------------------------------------------------- 近景地表片（4 m × 128 格，跟著玩家分幀重建）
-  const PN = 128, PC = 4, PH = (PN * PC) / 2, PW = PN + 1, NV = PW * PW;
+  const PN = phone34(api.query) ? 96 : 128, PC = 4, PH = (PN * PC) / 2, PW = PN + 1, NV = PW * PW;
   const pGeo = new THREE.BufferGeometry(), pPos = new Float32Array(NV * 3), pCol = new Float32Array(NV * 3), bPos = new Float32Array(NV * 3), bCol = new Float32Array(NV * 3), bH = new Float32Array(NV);
   { const ix = new Uint32Array(PN * PN * 6);
     let o = 0;

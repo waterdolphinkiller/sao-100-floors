@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as W1 from './m1-world.js';
 import * as W2 from './m2-world.js';
 import * as M3 from './m3-world.js';
+import { phone34, tex34 } from './m34-phone.js';
 import * as M8 from './m8-world.js'; // M3b–M8：同一世界的路塹、洞室、聚落與步行規則（載入即註冊塑形；鳥瞰與實景共用）
 import * as M10 from './m10-world.js'; // M10：科里基昂 v0.2 城鎮與洞內城（載入即掛接 M8 的碰撞、洞內地面、視點與導覽）
 import * as M11 from './m11-world.js'; // M11：林口→初見的路旁占位（掛接 M8 的碰撞、視點與導覽）
@@ -70,16 +71,17 @@ async function loadPlan() {
   } catch (e) { M10P = M10; M24 = null; window.__m24 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M24] 城內配置未啟用，沿用七層階地', e); }
 }
 // M30 主城石紋（stone=0 關閉）：lod25 成功後才開。石紋在四個背景工作裡算，這裡只起頭不等待；建屋時（m135-city）才等它。狀態在 window.__m30
+tex34(THREE, q); const LOW34 = phone34(q) ? 512 : 1024; // M34：手機的圖檔縮成 512、石紋也算 512（內容相同，只是解析度低一級）
 let STONE30 = null;
 async function loadStone() {
   window.__m30 = { state: 'off' };
-  try { const m = await import('./m30-stone.js'); if (!m.stone30(q)) return; const hi = !q.has('q17') || q.get('q17') === 'high'; STONE30 = m.loadStone30(THREE, hi && !matchMedia('(pointer: coarse)').matches ? 2048 : 1024); STONE30.catch(() => {}); if (M10P.PLAN) M10P.PLAN.s30 = true; window.__m30 = { state: 'loading' }; } catch (e) { STONE30 = null; window.__m30 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M30] 石紋未載入，沿用舊石牆', e); }
+  try { const m = await import('./m30-stone.js'); if (!m.stone30(q)) return; const hi = !q.has('q17') || q.get('q17') === 'high'; STONE30 = m.loadStone30(THREE, hi && !matchMedia('(pointer: coarse)').matches ? 2048 : LOW34); STONE30.catch(() => {}); if (M10P.PLAN) M10P.PLAN.s30 = true; window.__m30 = { state: 'loading' }; } catch (e) { STONE30 = null; window.__m30 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M30] 石紋未載入，沿用舊石牆', e); }
 }
 // M33 其餘石紋與道路鋪面（pave=0 關閉；stone=0 時一併關閉）：石紋在背景算，各處等同一個 Promise（api.pave33）。算不出來就全部沿用舊圖。狀態在 window.__m33
 let PAVE33 = null;
 async function loadPave() {
   window.__m33 = { state: 'off' };
-  try { if (q.get('pave') === '0' || !STONE30 || !M10P.PLAN) return; const [m, k] = await Promise.all([import('./m33-stone.js'), import('./m33-mark.js')]), hi = !q.has('q17') || q.get('q17') === 'high', S = hi && !matchMedia('(pointer: coarse)').matches ? 2048 : 1024; if (/^P\d$/.test(q.get('pave') || '')) m.force33(q.get('pave')); m.glsl33(); M10P.PLAN.k33 = { mark: k.mark33, enc: k.w33 }; window.__m33 = { state: 'loading', use: m.PAVE_USE, styles: m.usedStyles(), done: {} };
+  try { if (q.get('pave') === '0' || !STONE30 || !M10P.PLAN) return; const [m, k] = await Promise.all([import('./m33-stone.js'), import('./m33-mark.js')]), hi = !q.has('q17') || q.get('q17') === 'high', S = hi && !matchMedia('(pointer: coarse)').matches ? 2048 : LOW34; if (/^P\d$/.test(q.get('pave') || '')) m.force33(q.get('pave')); m.glsl33(); M10P.PLAN.k33 = { mark: k.mark33, enc: k.w33 }; window.__m33 = { state: 'loading', use: m.PAVE_USE, styles: m.usedStyles(), done: {} };
     PAVE33 = Promise.all([m.loadPave33(THREE, S), STONE30]).then(([s, s30]) => { Object.assign(window.__m33, { state: 'ok', size: s.S, layers: s.ids, ms: s.ms }); return { m, s, s30 }; }, (e) => { window.__m33 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M33] 石紋未啟用，沿用舊圖', e); return null; }); } catch (e) { PAVE33 = null; if (M10P.PLAN) delete M10P.PLAN.k33; window.__m33 = { state: 'fail', error: String(e && e.message ? e.message : e) }; console.warn('[M33] 石紋未載入，沿用舊圖', e); }
 }
 // M32 重要建築與公會據點（lm=0 關閉）：基座、台階、可走範圍要在 M31 排門前小物之前定案。算不出來就整套不開，維持柱廊佔位。狀態在 window.__m32

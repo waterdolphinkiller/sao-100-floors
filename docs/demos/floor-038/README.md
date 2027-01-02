@@ -23,6 +23,7 @@ python -m http.server 8038 --bind 127.0.0.1 --directory docs
 - 手機：左下搖桿走路、拖曳畫面轉頭、右下「跑步」按一下切換。面板收在左上 ☰，功能和電腦相同；直放、橫放都可以，途中轉向也可以。
 - 手機介面在 `m8-phone.js`，只有觸控裝置會載入，電腦不變。轉向、防放大、自動降解析度用 `docs/shared/phone` 與 `docs/shared/dynres`；網址加 `?dynres=0` 不降解析度。
 - 程式：`m3.html`／`m3.js` 為主程式，其餘 `mNN-*.js` 依開發階段分檔（地形、下山道、城外、城區、民房、重要建築、石紋與鋪面），由 `m3.js` 依網址參數載入。
+- 手機版：觸控裝置自動少建細面、縮小貼圖、用完就放記憶體（共用工具在 `m34-phone.js`），電腦不受影響。網址加 `phone=0` 可關掉、`phone=1` 可在電腦上試，方便前後對照。
 - 素材：`assets/corycion-house.glb`、`assets/m18/mouth.glb` 為本層以程式產生的模型；`assets/m18/` 的三組地面／岩石貼圖取自 Poly Haven（CC0），來源見 `assets/m18/CREDITS_CC0.json`。其餘貼圖沿用第 1 層共用 PBR 貼圖或由程式產生，樹木沿用第 41、74 層素材，天空與水面使用 `docs/shared/`。
 
 ### 已知限制
@@ -37,7 +38,7 @@ python -m http.server 8038 --bind 127.0.0.1 --directory docs
 本層的純世界驗證（不需瀏覽器）：
 
 ```bash
-for t in m8 m10 m22 m24 m26 m31 m32 m33; do node docs/demos/floor-038/$t-verify.mjs; done
+for t in m8 m10 m22 m24 m26 m31 m32 m33 m34; do node docs/demos/floor-038/$t-verify.mjs; done
 ```
 
 `m22-verify.mjs` 會拿程式內的城外規劃與定案稿 `m22-plan-03.svg` 逐點比對。瀏覽器內的檢查以 `m3.html?qa=1`、`?qa=8`、`?qa=10` 等參數執行。`m1.html?qa=1`、`m2.html?qa=1` 是下山道與初見視野兩組模組的回歸檢查頁。

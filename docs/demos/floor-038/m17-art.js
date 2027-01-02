@@ -7,6 +7,7 @@
 // 接點不存在或著色器編譯失敗時自動改用無特效的簡化材質並標示「降級」，不會讓整頁壞掉。
 import { buildSample, Q17, LIMIT17 } from './m17-geo.js';
 import { hookSolids } from './m14-geo.js';
+import { free34, half34px, isPhone34 } from './m34-phone.js';
 
 const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 
@@ -83,7 +84,7 @@ function leafAtlas(T) { // 4×2 格（每格 512²）：0／1 闊葉枝葉、2 �
     sr /= sn; sg /= sn; sb /= sn;
     for (let y = oy; y < oy + TS; y++) for (let x = ox; x < ox + TS; x++) { const k = (y * W + x) * 4, a = d[k + 3] / 255; d[k] = d[k] * a + sr * (1 - a); d[k + 1] = d[k + 1] * a + sg * (1 - a); d[k + 2] = d[k + 2] * a + sb * (1 - a); }
   }
-  const t = new T.DataTexture(new Uint8Array(d.buffer), W, HH, T.RGBAFormat); // 資料列 0＝畫布上緣 → v＝0（m17-geo 的 TILE 依此對應）
+  const lite = isPhone34(), t = free34(lite ? new T.DataTexture(half34px(d, W, HH), W / 2, HH / 2, T.RGBAFormat) : new T.DataTexture(new Uint8Array(d.buffer), W, HH, T.RGBAFormat)); // 資料列 0＝畫布上緣 → v＝0（m17-geo 的 TILE 依此對應）
   t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
@@ -332,7 +333,7 @@ export async function initSample(api, ex) {
 
   // ---------------------------------------------------------------- 紋理與共用 uniform
   const texA = noiseTex(T, 'A'), texB = noiseTex(T, 'B'), texL = leafAtlas(T), M = geo.map;
-  const texM = new T.DataTexture(M.data, M.w, M.h, T.RGBAFormat);
+  const texM = free34(new T.DataTexture(M.data, M.w, M.h, T.RGBAFormat));
   texM.minFilter = texM.magFilter = T.LinearFilter; texM.wrapS = texM.wrapT = T.ClampToEdgeWrapping; texM.generateMipmaps = false; texM.needsUpdate = true;
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; // 系統「減少動態效果」：風動幅度降到三成
   const U = {

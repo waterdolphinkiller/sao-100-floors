@@ -10,6 +10,7 @@ const VPS = [['w-city', '初見'], ['c-gate', '城門'], ['c-main', '主街'], [
 const TOURS = [['entry', '林口→初見'], ['town-loop', '城鎮環線'], ['town-top', '上最高階地'], ['m13-street', '工坊街']];
 
 import { city23 } from './m23-flag.js';
+import { phone34 } from './m34-phone.js';
 export function initCity(api, ex, host) {
   const { M8, W2 } = api, STREET = api.M10.PLAN ? { on: 58, off: 70 } : STREET0, C = ex.m13, K = C.city, q = api.query, nRes = K.res.length, nSwap = K.swap.size;
   const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -31,7 +32,7 @@ export function initCity(api, ex, host) {
     if (fac !== nSwap - nRes) throw new Error(`門面清單不一致：拆白盒 ${nSwap - nRes} 棟、實建 ${fac} 棟`);
     if (!C.swap) throw new Error('town.swap 不存在，無法切換白盒');
     if (!ng) throw new Error('街景缺少 m13-near 群組，無法判斷工坊街顯示狀態');
-    if (api.L25) try { S25 = await (await import('./m25-street.js')).street25(api.THREE, ng); api.st25 = S25; } catch (e) { api.lodFail(e); await new Promise(() => {}); } // M25：工坊街不再整排換模型；失敗帶 lod=0 重載，不往下走（否則會被當成 M24 失敗）
+    if (api.L25) try { S25 = await (await import('./m25-street.js')).street25(api.THREE, ng, phone34(api.query)); api.st25 = S25; } catch (e) { api.lodFail(e); await new Promise(() => {}); } // M25：工坊街不再整排換模型；失敗帶 lod=0 重載，不往下走（否則會被當成 M24 失敗）
     nearG = ng; farG = fg || null; H = c; state = 'ok';
     return c.group;
   }

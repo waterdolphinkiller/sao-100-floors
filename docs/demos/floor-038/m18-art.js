@@ -10,6 +10,7 @@
 //   所以曝光與主構圖不變。地表材質共 12 個取樣器（M17 的 3 個＋9 張）＋陰影圖 1，低於 WebGL2 保證下限 16；q17=low 只取 diff（6 個取樣）。
 // 不加碰撞（沒有新的隱形牆）；大岩只放在離小徑 6 m 以上或不可站立的陡坡上；林口視廊內只放低於視線的東西；不加樹（不擋橋）。
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { phone34 } from './m34-phone.js';
 
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 const SETS = [['r', 'rock_face_03'], ['g', 'forest_ground_04'], ['a', 'aerial_grass_rock']], MAPS = [['D', 'diff'], ['N', 'nor_gl'], ['R', 'rough']];
@@ -20,7 +21,8 @@ const CAP = { tris: 335000, grass: 3000, fern: 240, far: 30000, bk: { 'rk-near':
 const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const within = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what}逾時（${ms / 1000} 秒）`)), ms))]);
+const PATIENT = phone34(typeof location === 'undefined' ? null : new URLSearchParams(location.search)) ? 5 : 1; // 手機網路慢：時限放寬五倍
+const within = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what}逾時（${(ms * PATIENT) / 1000} 秒）`)), ms * PATIENT))]);
 
 // ---------------------------------------------------------------- 著色器片段（GLSL 字串內不放中文）
 const FP18 = `
