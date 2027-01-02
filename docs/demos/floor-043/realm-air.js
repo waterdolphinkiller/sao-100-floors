@@ -1,13 +1,17 @@
+import { writeRing } from './interaction.js';
+import { breeze, flow } from './field-wind.js';
 import { apart } from './apart.js';
 import { beacon } from './beacon.js';
 import { T, group, Batch, random, leaf, ball, matte, sin, cos } from './kit.js';
 import { clock, showers } from './field-events.js';
 import { profiles, planting } from './realm-plan.js';
+import { fork, occupy } from './footprint.js';
 import { realmFloor } from './wild.js';
 import { basins } from './relief.js';
 import { tower } from './layout.js';
 import { noise } from './sky.js';
 import { limb, fern } from './understory.js';
+import { alongGrain } from './bark.js';
 import { strata } from './frontier.js';
 
 // 每個世界只啟用一種微粒軌跡。攻擊另用定長循環佇列。
@@ -33,6 +37,7 @@ function particles(root, impact) {
   geo.instanceCount = 0;
   const uniforms = {
     t: clock,
+    breeze, flow,
     kind: { value: 0 },
     force: { value: 1 },
     eye: { value: new T.Vector3() },
@@ -40,13 +45,14 @@ function particles(root, impact) {
   };
   const mat = new T.ShaderMaterial({
     side: T.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     transparent: true,
     uniforms,
     vertexShader: `
  attribute vec4 seed,site;
  uniform vec3 eye,tone;
- uniform float t,kind,force;
+ uniform float t,kind,force,breeze,flow;
  varying vec4 tint;
  void main(){
  float a=seed.x*6.28318;
@@ -73,6 +79,9 @@ function particles(root, impact) {
      : `
  vec3 path=vec3(seed.x,seed.y,seed.z)*vec3(36.,12.,36.);
  float time=t*(.5+seed.w);
+ // 使用積分後的風程，陣風減弱時微粒不會倒飛。
+ path.xz+=vec2(.89,-.456)*flow*(.31+seed.w*.52);
+ spin+=flow*(.52+.46*seed.z);
  if(kind<.5){
  path+=vec3(time*1.16,-time*.81,time*.27);
  size*=.6; color+=vec3(2.4,1.28,.34)*pow(max(0.,sin(spin*1.84)),16.);
@@ -97,6 +106,7 @@ function particles(root, impact) {
  if(kind==1.)p.y=-1.97+path.y;
  opacity=(1.-smoothstep(12.,17.,length(cell.xz)))*(1.-smoothstep(4.4,5.9,abs(cell.y)))*min(force,1.);
  opacity*=smoothstep(1.1,3.2,length(cell))*(.38+.54*seed.w);
+ color*=1.+.24*smoothstep(1.,3.,breeze);
  `
  }
  vec3 v=position*size;
@@ -129,7 +139,7 @@ function particles(root, impact) {
       geo.instanceCount = Math.round(count * budget * Math.min(1, planting[i].weather * 0.74));
       return geo.instanceCount;
     }
-    let dirty = false;
+    const from = cursor;
     for (const h of showers) {
       if (
         h.i !== 5 + i ||
@@ -141,13 +151,12 @@ function particles(root, impact) {
       const height = realmFloor(i, h.x, h.r);
       for (let k = 0; k < (h.kind === 'blast' ? 3 : h.kind === 'step' ? 1 : 2); k++) {
         site.setXYZW(cursor++ % count, h.x, height, -h.r, h.start + k * 0.036);
-        dirty = true;
       }
       until = Math.max(until, h.start + 3);
     }
     showers.length = 0;
     if (clock.value > until) cursor = 0;
-    if (dirty) site.needsUpdate = true;
+    writeRing(site, from, cursor);
     return (geo.instanceCount = Math.min(count, cursor));
   };
 }
@@ -159,8 +168,8 @@ function veil(parent, i, rng) {
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    vertexShader: `varying vec2 v;varying float big;void main(){v=uv;big=step(12.,length(instanceMatrix[1].xyz));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 v; varying float big; uniform float t,strength;
+    vertexShader: `varying vec2 v,lay;varying float big;void main(){v=uv;big=step(12.,length(instanceMatrix[1].xyz));vec4 at=modelMatrix*instanceMatrix*vec4(position,1.);vec4 eye=viewMatrix*at;lay=vec2(at.y,-eye.z);gl_Position=projectionMatrix*eye;}`,
+    fragmentShader: `varying vec2 v,lay; varying float big; uniform float t,strength;
  ${noise}
  // 光束與沙幕本來就柔和，三層噪聲已足夠。
  float soft(vec2 q){return .54*noise(q)+.27*noise(q*2.09+3.1)+.16*noise(q*4.31+7.7);}
@@ -174,7 +183,8 @@ function veil(parent, i, rng) {
      'vec4 haze=vec4(1.6,1.16,.55,(.08+.26*n)*pow(max(.0,sin(3.14159*v.x)),1.6));',
      'vec4 haze=vec4(.58,.92,1.,n*.24);',
      'vec4 haze=vec4(1.75,1.62,.86,(.2+.5*n)*pow(max(.0,sin(3.14159*v.x)),1.7));',
-     'vec4 haze=vec4(mix(vec3(1.3,.23,.016),vec3(.117,.053,.041),smoothstep(.01,.57,v.y)),.73*smoothstep(.14,.73,n));',
+     // 地熱的煙。碰到地面和走到跟前時先淡掉，才不會切出一條直邊。
+     `vec4 haze=vec4(mix(vec3(.62,.13,.02),vec3(.117,.053,.041),smoothstep(.05,.5,v.y)),.62*smoothstep(.2,.8,n)*smoothstep(${(basins[3] + 1).toFixed(1)},${(basins[3] + 10).toFixed(1)},lay.x)*smoothstep(7.,34.,lay.y));`,
      'vec4 haze=vec4(mix(vec3(.34,.134,.042),vec3(1.,.55,.22),n),smoothstep(.13,.65,n)*mix(.2,.89,big));',
    ][i]
  }
@@ -260,7 +270,8 @@ function scenery(root, i) {
       pos.setXYZ(j, p.x, p.y, p.z);
     }
     arch.computeVertexNormals();
-    b.add(arch, wood, 0x714b2b, 0, 0, 0, 1, 1, 1);
+    for (const s of [-1, 1]) fork(i, arch, realmFloor(i, s * 6.3, tower + 2), (x) => (x < 0 ? -1 : 1) === s, false, 0, 0, 0, 1, 1, 1);
+    b.add(alongGrain(arch, 2, 0.35), wood, 0x714b2b, 0, 0, 0, 1, 1, 1);
     for (const side of [-1, 1]) {
       for (let j = 0; j <= 12; j++) {
         const f = j / 12,
@@ -308,11 +319,8 @@ function scenery(root, i) {
         r = tower + 34 + rng() * 19;
       if (Math.abs(x) < 8) continue;
       const height = 3 + 6 * rng();
-      for (let k = 0; k < 5; k++)
-        b.add(
-          ball,
-          clay,
-          k % 2 ? 0xae6939 : 0x885236,
+      for (let k = 0; k < 5; k++) {
+        const at = [
           x + 0.23 * k,
           realmFloor(i, x, r) + height * (k * 0.17) - 0.49,
           -r,
@@ -320,7 +328,10 @@ function scenery(root, i) {
           height * 0.17,
           3.1 - 0.18 * k,
           0.12 * k,
-        );
+        ];
+        b.add(ball, clay, k % 2 ? 0xae6939 : 0x885236, ...at);
+        if (k < 3) occupy(i, ball, (u, v) => realmFloor(i, u, v), ...at);
+      }
     }
   } else if (i === 0) {
     const ore = strata(0, true);

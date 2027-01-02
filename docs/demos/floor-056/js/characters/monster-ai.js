@@ -57,7 +57,7 @@ function updateDrops(dt,time){
     const y=d.p.y+Math.sin(time*2.4+d.t)*.14;
     setInstance(dropMesh,i,d.p.x,y,d.p.z,1,1.65,.55,0,time*1.8+d.t,0);
     if(kernel.P.started&&Math.hypot(kernel.P.pos.x-d.p.x,kernel.P.pos.z-d.p.z)<1.7&&Math.abs(kernel.P.pos.y+1-d.p.y)<2.4){
-      d.active=false;kernel.P.loot[d.name]=(kernel.P.loot[d.name]||0)+1;
+      d.active=false;if(kernel.addMaterial)kernel.addMaterial(d.name,1);else kernel.P.loot[d.name]=(kernel.P.loot[d.name]||0)+1;
       kernel.$("loot").textContent="◆ "+d.name+" ×"+kernel.P.loot[d.name];
       kernel.SFX.pickup();
       kernel.burst(d.p,22,{cols:[0x7df2ff,0xffffff,0xffd75e],s0:1,s1:4,g:-2,life:.8});
@@ -151,11 +151,13 @@ function damageCreature(c,dmg,heavy,hitP){
   let dx=c.pos.x-kernel.P.pos.x,dz=c.pos.z-kernel.P.pos.z;const d=Math.hypot(dx,dz)||1;
   const knock=(heavy?8:5.2)/(c.type==="youngsnake"?1.8:c.type==="lizard"?1.3:1);
   c.vel.x+=dx/d*knock;c.vel.z+=dz/d*knock;
-  kernel.burst(hitP,heavy?58:38,{cols:[0x9feaff,0xffffff,0xffd9a0,0xff8a34],
+  const _seg=(kernel.P.atkIdx||0)+1,_segCol=kernel.skillVfx?kernel.skillVfx.segColors[kernel.P.atkIdx||0]:0x9feaff;
+  kernel.burst(hitP,heavy?58:38,{cols:[_segCol,0xffffff,0xffd9a0,0xff8a34],
     s0:2.5,s1:heavy?10:7.5,g:8,life:.8});
   kernel.spawnShards(hitP,heavy?10:6,[0xbdf4ff,0xffffff,0x7df2ff],.65);
   if(c.type==="youngsnake"||c.type==="lizard")kernel.SFX.clang(heavy);else kernel.SFX.straw();
-  kernel.hitstop=heavy?.1:.06;kernel.P.shake=Math.max(kernel.P.shake,heavy?.42:.24);
+  if(!(kernel.skillVfx&&kernel.skillVfx.hit(hitP.x,hitP.y,hitP.z,kernel.P.yaw,_seg,{heavy})))
+    {kernel.hitstop=heavy?.1:.06;kernel.P.shake=Math.max(kernel.P.shake,heavy?.42:.24)}
   kernel.damageNum(hitP.clone().add(new kernel.V3(0,.75,0)),String(Math.round(dmg*43)),heavy);
   if(c.hp<=0)killCreature(c);
   return true;
@@ -171,7 +173,7 @@ function animateCreature(c,dt,time){
   c.root.scale.setScalar(c.scale*(1+c.hitT*.045));
   const rel=kernel.P.started?kernel.clamp(kernel.angleDiff(c.yaw,
     Math.atan2(kernel.P.pos.x-c.pos.x,kernel.P.pos.z-c.pos.z)),-.72,.72):0;
-  if(c.type==="youngsnake"){
+  if(c.type==="youngsnake"||c.type==="snakemother"){
     for(let i=0;i<12;i++){
       const sway=Math.sin(c.gait*2.1-i*.82+time*1.15+c.phase)*(.1+i*.038)*(.45+mw);
       const s=1-i*.055;
@@ -338,7 +340,15 @@ function updateCreature(c,dt,time){
 }
 
 function updateCreatures(dt,time){
-  kernel.creatures.forEach(c=>updateCreature(c,dt,time));
+  /* 2026-12-30 野外擴充效能：>88m 怪物休眠（只跑死亡重生計時），
+     同屏啟用 AI 上限自然受距離限制，手機 FPS 仍 PENDING 待實測。 */
+  kernel.creatures.forEach(c=>{
+    if(c.deadT<=0&&kernel.P&&Math.hypot(kernel.P.pos.x-c.pos.x,kernel.P.pos.z-c.pos.z)>88){
+      if(c.root.visible)c.root.visible=false;
+      return;
+    }
+    updateCreature(c,dt,time);
+  });
   updateShards(dt);updateDrops(dt,time);updateButterflies(time);
 }
 

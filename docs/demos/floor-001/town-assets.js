@@ -217,11 +217,17 @@ export function createTownPBRMaterials(windTimeUniform, { snowMix = 0 } = {}) {
     metalness: 0.04
   }), { groundAoH: 2.0, groundAoStr: 0.32, macroStr: 0.15 });
 
+  const cloneRepeat = (tex, rx, ry) => {
+    const c = tex.clone();
+    c.repeat.set(rx, ry);
+    c.needsUpdate = true;
+    return c;
+  };
   const labyrinthStoneMat = new THREE.MeshStandardMaterial({
-    map: loadPbrMap('castle_stone_diff.webp', 8, 12, true),
-    normalMap: loadPbrMap('castle_stone_nor.webp', 8, 12, false),
+    map: cloneRepeat(limestoneMat.map, 8, 12),
+    normalMap: cloneRepeat(limestoneMat.normalMap, 8, 12),
     normalScale: new THREE.Vector2(1.5, 1.5),
-    roughnessMap: loadPbrMap('castle_stone_rough.webp', 8, 12, false),
+    roughnessMap: cloneRepeat(limestoneMat.roughnessMap, 8, 12),
     color: 0x6c7382,
     roughness: 0.84,
     metalness: 0.12
@@ -229,10 +235,10 @@ export function createTownPBRMaterials(windTimeUniform, { snowMix = 0 } = {}) {
 
   // --- F. Dark Slate Gothic Roof + Burnished Brass + Wrought Iron + Real Aged Dark Oak ---
   const slateRoofMat = new THREE.MeshStandardMaterial({
-    map: loadPbrMap('roof_diff.webp', 3, 2, true),
-    normalMap: loadPbrMap('roof_nor.webp', 3, 2, false),
+    map: terracottaMat.map,
+    normalMap: terracottaMat.normalMap,
     normalScale: new THREE.Vector2(1.35, 1.35),
-    roughnessMap: loadPbrMap('roof_rough.webp', 3, 2, false),
+    roughnessMap: terracottaMat.roughnessMap,
     color: 0x45546b,
     roughness: 0.62,
     metalness: 0.28
@@ -869,18 +875,20 @@ export function buildBlackIronPalace(mats) {
   });
 
   // --- D. INTERIOR HAGIA-SOPHIA DOUBLE COLONNADE (10 GLOSSY BLACK-IRON PILLARS) ---
+  // 柱子擋住主角時要單獨變透，所以另用一份材質。
+  const [columnMat, plinthMat, ringMat] = [glossyIronMat, wroughtIronMat, brassMat].map(material => Object.assign(material.clone(), { name: 'hall column' }));
   for (const cx of [-11.5, 11.5]) {
     for (let i = 0; i < 5; i++) {
       const cz = -14.0 + i * 7.2;
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 2.2), wroughtIronMat);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 2.2), plinthMat);
       plinth.position.set(cx, 0.8, cz);
       g.add(plinth);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 21.5, 16), glossyIronMat);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 21.5, 16), columnMat);
       col.position.set(cx, 11.8, cz);
       col.castShadow = true;
       g.add(col);
       [1.8, 11.0, 21.2].forEach(ry => {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.08, 8, 20), brassMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.08, 8, 20), ringMat);
         ring.rotation.x = Math.PI / 2;
         ring.position.set(cx, ry, cz);
         g.add(ring);

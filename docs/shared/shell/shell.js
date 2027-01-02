@@ -10,12 +10,20 @@ import { createFrameService } from './services/frame.js';
 import { createSettings } from './services/settings.js';
 import { createSaveService } from './services/save.js';
 import { createShellUi } from './ui.js';
-import { MENU_TO_SETTING, VOLATILE_NOTE, exportMessage, createVolatileWatch, guardedSave } from './menu.js';
+import { createI18n } from '../i18n/i18n.mjs';
+import { COMMON_BUNDLES } from '../i18n/common.mjs';
+import { MENU_TO_SETTING, VOLATILE_NOTE, exportMessage, watchSaveStorage, guardedSave } from './menu.js';
 import { createSessionStore } from './services/session.js';
 import { createTravelController, createShellEntries, destinationUrl, reloadPlan } from './travel.js';
 import { checkFloorEntry } from './descriptor.js';
 import { createLoginHandoff, closeSystemMenu } from './focus-handoff.js';
 import { runLoginStep, showLoginFailure, showStartupFailure, legacyUrlSkippingLogin } from './boot-login.js';
+import { decideBootDestination, readSavedForBoot, TRIAL_DEFAULT_FLOOR } from './boot-destination.js';
+import { createAlmanacService, resolveTowerClock, readAlmanacNow, readAlmanacForecast } from './services/almanac.js';
+import { composeSnapshot, forecast as forecastAlmanac, checkConfig as checkAlmanacConfig } from '../almanac/compose.js';
+import { lightningBetween } from '../almanac/weather.js';
+import { loadItemCatalog } from '../items/catalog.mjs';
+import { newCrystalOperation } from '../items/crystals.mjs';
 
 const log = {
   info: (...a) => console.info(...a),
@@ -26,8 +34,16 @@ const log = {
 
 const qs = new URLSearchParams(location.search);
 const host = document.getElementById('scene-host');
+const locale = createI18n({ bundles: COMMON_BUNDLES });
+document.documentElement.lang = locale.locale;
+locale.subscribe(language => {
+  document.documentElement.lang = language;
+  const url = new URL(location.href);
+  url.searchParams.set('lang', language);
+  history.replaceState(history.state, '', url);
+});
 // 錯誤畫面蓋著時，場景的容器和觸控介面不能操作也不能取得焦點
-const ui = createShellUi({ root: document.getElementById('shell-ui'), inertTargets: () => [host, ...document.querySelectorAll('.th-root')] });
+const ui = createShellUi({ root: document.getElementById('shell-ui'), locale, inertTargets: () => [host, ...document.querySelectorAll('.th-root')] });
 const settings = createSettings();
 if (qs.get('esc') === 'menu-once' || qs.get('esc') === 'rfc0004') settings.set('escMode', qs.get('esc'));
 const frame = createFrameService({ log });
@@ -59,17 +75,37 @@ function legacyUrlFor(floor) {
 }
 
 // 主程式現在有的服務；描述檔的 required 只能要求這裡面的
-const AVAILABLE_SERVICES = ['input', 'frame', 'ui', 'save', 'settings', 'session', 'travel'];
+const AVAILABLE_SERVICES = ['input', 'frame', 'ui', 'save', 'settings', 'session', 'travel', 'almanac'];
 
+// 曆書（天氣、季節、節日）：只送資料，不畫。網址有 dev=1 和 towerTime 時，時鐘從那個時刻開始走
+const almanac = createAlmanacService({
+  compose: composeSnapshot,
+  forecast: forecastAlmanac,
+  checkConfig: checkAlmanacConfig,
+  lightning: lightningBetween,
+  clock: resolveTowerClock({ search: location.search, log }),
+  log,
+  doc: document,
+});
+
+// 只在登入結束後啟用。重試或轉交時，先完成的請求未必是玩家實際進入的場景。
+let noticeOnEntry = null;
 const controller = createTravelController({
+  onEntered: (viewOnly) => (bootLife.signal.aborted ? undefined : noticeOnEntry?.(viewOnly)),
   host, ui, input, save, frame, settings, session, log,
   registry: { FLOORS, resolveDestination },
-  legacyUrlFor, createScope,
+  legacyUrlFor, createScope, almanac,
   checkFloorEntry,
   availableServices: AVAILABLE_SERVICES,
   env: {
     setUrl(floor, scene) {
       history.replaceState(null, '', destinationUrl(location.href, floor, scene).href);
+    },
+    clearDestination() {
+      const url = new URL(location.href);
+      url.searchParams.delete('floor');
+      url.searchParams.delete('scene');
+      history.replaceState(null, '', url.href);
     },
     setTitle(text) { document.title = text; },
     createSlot() {
@@ -78,7 +114,7 @@ const controller = createTravelController({
       return slot;
     },
     openUrl(url) { location.assign(url); },
-    // 寫安全點太久時的「重新載入」：前往這次換層的目的地。按下的時候網址已經先換成目的地（setUrl），
+    // 開機核對原文期間 target 是 null，保留原網址重新讀檔。一般換層按下時已先換成目的地（setUrl），
     // 所以通常是直接重新整理；網址還不是目的地時用取代
     reload(target) {
       const plan = reloadPlan(location.href, target);
@@ -88,11 +124,18 @@ const controller = createTravelController({
     },
     now: () => performance.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    // 頁面看不看得見：背景分頁的計時器會被放慢或凍結，樓層的收拾也一樣被凍住，這段時間不算在卸載的期限裡
+    isVisible: () => document.visibilityState !== 'hidden',
+    onVisibleChange(fn) {
+      const handler = () => fn(document.visibilityState !== 'hidden');
+      document.addEventListener('visibilitychange', handler);
+      return () => document.removeEventListener('visibilitychange', handler);
+    },
   },
 });
 const { travel } = controller;
 // 頁面關掉或離開時，換層裡還沒觸發的計時器一起清掉
-addEventListener('pagehide', () => controller.dispose());
+addEventListener('pagehide', (e) => { if (!e.persisted) controller.dispose(); });
 
 // 描述檔檢查整理好的「每個場景照做哪幾個設定」；查不到（沒進場、描述檔有問題）就是沒有照做
 function currentUsesSettings(current) {
@@ -125,6 +168,13 @@ function menuState() {
       escMode: input.escMode,
       escLog: input.escLog(),
       canGrant: typeof save.grantTestItems === 'function',
+      // 目前這一層的曆書快照和接下來 6 小時的預報；取資料出錯給「沒有」，選單不能壞
+      almanac: (() => {
+        try { return { snapshot: window.__shell.almanac.now(), forecast: window.__shell.almanac.forecast(6) }; } catch (err) {
+          log.warn('[shell] 讀曆書出錯', err);
+          return { snapshot: null, forecast: [] };
+        }
+      })(),
     },
   };
 }
@@ -141,6 +191,27 @@ function escapeMenu() {
   if (!ui.backMenu()) closeMenu();
 }
 
+let catalogLoad;
+const readItemCatalog = () => (catalogLoad ??= loadItemCatalog().catch(err => {
+  catalogLoad = null;
+  log.warn('[shell] 物品目錄讀取失敗', err);
+  return null;
+}));
+let crystalInFlight = false;
+async function useTravelCrystal(dest) {
+  const from = controller.current;
+  if (crystalInFlight || !controller.crystalAllowed(from) || typeof save.crystalRoute !== 'function') return;
+  crystalInFlight = true;
+  try {
+    const catalog = await readItemCatalog();
+    const route = await save.crystalRoute(from, dest, catalog);
+    if (!route || !ui.menuOpen || from !== controller.current) return '目前無法使用轉移結晶。';
+    await travel(dest.floor, dest.scene, { kind: 'crystal', crystal: { ...route, from, catalog, operation: newCrystalOperation() } });
+  } finally {
+    crystalInFlight = false;
+  }
+}
+
 ui.setHandlers({
   onMenu: openMenu,
   onResume: closeMenu,
@@ -154,8 +225,18 @@ ui.setHandlers({
   onTravel: (d) => { travel(d.floor, d.scene); }, // 選單由換層自己收，先關會多交還一次操作、多跳一句提示
   onEscMode: (id) => settings.set('escMode', id),
   onEscLogClear: () => input.clearEscLog(),
+  loadAlmanac: () => menuState().dev?.almanac ?? { snapshot: null, forecast: [] },
   // 存檔服務可能沒有背包、備份狀態、匯出和測試物品這幾個函式；沒有時，選單顯示「存檔還沒接上」
-  loadInventory: () => (typeof save.inventory === 'function' && controller.current ? save.inventory(controller.current.floor) : { status: 'missing' }),
+  loadInventory: async () => {
+    const from = controller.current;
+    if (!from || typeof save.inventory !== 'function') return { status: 'missing' };
+    const catalog = await readItemCatalog();
+    if (from !== controller.current) return { status: 'missing' };
+    const destinations = controller.crystalAllowed(from) ? listDestinations().filter(d =>
+      (d.floor !== from.floor || d.scene !== from.scene) && FLOORS[d.floor].scenes[d.scene].crystal_town === true) : [];
+    return save.inventory(from.floor, { destinations, catalog });
+  },
+  onCrystalTravel: useTravelCrystal,
   loadBackup: () => (typeof save.backupStatus === 'function' && controller.current ? save.backupStatus(controller.current.floor) : null),
   // 選單現在查存檔有沒有保存（開著選單時才壞掉也要知道），不用打開時的快照
   isPersistent: () => save.persistent,
@@ -199,11 +280,15 @@ ui.setHandlers({
 });
 
 // 進度變成只存在記憶體時提示一次（進場時和遊戲途中儲存壞掉都一樣）。存檔服務在儲存出問題時會通知訂閱者
-const volatileWatch = createVolatileWatch({ read: () => save.persistent, notify: () => ui.toast(VOLATILE_NOTE), warn: (...a) => log.warn(...a) });
-save.onChange(() => { volatileWatch.check(); ui.saveChanged(); }); // 選單開著時也要馬上跟著變
+const storageNotice = watchSaveStorage({ save, ui, warn: (...a) => log.warn(...a) });
+
+const reloadThisPage = () => location.reload();
+const bootLife = new AbortController();
+let readingForBoot = !saveFailure && qs.get('floor') === null;
+addEventListener('pagehide', (e) => { if (!e.persisted) bootLife.abort(); });
 
 async function boot() {
-  const floorParam = qs.get('floor') ?? '80';
+  const floorParam = qs.get('floor') ?? String(TRIAL_DEFAULT_FLOOR);
   // 存檔服務建不起來就進不了任何一層：說明原因，留一顆能離開的按鈕，不能停在啟動畫面
   if (saveFailure) {
     log.error(`[shell] 存檔服務建立失敗：${saveFailure.detail}`);
@@ -211,13 +296,23 @@ async function boot() {
     ui.error(saveFailure.text, [['返回百層觀測塔', () => location.assign(new URL('../../index.html', import.meta.url).href)]]);
     return;
   }
-  // 樓層要整串都是數字，不接受 80abc 這種；寬鬆解析會把它當成 80
-  const strictFloor = /^\d+$/.test(floorParam) ? Number(floorParam) : NaN;
-  // 網址帶了沒登錄的場景時，改進這一層的預設場景
-  const want = Number.isInteger(strictFloor) ? (resolveDestination(strictFloor, qs.get('scene')) ?? resolveDestination(strictFloor)) : null;
-  if (!want) {
-    controller.noteRejected(`${floorParam}/${qs.get('scene') ?? ''}`, 'unknown-destination');
-    const n = strictFloor;
+  // 去哪裡：網址有寫樓層照網址；沒有就照存檔記的樓層和續玩位置；沒有存檔進試驗用的預設樓層
+  // 讀存檔等太久就畫提示、繼續等（不進任何樓層、不寫存檔）；讀到了收掉提示照結果走。讀不到時先選預設樓層，首次提交仍要確認主檔空白
+  const { saved } = qs.get('floor') === null ? await readSavedForBoot({
+    signal: bootLife.signal,
+    read: () => save.resumeInfo(TRIAL_DEFAULT_FLOOR),
+    reload: reloadThisPage,
+    showSlow: (text, actions, options) => ui.error(text, actions, options),
+    hideSlow: () => { ui.clearError(); ui.splash('主程式啟動中…'); },
+    warn: (...a) => log.warn(...a),
+  }) : { saved: null };
+  if (readingForBoot) storageNotice.afterRead(saved);
+  readingForBoot = false;
+  if (bootLife.signal.aborted) return;
+  const dest = decideBootDestination({ floorParam: qs.get('floor'), sceneParam: qs.get('scene'), saved, resolve: resolveDestination });
+  if (!dest.ok) {
+    controller.noteRejected(`${dest.from === 'url' ? floorParam : dest.floor}/${qs.get('scene') ?? ''}`, 'unknown-destination');
+    const n = dest.floor;
     // 一定要有一顆能離開的按鈕；和選單裡「返回百層觀測塔」去同一個地方
     const towerUrl = new URL('../../index.html', import.meta.url).href;
     const inRange = Number.isInteger(n) && n >= 1 && n <= 100;
@@ -227,6 +322,7 @@ async function boot() {
     ]);
     return;
   }
+  const want = { floor: dest.floor, scene: dest.scene };
   // 登入前先檢查描述檔：壞掉的樓層直接說明，不讓玩家登入完才看到
   const check = checkFloorEntry(FLOORS[want.floor], { available: AVAILABLE_SERVICES });
   if (!check.ok) {
@@ -266,13 +362,14 @@ async function boot() {
   } else {
     session.playerId = known;
   }
+  if (bootLife.signal.aborted) return;
+  noticeOnEntry = storageNotice.afterTravel;
   await travel(want.floor, want.scene);
-  volatileWatch.check(); // 進場時就沒有保存的話提示一次
 }
 
 // 讓自動測試與量測讀得到狀態（不含個資與存檔內容）
 window.__shell = {
-  travel: debugTravel,
+  travel: (floor, scene) => (readingForBoot || bootLife.signal.aborted ? Promise.resolve(false) : debugTravel(floor, scene)),
   get current() { const c = controller.current; return c && { floor: c.floor, scene: c.scene }; },
   get owner() { return input.owner; },
   get frameSubs() { return frame.size; },
@@ -284,6 +381,11 @@ window.__shell = {
   get escLog() { return input.escLog(); },
   clearEscLog: () => input.clearEscLog(),
   openMenu, closeMenu,
+  // 給驗證和測試用：讀目前場景自己的那一份曆書（含樓層下的暫時天氣）。沒有場景或場景關掉曆書時是 null 和空陣列
+  almanac: {
+    now: () => readAlmanacNow(controller.current, { log }),
+    forecast: (hours) => readAlmanacForecast(controller.current, hours, { log }),
+  },
 };
 
 // 任何沒被處理的啟動錯誤：說明並留出口，不能停在空白畫面

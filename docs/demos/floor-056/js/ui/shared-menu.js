@@ -5,8 +5,12 @@
  * 共用模組相對 import 不複製；載入失敗 fail-soft 保留既有 HUD；?nomenu 關閉。
  * 任務版查證：上游無共用 quest UI，journal 分頁為容器，內容由本層既有任務狀態填入。
  * 二段跳/空中衝刺不改（本模組不攔 Space/Shift）。
+ * S54 正式接入（PR #1130，Jimmy 2026-12-31 定）：ui-skin 兩款 white/holo，
+ * floor:56 使選擇只記在本層（localStorage aincrad-ui.skin.v1.056），主色暫定
+ * 白款木門暖棕 #c07a2c、全息款紋章青綠 #37d6c8；載入失敗 fail-soft 保留原外觀。S54 已合併上游 main，正式以新 main 的
+ * ui-skin 為準；本地尚無新 main，同步後確認 bridge.css/check.js 再驗。
  */
-let kernel;
+let kernel; let skin=null; /* S54 ui-skin 實例（設定頁切換列用） */
 const CFG={"name": "帕尼村", "title": "木門與搖籃曲", "lv": "75", "weapon": "門閂大劍・守望者", "quest": "露露的搖籃曲與守門巨像", "attack": "queueAttack", "exploreTotal": 19};
 const TABS={profile:['角色','STATUS'],storage:['裝備','EQUIPMENT'],skills:['技能','SKILLS'],journal:['日誌','JOURNAL'],map:['地圖','MAP'],settings:['設定','SETTINGS']};
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -21,12 +25,11 @@ function questText(){
 }
 /* 探索進度：讀本層既有探索 UI 文字（55 mbadge「探索 got/total」、56 寶箱/石碑/觀景加總），讀不到顯示 0/總數，不造假。 */
 function exploration(){
- const src=[...document.querySelectorAll('#expQuest,.mbadge,#expTracker,[id*="exp" i]')]
-   .filter(el=>!el.closest('#ac-sheet')).map(el=>el.textContent).join(' ');
- const m=src.match(/探索\s*(\d+)\s*\/\s*(\d+)/);
- if(m)return [+m[1],+m[2]];
+ /* 只讀追蹤條收集列一處：舊寫法同時抓 #expRoot/#expTracker/#expPanel 等巢狀
+    元素，同一段文字被重複加總，探索總數膨脹（2026-12-31 正式接入修正）。 */
+ const src=document.querySelector('#expTracker .expCollect')?.textContent||'';
  let got=0,total=0,hit=false;
- for(const g of src.matchAll(/(?:寶箱|石碑|觀景|花種|水晶|軍徽|冰晶)\s*(\d+)\s*\/\s*(\d+)/g)){got+=+g[1];total+=+g[2];hit=true;}
+ for(const g of src.matchAll(/(?:寶箱|石碑|觀景)\s*(\d+)\s*\/\s*(\d+)/g)){got+=+g[1];total+=+g[2];hit=true;}
  return hit?[got,total]:[0,CFG.exploreTotal];
 }
 /* floor-001 town-ui.js silhouette() 原路徑 */
@@ -55,6 +58,7 @@ const slash=(kind,color)=>`<svg class="slash ${kind}" viewBox="0 0 64 64" aria-h
  :`<path d="M36 6Q40 32 34 58Q30 32 28 10Z" fill="${color}"/><path d="M44 12Q46 34 42 54Q40 34 38 16Z" fill="${color}" opacity=".55"/>`}
  <path d="M46 14l2.2 6.8L55 23l-6.8 2.2L46 32l-2.2-6.8L37 23l6.8-2.2Z" fill="#fff"/></svg>`;
 const SKILLS=[['1','水平斬','h','#7fd4e8'],['2','斜斬','d','#f0a83e'],['3','垂直斬','v','#b18cff']];
+function weaponName(){return kernel.currentWeapon?kernel.currentWeapon().name:CFG.weapon;}
 function pages(id){
  const [cur,max]=hp(); const pct=Math.max(0,Math.min(100,cur/max*100));
  const [got,total]=exploration(); const xpct=total?Math.round(got/total*100):0;
@@ -64,14 +68,20 @@ function pages(id){
     <div class="meter xp"><b style="width:${xpct}%"></b></div>探索　${got} / ${total}
     <p>圈內　·　${CFG.name}</p>
     </div></div>`
-   +row('storage',esc(CFG.weapon),'目前裝備')
+   +row('storage',esc(weaponName()),'目前裝備 · 點選切換已持有武器')
    +row('skills','技能快捷欄','1 水平斬　2 斜斬　3 垂直斬','skills')
    +row('journal','探索記錄',got>=total?'全區已發現':CFG.title+'　·　每發現一處收集提升進度');
- if(id==='storage')return caption('隨身物品')
-   +row('storage',esc(CFG.weapon),'已裝備','check',true)
+ if(id==='storage'){
+   const weapons=kernel.weaponCatalog?kernel.weaponCatalog().filter(w=>kernel.weaponOwned(w.id)):[];
+   const wrows=weapons.length?weapons.map(w=>{
+     const cur=kernel.currentWeapon().id===w.id;
+     return `<button type="button" class="row" data-action="weapon-${w.id}"${cur?' aria-current="true"':''} style="min-height:48px"><span>${esc(w.name)}<small>${esc(w.category)} · ${esc(w.feel)}${cur?' · 裝備中':''}</small></span>${icon(cur?'check':'next')}</button>`;
+   }).join(''):row('storage',esc(weaponName()),'已裝備','check',true);
+   return caption('武器（已持有 '+weapons.length+' 把'+((kernel.bossInArena||kernel.bossCombat)?' · Boss 戰中不可切換':'')+'）')
+   +wrows
    +row('skills','回復結晶','快捷鍵依本層既有設定')
-   +row('journal','柯爾',txt('colnum')||txt('invCol')||'—')
-   +'<p>裝備與數值沿用本層既有系統，共用介面只負責呈現。</p>';
+   +row('journal','珂爾',txt('colnum')||txt('invCol')||'—')
+   +'<p>武器在雲帆櫃台購買；Boss 戰中不可切換。耐久第一期只顯示不損壞。</p>';}
  if(id==='skills')return caption('技能快捷欄　/　1 · 2 · 3')
    +SKILLS.map(([n,l,k,c])=>`<button type="button" class="row" data-action="skill-${n}"><span class="skill-name">${slash(k,c)}${n}　${l}</span><small>三段劍技第${'一二三'[n-1]}段</small></button>`).join('')
    +row('profile','二段跳＋空中衝刺','保留 Jimmy 既有操作，不受共用介面影響','seal');
@@ -83,7 +93,7 @@ function pages(id){
    +row('journal','探索地圖','按 M 開啟既有地圖')
    +row('profile','跨層','轉移門依本層既有連結','seal')
    +'<p>新地標需先步行抵達。</p>';
- return caption('SYSTEM　/　設定')
+ return caption('SYSTEM　/　設定')+(skin?skin.control():'')
    +row('profile','BGM／音效','沿用本層既有聲音開關','skills')
    +row('profile','畫質','沿用既有自適應畫質','seal')
    +row('journal','共用介面','?nomenu 可關閉本面板','journal');
@@ -96,14 +106,24 @@ export async function init(context){
  const bar=document.createElement('div');bar.id='ac-skills';bar.setAttribute('aria-label','技能快捷欄');
  bar.innerHTML=SKILLS.map(([n,l,k,c])=>`<button type="button" class="sk" data-skill="${n}" aria-label="${l}"><span class="ic"><span class="n">${n}</span>${slash(k,c)}</span><label>${l}</label></button>`).join('');
  document.body.appendChild(bar);
- const attack=()=>{const fn=kernel[CFG.attack];if(typeof fn==='function')fn();};
- bar.addEventListener('click',e=>{if(e.target.closest('[data-skill]')){attack();e.target.closest('button')?.blur();}});
+ /* 第3段冷卻顯示：200ms 輪詢、只在秒數變化時改 DOM（不每幀配置） */
+ const _sk3=bar.querySelector('[data-skill="3"]'),_sk3Label=_sk3?.querySelector('label');let _cdShown=-1;
+ if(_sk3&&_sk3Label)setInterval(()=>{const ms=kernel.skillVfx?kernel.skillVfx.cooldownMs():0,sec=Math.ceil(ms/1000);
+   if(sec===_cdShown)return;_cdShown=sec;
+   _sk3.style.opacity=sec>0?'.45':'';_sk3Label.textContent=sec>0?('垂直斬 '+sec+'s'):'垂直斬';},200);
+ const attack=n=>{const fn=kernel[CFG.attack];if(typeof fn==='function')fn(n);}; /* 技能分流：1/2/3 直接放對應段（第3段冷卻在各層 gate） */
+ bar.addEventListener('click',e=>{const b=e.target.closest('[data-skill]');if(b){attack(Number(b.dataset.skill));b.blur();}});
  addEventListener('keydown',e=>{
    const t=e.target; if(t&&(t.isContentEditable||t.closest?.('input,textarea,select')))return;
-   if(!e.repeat&&['Digit1','Digit2','Digit3'].includes(e.code)&&!document.getElementById('ac-sheet')?.open)attack(); // 三顆技能目前皆呼叫同一 attack，待各層技能分流後再拆
+   if(!e.repeat&&['Digit1','Digit2','Digit3'].includes(e.code)&&!document.getElementById('ac-sheet')?.open)attack(Number(e.code.slice(-1)));
  });
  let menu;
  try{
+   /* S54：先接 ui-skin 再建選單，設定頁切換列與 --us-* 變數才齊；失敗保留原外觀 */
+   try{const sm=await import('../../../../shared/ui-skin/skin.js');
+     skin=sm.createUiSkin({floor:56,accent:{white:'#c07a2c',holo:'#37d6c8'}});
+     kernel.uiSkin=skin; await skin.ready;
+   }catch(e){console.info('[shared] ui-skin 未就緒，保留原外觀',e);}
    const mod=await import('../../../../shared/aincrad-ui/menu.js');
    const sheet=document.getElementById('ac-sheet'); if(!sheet)return;
    menu=mod.createMenu(sheet,TABS,'056');
@@ -112,7 +132,8 @@ export async function init(context){
    kernel.openSharedMenu=open;kernel.closeSharedMenu=close;
    sheet.addEventListener('click',e=>{const a=e.target.closest('[data-action]')?.dataset.action;if(!a)return;
      if(a==='close'||a==='back')close();else if(TABS[a])open(a);
-     else if(a.startsWith('skill-')){close();attack();}});
+     else if(a.startsWith('weapon-')){if(kernel.equipWeapon&&kernel.equipWeapon(a.slice(7)))open('storage');}
+     else if(a.startsWith('skill-')){close();attack(Number(a.slice(6)));}});
    sheet.addEventListener('close',()=>{kernel.sharedMenuOpen=false;kernel.uiPanelOpen=false;});
    const btn=document.createElement('button');btn.id='ac-menu-btn';btn.type='button';
    btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>選單</span>';

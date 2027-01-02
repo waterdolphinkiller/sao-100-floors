@@ -31,6 +31,7 @@ export const NOT_MOUNTED = {
   'town-life': '會畫 3D（城鎮人群）',
   water: '會畫 3D（水面材質）',
   'ground-warn': '會畫 3D（地面攻擊預警）',
+  elite: '強化版魔物的倍率、換色與出現規則，由樓層套用到自己的魔物',
   'group-photo': '會畫 3D（合照：同伴進場、鏡頭推近）',
   'fps-meter': '測試用的幀率顯示，要樓層在自己的畫面迴圈裡每一幀呼叫，由樓層決定要不要載入',
   'status-hud': '狀態顯示（血條、怪物名牌、傷害數字等）要樓層提供戰鬥和怪物的資料，由樓層決定要不要載入',
@@ -42,6 +43,8 @@ export const NOT_MOUNTED = {
   shell: '主程式本身',
   'aincrad-ui': '主程式直接使用（系統選單的外框和設定頁）；選單不算在開關裡',
   'aincrad-hud': '主程式直接使用',
+  almanac: '天氣排程和節日日曆的純函式；由主程式的服務使用，不由這份開關清單控制',
+  assets: '外置資產的載入器，由樓層在自己的程式裡載入；這一版主程式沒有代掛',
   'aincrad-save': '主程式直接使用（共用存檔）；由 save 服務提供給樓層，不由開關控制',
   'desktop-input': '主程式直接使用',
   acceptance: '不是執行時模組',
@@ -132,6 +135,12 @@ function checkZones(zones) {
   return null;
 }
 
+// 曆書服務的開關和設定：沒寫、布林或物件。只查外形；物件裡哪些欄位合法由曆書的設定檢查決定
+function checkAlmanac(value) {
+  if (value === undefined || typeof value === 'boolean' || isObject(value)) return null;
+  return `almanac 要是布林或物件，收到 ${show(value)}`;
+}
+
 // 每個場景照做的設定：場景自己有寫就用場景的，沒寫才用樓層的，兩邊都沒寫是空陣列。
 // 只留認得的鍵、去掉重複（順序照第一次出現）；不認得的鍵不擋，記進提醒。
 // 欄位的外形要先檢查過。結果是新的陣列，不和描述檔共用
@@ -192,6 +201,7 @@ function findFieldProblem(entry) {
     const problem = need(isId(id), at, '的 ID 要是 1–32 字的小寫英數和連字號', id)
       ?? need(isObject(scene), at, '要是物件', scene)
       ?? need(isId(scene.safe_point), `${at}.safe_point`, '要是 1–32 字的小寫英數和連字號', scene.safe_point)
+      ?? need(scene.crystal_town === undefined || typeof scene.crystal_town === 'boolean', `${at}.crystal_town`, '要是布林值', scene.crystal_town)
       ?? need(isText(scene.title), `${at}.title`, '要是非空字串', scene.title)
       ?? need(scene.title_en === undefined || isText(scene.title_en), `${at}.title_en`, '要是非空字串', scene.title_en)
       ?? need(typeof scene.load === 'function', `${at}.load`, '要是函式', scene.load)
@@ -214,6 +224,8 @@ function findFieldProblem(entry) {
   if (questProblem) return questProblem;
   const zoneProblem = checkZones(entry.zones);
   if (zoneProblem) return zoneProblem;
+  const almanacProblem = checkAlmanac(entry.almanac);
+  if (almanacProblem) return almanacProblem;
   const usesProblem = need(entry.uses_settings === undefined || isTextList(entry.uses_settings), 'uses_settings', '要是字串陣列', entry.uses_settings);
   if (usesProblem) return usesProblem;
   const skipProblem = checkLegacySkipLogin(entry.legacy_skip_login);

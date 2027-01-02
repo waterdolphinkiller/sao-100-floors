@@ -8,12 +8,25 @@ import { buildTown, LANDMARKS, FENCE_R, CITY_GATES, CITY_SHOPS } from "./town.js
 import { NPC_DEFS, createNpcFigure } from "./npc.js";
 import { createTownAudio } from "./audio.js";
 import { createSfxBank } from "./sfx.js";
-import { buildField, FIELD_ZONES } from "./field.js";
+import { buildField } from "./field.js";
+import { buildBossLair, LAIR_GATE, CAVE, BOSS_NAME } from "./boss.js";
 import { groundHeightAt } from "./ground.js";
+import { SAVE_VERSION, readSave,
+  cleanupLegacyKeys, storageUsage, formatBytes,
+  readLocalPrefs, writeLocalPrefs } from "./save.js";
+import { createSharedSave, docToLocal, snapshotLocal } from "./shared-save.js";
 const sfxBank = createSfxBank(); // SoundForge 全塔共用音效（相對路徑引用，零二進位）
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+// H1: 凡進 innerHTML 的外部字串（playerId 來自 URL/登入/存檔、forge uid 來自存檔）一律跳脫
+const escapeHtml = v => String(v ?? "").replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// H3: URL 參數 allowlist（非法值視同未給，不進 QUALITY[...] 等查表）
+const QUALITY_MODES = ["auto", "high", "medium", "low"];
+const paramQuality = QUALITY_MODES.includes(params.get("quality")) ? params.get("quality") : null;
+const clampSkyHour = v => { const h = Number(v);
+  return Number.isFinite(h) ? ((h % 24) + 24) % 24 : null; };
 const statusEl = $("status-line");
 let statusTimer = 0;
 function notice(msg, sticky = false) {
@@ -26,6 +39,15 @@ function toast(msg, ms = 4200) {
   el.textContent = msg;
   el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
   clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove("show"); }, ms);
+}
+/* S4（issue #143）：按鍵生效短暫回饋 chip，讓玩家分辨「沒生效」vs「不在範圍」 */
+let _keyFbTimer = 0;
+function keyFeedback(keyLabel, actionLabel) {
+  const el = $("key-feedback"); if (!el) return;
+  el.innerHTML = `<b>${escapeHtml(keyLabel)}</b>　${escapeHtml(actionLabel)}`;
+  el.classList.add("show");
+  clearTimeout(_keyFbTimer);
+  _keyFbTimer = setTimeout(() => el.classList.remove("show"), 850);
 }
 
 /* ---------- Renderer / Scene / Camera ---------- */
@@ -50,8 +72,50 @@ try {
   notice("光影管線啟用失敗，以標準渲染運行：" + e.message, true);
 }
 
+/* ---------- WebGL context 遺失處理（issue #143 S2：分頁消失/connection_lost） ----------
+   preventDefault 允許瀏覽器之後觸發 contextrestored；遺失期間停渲染（不對死 context
+   下指令）、嘗試存檔、顯示可恢復 overlay；恢復時重建材質/陰影並降一檔畫質（auto）。
+   逾 8 秒未恢復，overlay 改提示重新載入（存檔自動讀回）。 */
+let contextLost = false, contextLostAt = 0, contextLossCount = 0, _glOverlayTimer = 0;
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  contextLost = true; contextLostAt = performance.now(); contextLossCount++;
+  try { resetInputState(); } catch (_) {}
+  try { if (started) saveNow("context-loss"); } catch (_) {}
+  const ov = $("gl-overlay"), st = $("gl-state");
+  if (st) st.textContent = "等待瀏覽器恢復中…（進度已嘗試存檔）";
+  if (ov) { ov.hidden = false; $("gl-reload-btn")?.focus({ preventScroll: true }); }
+  clearTimeout(_glOverlayTimer);
+  _glOverlayTimer = setTimeout(() => {
+    if (contextLost && st)
+      st.textContent = "尚未自動恢復——建議重新載入，存檔會自動讀回。";
+  }, 8000);
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  contextLost = false;
+  clearTimeout(_glOverlayTimer);
+  const ov = $("gl-overlay"); if (ov) ov.hidden = true;
+  // context 重建後 GPU 資源全失效：材質/陰影標記重傳，尺寸重設
+  scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  renderer.shadowMap.needsUpdate = true;
+  resize();
+  try { // 記憶體壓力下恢復：auto 降一檔，避免立刻再次遺失
+    if (qualityMode === "auto" && qualityLevel === "high") applyQuality("medium");
+    else if (qualityMode === "auto" && qualityLevel === "medium") applyQuality("low");
+  } catch (_) {}
+  notice("3D 畫面已恢復（context restored），進度保留");
+  toast("畫面已恢復，繼續遊玩", 3600);
+});
+$("gl-reload-btn")?.addEventListener("click", () => {
+  try { if (started) saveNow("context-loss-reload"); } catch (_) {}
+  location.reload();
+});
+
 const town = buildTown(THREE, scene, notice);
 let field = null; // 第二期獵區（field.js，背包/浮字定義後初始化）
+let boss = null; // 第三期批一獸王巢穴（boss.js，field 後初始化）
+let inCave = false; // 玩家在獨立岩窟場景（偏移座標，與主世界互斥顯示）
+let playerStunUntil = 0; // Boss 咆哮全場僵直（performance.now 基準）
 /* 共用模組狀態（Shared Sky v0.3 / 鍛造 S20，皆動態 import、失敗保留本地版） */
 let sharedSky = null, skyClock = null, skyState = "pending", forge = null, forgeState = "pending";
 let reduceFlicker = false;
@@ -74,11 +138,51 @@ const player = {
     scene.add(player.avatar.group);
   }
 }
+/* GLB 熱替換前驗證：loaded 非 null 不代表可見——空群組/全隱藏 mesh/
+   尺寸異常（過小/過大/NaN）若直接換掉程序版，人物會消失只剩獨立錨定的武器。
+   合格條件：group 內有可見 mesh（祖先鏈皆 visible、材質 visible、幾何有頂點）
+   且可見 mesh 的世界包圍盒高度在 0.5–3m。回傳 {ok, reason, meshCount, height}。 */
+function validateGlbFigure(loaded) {
+  if (!loaded || !loaded.group)
+    return { ok: false, reason: "無 group", meshCount: 0, height: 0 };
+  loaded.group.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  let meshCount = 0;
+  const walk = node => {
+    if (!node || node.visible === false) return;
+    if (node.isMesh && node.geometry?.attributes?.position?.count > 0) {
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      if (mats.some(m => m && m.visible !== false)) {
+        meshCount++;
+        box.expandByObject(node);
+      }
+    }
+    for (const child of node.children || []) walk(child);
+  };
+  walk(loaded.group);
+  if (meshCount === 0)
+    return { ok: false, reason: "無可見 mesh（空群組或全隱藏）", meshCount, height: 0 };
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const height = size.y;
+  if (!Number.isFinite(height) || !Number.isFinite(size.x) || !Number.isFinite(size.z))
+    return { ok: false, reason: "包圍盒尺寸非有限值", meshCount, height: 0 };
+  if (height < 0.5 || height > 3)
+    return { ok: false, reason: `高度異常 ${height.toFixed(2)}m（應 0.5–3m）`,
+             meshCount, height: +height.toFixed(3) };
+  return { ok: true, reason: "ok", meshCount, height: +height.toFixed(3) };
+}
 async function loadPlayerGlb() {
   try {
     const { loadTownPlayer } = await import("../floor-001/town-player.js");
     const loaded = await loadTownPlayer();
     if (!loaded) { notice("共用玩家模型不可用，保留程序化身"); return "null"; }
+    const v = validateGlbFigure(loaded);
+    player.glbValidation = v;
+    if (!v.ok) {
+      notice(`共用玩家模型不合格（${v.reason}），保留程序化身`);
+      return `invalid: ${v.reason}（保留程序化身）`;
+    }
     if (player.avatar) scene.remove(player.avatar.group);
     player.glb = loaded;
     scene.add(loaded.group);
@@ -97,7 +201,7 @@ const npcs = NPC_DEFS.map(def => {
   scene.add(fig.group);
   return {
     def, fig, pos: fig.group.position.clone(),
-    routeIdx: 0, dwell: def.route[0][1] * 0.4, speed: 0, talking: false,
+    routeIdx: 0, dwell: def.route[0][1] * 0.4, speed: 0, talking: false, yaw: 0,
     glb: null, glbState: "pending", glbVisible: false, phase: Math.random() * 6
   };
 });
@@ -123,6 +227,12 @@ function updateNpcLod(npc, dt) {
     // 在 GLB 模式隱藏（模型自帶商人包/工匠圍裙/游俠裝備，程序扁盒反而穿模）
     npc.fig.props.visible = !useGlb || npc.def.id === "mira" || npc.def.id === "harrow";
   }
+  // 名牌距離淡出（52m 外不顯示、38–52m 漸淡；對話中恆全亮），遠景不糊成一片
+  if (npc.fig.nameSprite) {
+    const op = npc.talking ? 1 : Math.max(0, Math.min(1, (52 - d) / 14));
+    npc.fig.nameSprite.material.opacity = op;
+    npc.fig.nameSprite.visible = op > 0.02;
+  }
   if (useGlb) {
     npc.phase += dt * (npc.speed > 0.05 ? npc.speed * 3.6 : 1.1);
     const moving = npc.speed > 0.05;
@@ -131,37 +241,100 @@ function updateNpcLod(npc, dt) {
     npc.glb.group.rotation.z = moving ? Math.sin(npc.phase) * 0.035 : Math.sin(npc.phase) * 0.008;
   }
 }
+const turnTowardAngle = (cur, target, maxStep) => {
+  let d = target - cur;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return cur + Math.max(-maxStep, Math.min(maxStep, d));
+};
 function updateNpcs(dt) {
   for (const npc of npcs) {
-    if (npc.talking) { npc.speed = 0; npc.fig.update(dt, 0); updateNpcLod(npc, dt); continue; }
-    if (npc.dwell > 0) {
-      npc.dwell -= dt; npc.speed = 0;
+    let targetSpeed = 0;
+    if (npc.talking) {
+      // 對話：平滑轉向玩家（不瞬轉）
+      npc.yaw = turnTowardAngle(npc.yaw,
+        Math.atan2(player.pos.x - npc.pos.x, player.pos.z - npc.pos.z), dt * 3.2);
+    } else if (npc.dwell > 0) {
+      npc.dwell -= dt;
+      resolveCollisions(npc.pos, npc.pos); // 起點/停留點若在碰撞體內先推出（不穿模站立）
+      // 停留：面向當前地標（看告示板/櫃台/工坊），不再凍結在抵達方向
+      const spot = LANDMARKS[npc.def.route[npc.routeIdx][0]];
+      npc.yaw = turnTowardAngle(npc.yaw,
+        Math.atan2(spot.x - npc.pos.x, spot.z - npc.pos.z), dt * 1.6);
     } else {
       const nextIdx = (npc.routeIdx + 1) % npc.def.route.length;
       const target = LANDMARKS[npc.def.route[nextIdx][0]];
       const tx = target.x + 2.5, tz = target.z + 2.5;
       const dx = tx - npc.pos.x, dz = tz - npc.pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.6 || (npc.stuckT || 0) > 2.5) {
+      if (dist < 0.5 || ((npc.stuckT || 0) > 2.5 && dist < 7)) {
+        // 僅近距離卡住才視同抵達；遠距離卡住走側繞（見下），不誤判抵達
         npc.routeIdx = nextIdx;
         npc.dwell = npc.def.route[nextIdx][1];
-        npc.speed = 0; npc.stuckT = 0;
+        npc.stuckT = 0;
       } else {
-        npc.speed = 1.45;
+        // 近目標減速抵達（不全速撞點瞬停）；玩家貼身擋路時停步讓路
+        targetSpeed = dist < 2.4 ? Math.max(0.5, 1.45 * dist / 2.4) : 1.45;
+        const pdx = player.pos.x - npc.pos.x, pdz = player.pos.z - npc.pos.z;
+        const pd = Math.hypot(pdx, pdz);
+        if (pd < 1.0) targetSpeed = 0;
+        else if (pd < 2.2 && (pdx * dx + pdz * dz) / (pd * dist) > 0.4)
+          targetSpeed *= 0.4;
+        // 卡住側繞：沿目標方向的垂直向走 1.4 秒繞開牆角，左右交替
+        if ((npc.stuckT || 0) > 1.2 && dist >= 7 && !(npc.detourT > 0)) {
+          npc.detourT = 1.4;
+          // 探測左右側繞哪邊不撞牆（probe 經碰撞解算後位移小者），不盲目交替
+          const probe = side => {
+            const q = { x: npc.pos.x - (dz / dist) * side * 1.6,
+                        z: npc.pos.z + (dx / dist) * side * 1.6 };
+            const ox = q.x, oz = q.z;
+            resolveCollisions(q, q);
+            return Math.hypot(q.x - ox, q.z - oz);
+          };
+          npc.detourSide = probe(1) <= probe(-1) ? 1 : -1;
+          npc.stuckT = 0;
+        }
+        // 行進方向：朝目標＋避讓玩家/其他 NPC 的側向推力
+        let mx = dx / dist, mz = dz / dist;
+        if (npc.detourT > 0) {
+          npc.detourT -= dt;
+          const px = -mz * npc.detourSide, pz = mx * npc.detourSide;
+          mx = px + mx * 0.25; mz = pz + mz * 0.25;
+        }
+        const avoid = (ox, oz, radius, strength) => {
+          const ax = npc.pos.x - ox, az = npc.pos.z - oz;
+          const ad = Math.hypot(ax, az);
+          if (ad > 0.01 && ad < radius) {
+            const f = (radius - ad) / radius * strength;
+            mx += ax / ad * f; mz += az / ad * f;
+          }
+        };
+        avoid(player.pos.x, player.pos.z, 2.0, 0.85);
+        for (const other of npcs)
+          if (other !== npc) avoid(other.pos.x, other.pos.z, 1.5, 0.6);
+        const ml = Math.hypot(mx, mz) || 1;
+        mx /= ml; mz /= ml;
+        npc.yaw = turnTowardAngle(npc.yaw, Math.atan2(mx, mz), dt * 3.0);
+        // 沿面朝方向移動（轉向未完成時自然走弧線，不橫移滑行）
         const prevX = npc.pos.x, prevZ = npc.pos.z;
-        npc.pos.x += dx / dist * npc.speed * dt;
-        npc.pos.z += dz / dist * npc.speed * dt;
+        const step = npc.speed * dt;
+        npc.pos.x += Math.sin(npc.yaw) * step;
+        npc.pos.z += Math.cos(npc.yaw) * step;
         // NPC 與玩家共用碰撞（原直線移動會穿建築/攤位）；目標在碰撞體內時
         // 被擋在邊緣，卡住逾時視同抵達（stuckT），不無限推牆
         resolveCollisions(npc.pos, { x: prevX, z: prevZ });
         const moved = Math.hypot(npc.pos.x - prevX, npc.pos.z - prevZ);
-        npc.stuckT = moved < npc.speed * dt * 0.3 ? (npc.stuckT || 0) + dt : 0;
-        npc.fig.group.rotation.y = Math.atan2(dx, dz);
+        npc.stuckT = targetSpeed > 0.2 && moved < npc.speed * dt * 0.3
+          ? (npc.stuckT || 0) + dt : 0;
       }
     }
+    // 速度加減速平滑（起步/停步/讓路皆漸變，步態擺幅隨之）
+    npc.speed += (targetSpeed - npc.speed) * Math.min(1, dt * 3.2);
+    if (npc.speed < 0.02 && targetSpeed === 0) npc.speed = 0;
     npc.pos.y = groundHeightAt(npc.pos.x, npc.pos.z); // 鎮內恆 0，公式與玩家一致
     npc.fig.group.position.copy(npc.pos);
-    npc.fig.update(dt, npc.speed);
+    npc.fig.group.rotation.y = npc.yaw;
+    npc.fig.update(dt, npc.speed, { talking: npc.talking });
     updateNpcLod(npc, dt);
   }
 }
@@ -199,12 +372,17 @@ async function loadSharedModel(relPath, targetHeight, castShadow = true) {
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3(), center = new THREE.Vector3();
   box.getSize(size); box.getCenter(center);
+  // 空場景/無可見 mesh 時 tris=0 且包圍盒為空（size 非有限或高度 0），
+  // 若照常縮放掛載，LOD 會隱藏程序身體、NPC 整隻消失——在此擋下走失敗保留程序版
+  const rawCheck = validateGlbFigure({ group: model });
+  if (rawCheck.meshCount === 0 || !Number.isFinite(size.y) || size.y <= 0)
+    throw new Error(`模型不合格（${rawCheck.reason}）`);
   const s = targetHeight / Math.max(0.001, size.y);
   model.scale.setScalar(s);
   model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
   const group = new THREE.Group();
   group.add(model);
-  return { group, tris: Math.round(tris), size: { x: size.x * s, y: size.y * s, z: size.z * s } };
+  return { group, tris: Math.round(tris), animations: gltf.animations || [], size: { x: size.x * s, y: size.y * s, z: size.z * s } };
 }
 async function loadNpcGlbs() {
   // 只有使用者明確選「流暢」才跳過下載；auto 自動降檔不跳過（LOD 會隱藏，升回即顯示）
@@ -218,6 +396,12 @@ async function loadNpcGlbs() {
     const { file, height, label } = npc.def.model;
     try {
       const loaded = await loadSharedModel(file, height, false); // 貼地假陰影已足夠，省陰影 pass 三角形
+      const v = validateGlbFigure(loaded);
+      if (!v.ok) {
+        npc.glbState = "invalid";
+        npcModelStatus[npc.def.id] = `不合格（${v.reason}，保留程序版）`;
+        continue;
+      }
       loaded.group.visible = false; // LOD 下一幀決定顯示
       npc.fig.group.add(loaded.group);
       npc.glb = loaded;
@@ -243,16 +427,41 @@ let dragging = false, lastPX = 0, lastPY = 0;
 // 搖桿/按鈕的觸點事件冒泡到 window 時一律忽略（真機「邊走邊滑視角亂跳」根因）
 let camPointerId = null;
 let camDownX = 0, camDownY = 0, camDownT = 0, camDownMouse = false;
+const MOVE_FEEDBACK = { KeyW: ["W", "前進"], KeyA: ["A", "左移"], KeyS: ["S", "後退"],
+  KeyD: ["D", "右移"], ArrowUp: ["↑", "前進"], ArrowDown: ["↓", "後退"],
+  ArrowLeft: ["←", "左移"], ArrowRight: ["→", "右移"],
+  ShiftLeft: ["Shift", "疾跑"], ShiftRight: ["Shift", "疾跑"] };
 addEventListener("keydown", e => {
   keys[e.code] = true;
+  if (!started || e.repeat) {
+    if (e.code === "Space" && started) e.preventDefault();
+    return;
+  }
+  // S4: 移動/疾跑按下即回饋（面板開啟時明示輸入被面板擋下，而非無反應）
+  if (MOVE_FEEDBACK[e.code]) {
+    const [k, label] = MOVE_FEEDBACK[e.code];
+    keyFeedback(k, document.querySelector(".panel.open, .overlay-panel.open")
+      ? `${label}（面板開啟中，先關閉面板）` : label);
+  }
   if (e.code === "KeyE") interact();
-  if ((e.code === "KeyF" || e.code === "KeyJ") && started && !e.repeat) attack();
-  if (e.code === "Space" && started) { e.preventDefault(); if (!e.repeat) jump(); }
-  if (e.code === "KeyQ" && started && !e.repeat) equipWeapon(weaponIdx + 1);
-  if (e.code === "KeyM" && started) toggleMap();
-  if (e.code === "Escape" && started) {
+  if (e.code === "KeyF" || e.code === "KeyJ") { attack(); keyFeedback("F", "攻擊"); }
+  if (e.code === "Space") {
+    e.preventDefault();
+    const ok = jump();
+    keyFeedback("空白", ok ? "跳躍" : (player.grounded ? "跳躍（面板開啟中）" : "跳躍（空中）"));
+  }
+  if (e.code === "KeyQ") { if (inCave) { blowWhistle(); keyFeedback("Q", "驅獸哨"); } else { equipWeapon(weaponIdx + 1); keyFeedback("Q", "切換武器"); } }
+  if (e.code === "KeyR") { blowWhistle(); keyFeedback("R", "驅獸哨"); }
+  if (e.code === "KeyM") { toggleMap(); keyFeedback("M", "地圖"); }
+  if (e.code === "KeyB") { // 背包：系統選單背包頁（觸控由選單分頁開啟）
+    if ($("menu-panel").classList.contains("open") && menuTab === "bag") closePanels();
+    else openMenu("bag");
+    keyFeedback("B", "背包");
+  }
+  if (e.code === "Escape") {
     if (document.querySelector(".panel.open, .overlay-panel.open")) closePanels();
     else openMenu();
+    keyFeedback("Esc", "選單");
   }
   if ($("menu-panel").classList.contains("open") &&
       (e.code === "ArrowDown" || e.code === "ArrowUp")) {
@@ -263,6 +472,17 @@ addEventListener("keydown", e => {
   }
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
+// M12: 失焦/切背景時 keyup/pointerup 可能遺失，清掉殘留輸入避免人物自走/視角卡拖
+let resetJoyState = () => {};
+function resetInputState() {
+  for (const k of Object.keys(keys)) keys[k] = false;
+  dragging = false; camPointerId = null; camDownMouse = false;
+  resetJoyState();
+}
+addEventListener("blur", resetInputState);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") resetInputState();
+});
 canvas.addEventListener("pointerdown", e => {
   if (camPointerId !== null) return; // 已有視角觸點，後按的指頭不搶
   camPointerId = e.pointerId; dragging = true;
@@ -314,6 +534,7 @@ const joy = { x: 0, y: 0, active: false };
   };
   el.addEventListener("pointerup", endJoy);
   el.addEventListener("pointercancel", endJoy);
+  resetJoyState = () => { joyPointerId = null; joy.active = false; joy.x = joy.y = 0; setKnob(0, 0); };
   function move(e) {
     const r = el.getBoundingClientRect();
     let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
@@ -326,6 +547,7 @@ const joy = { x: 0, y: 0, active: false };
 
 /* ---------- 碰撞（圓形＋建築矩形＋城牆環） ---------- */
 function resolveCollisions(pos, prev) {
+  if (boss && Math.hypot(pos.x - CAVE.x, pos.z - CAVE.z) < 45) { boss.resolvePlayer(pos); return; }
   for (const c of town.colliders) {
     const dx = pos.x - c.x, dz = pos.z - c.z;
     const d = Math.hypot(dx, dz), min = c.r + 0.45;
@@ -377,14 +599,59 @@ const flags = {};
 let objectiveStage = 0;
 const PLAYER_MAX_HP = 18450;
 let playerHp = PLAYER_MAX_HP;
+let _hpShown = -1; // M1: HP 整數未變不碰 DOM（回復每幀呼叫）
 function setPlayerHp(v) {
-  playerHp = Math.max(0, Math.min(PLAYER_MAX_HP, v));
-  $("hp-bar").style.width = (playerHp / PLAYER_MAX_HP * 100) + "%";
-  const num = $("hp-num-text");
-  if (num) num.textContent = `HP ${Math.ceil(playerHp)} / ${PLAYER_MAX_HP}`;
+  playerHp = Math.max(0, Math.min(PLAYER_MAX_HP, Number.isFinite(v) ? v : playerHp));
+  const shown = Math.ceil(playerHp);
+  if (shown !== _hpShown) {
+    _hpShown = shown;
+    const pct = playerHp / PLAYER_MAX_HP * 100;
+    $("hp-bar").style.width = pct + "%";
+    $("hp-bar").classList.toggle("low", pct < 30); // UI: 低血量變色警示
+    $("hp-progress")?.setAttribute("aria-valuenow", shown);
+    const num = $("hp-num-text");
+    if (num) num.textContent = `HP ${shown} / ${PLAYER_MAX_HP}`;
+  }
   return playerHp;
 }
 function setObjective(text) { $("objective-text").textContent = text; }
+
+/* ---------- 本地存檔（localStorage 單槽，save.js） ----------
+   只保留最新一筆，本層 key 總量上限 64KB（超限先清舊暫存＋壓縮，仍超限拒存）。
+   啟動清理本層遺留暫存/舊版 key（只清 sao-floor034- 前綴非主存檔者，絕不刪主進度）；
+   主存檔不自動刪除，超過 30 天選單提示久未遊玩。進場自動讀檔；壞檔/版本不符
+   不崩潰、不自動覆寫，選單設定頁可刪檔重置或手動覆寫。
+   ?save=off 可停用（驗證 harness 用，不影響一般遊玩；停用時完全不碰 localStorage）。 */
+const SAVE_DISABLED = params.get("save") === "off";
+const SAVE_DEFAULTS = {
+  player: { x: 0, z: 14, yaw: Math.PI, camYaw: Math.PI, hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP },
+  inventory: { col: 0 }, // 新玩家跟共用預設：Col 0、無起始素材（層主定案）
+  ecology: { pop: { A: 62, B: 68, C: 44, D: 55, E: 71 },
+             kills: { A: 85, B: 90, C: 80, D: 80, E: 0 } }
+};
+const saveStorage = (() => { try { return window.localStorage; } catch (_) { return null; } })();
+// 啟動清理：只刪本層舊備份/暫存/舊版 key，主存檔與其他前綴一律不碰
+const saveBootCleanup = !SAVE_DISABLED && saveStorage
+  ? cleanupLegacyKeys(saveStorage) : { removed: [], freedBytes: 0 };
+const oldSaveInfo = SAVE_DISABLED || !saveStorage
+  ? { state: SAVE_DISABLED ? "disabled" : "unavailable", reason: SAVE_DISABLED ? "存檔已停用（?save=off）" : "localStorage 不可用" }
+  : readSave(saveStorage, SAVE_DEFAULTS); // 舊本地存檔：只讀供 once 遷移，之後保留備份不寫
+let saveInfo = { state: SAVE_DISABLED ? "disabled" : "loading",
+  reason: SAVE_DISABLED ? "存檔已停用（?save=off）" : "共用存檔載入中…" };
+let pendingForgeData = null;
+let sharedSave = null, sharedBaseline = null, sharedReplaced = false, sharedReady = null;
+// 存檔操作佇列：基準（sharedBaseline）讀取→patch→更新必須序列化，否則手動與
+// 自動存檔重疊時兩次拿到同一基準、差額各算一次（Cardinal-git 於 #1191 指出）。
+let saveQueue = Promise.resolve();
+function enqueueSaveOp(fn) {
+  const run = saveQueue.then(fn, fn);
+  saveQueue = run.then(() => {}, () => {});
+  return run;
+}
+let emptyForgeData = null;
+let saveLoadedAtBoot = false;
+let autosaveTimer = 0;
+let autosavePausedAfterDelete = false; // 刪檔後間隔/離開不立刻重建，關鍵事件或手動存才恢復
 
 /* ---------- 對話 ---------- */
 let talkingNpc = null;
@@ -395,7 +662,7 @@ function openDialog(npc) {
   $("dialog-role").textContent = npc.def.role + "・第 34 層";
   $("dialog-line").textContent = npc.def.greet;
   renderChoices(npc);
-  $("dialog-panel").classList.add("open");
+  openPanel("dialog-panel");
 }
 function renderChoices(npc) {
   const wrap = $("dialog-choices");
@@ -412,6 +679,7 @@ function renderChoices(npc) {
           "（凜蹲下檢查傷腿，動作很輕）固定得不錯，止血也對。……你沒有抱著牠跑，也沒有把牠當獵獲登記。\n" +
           "收容棚裡養好就野放，不建立夥伴關係——這是規矩。但你的名字，我記在紀錄的第一頁了。遷徙情報，以後你問，我答。";
         toast("支線《幼獸》完成：幼獸交由凜收容（flag_f034_cub_saved）");
+        scheduleSave("幼獸交凜");
         if (!sfxBank.play("quest", { gain: 0.55 })) sfx(784, 1175, 0.22, 0.04);
         setObjective("幼獸已交由凜收容。繼續調查 C 區帳目異常，或到獵區狩獵累積獵照聲望。");
         renderChoices(npc);
@@ -465,6 +733,7 @@ function questLicense(npc) {
       setObjective("已領獵照與驅獸哨。到告示板結算一次生態，或去聽聽米拉、塞西、圖克、凜的說法（C 區帳目異常）。");
       $("dialog-line").textContent = reply + "\n\n獵照核發完成。數字不會說謊——但你替我留意，寫數字的人。";
       toast("取得：獵照（flag_f034_hunting_license_issued）＋驅獸哨");
+      scheduleSave("領獵照");
       renderChoices(npc);
     };
     wrap.appendChild(b);
@@ -500,6 +769,7 @@ function openCubDialog() {
         "把牠帶回哨站鎮，交給生態紀錄員凜・錄（紀錄所/告示板附近）。";
       wrap.innerHTML = ""; mkBtn("出發回鎮", closePanels, true);
       toast("支線《幼獸》：救下幼獸（flag_f034_cub_saved），帶回給凜");
+      scheduleSave("救幼獸");
       if (!sfxBank.play("quest", { gain: 0.55 })) sfx(659, 988, 0.2, 0.04);
       setObjective("支線《幼獸》：把救下的幼獸帶回哨站鎮，交給凜・錄。");
     });
@@ -511,23 +781,63 @@ function openCubDialog() {
         "獵場的規矩本來就殘酷——但凜若知道，會怎麼想？";
       wrap.innerHTML = ""; mkBtn("離開溪谷", closePanels, true);
       toast("支線《幼獸》：留下幼獸（flag_f034_cub_left）");
+      scheduleSave("留下幼獸");
       setObjective("你把幼獸留在了 C 區溪谷。凜・錄或許會想知道這件事。");
     });
     mkBtn("先離開", closePanels, true);
   }
-  $("dialog-panel").classList.add("open");
+  openPanel("dialog-panel");
 }
-function closePanels() {
-  $("dialog-panel").classList.remove("open");
-  $("board-panel").classList.remove("open");
-  $("map-panel").classList.remove("open");
-  $("menu-panel").classList.remove("open");
-  $("teleport-panel").classList.remove("open");
-  $("forge-panel").classList.remove("open");
+/* UI 面板統一開關：遮罩淡入淡出、關閉動畫（.closing 不帶 .open，狀態判定即時）、
+   焦點移入面板並於關閉後還原、aria-hidden 同步。openPanel 內部先關其他面板（不播關閉動畫）。 */
+const PANEL_IDS = ["dialog-panel", "board-panel", "teleport-panel", "forge-panel", "map-panel", "menu-panel"];
+let _panelReturnFocus = null;
+function _syncScrim() {
+  // S4（issue #143）：全螢幕 overlay（選單/地圖）開啟時淡出周邊 HUD，
+  // 不再壓住獸王路線/安全區/小地圖邊緣；關閉即恢復
+  document.body.classList.toggle("overlay-open",
+    ["menu-panel", "map-panel"].some(id => $(id).classList.contains("open")));
+  const scrim = $("panel-scrim"); if (!scrim) return;
+  const anyOpen = PANEL_IDS.some(id => $(id).classList.contains("open"));
+  if (anyOpen) { scrim.hidden = false; requestAnimationFrame(() => scrim.classList.add("show")); }
+  else { scrim.classList.remove("show"); setTimeout(() => { if (!PANEL_IDS.some(id => $(id).classList.contains("open"))) scrim.hidden = true; }, 180); }
+}
+function openPanel(id) {
+  const el = $(id); if (!el) return;
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && ae !== canvas && !el.contains(ae)) _panelReturnFocus = ae;
+  closePanels({ animate: false, keepTalking: id === "dialog-panel", keepFocus: true });
+  clearTimeout(el._closeTimer); el.classList.remove("closing");
+  el.classList.add("open"); el.removeAttribute("aria-hidden");
+  _syncScrim();
+  const target = el.querySelector(".close-x") || el.querySelector("button");
+  if (target) target.focus({ preventScroll: true });
+}
+function closePanels(opts) {
+  const o = (opts && typeof opts === "object" && !opts.type) ? opts : {};
+  const animate = o.animate !== false;
+  let hadOpen = false, focusInside = false;
+  for (const id of PANEL_IDS) {
+    const el = $(id);
+    if (el.contains(document.activeElement)) focusInside = true;
+    if (!el.classList.contains("open")) continue;
+    hadOpen = true;
+    el.classList.remove("open"); el.setAttribute("aria-hidden", "true");
+    if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.classList.add("closing");
+      clearTimeout(el._closeTimer);
+      el._closeTimer = setTimeout(() => el.classList.remove("closing"), 170);
+    } else el.classList.remove("closing");
+  }
   clearInterval(mapTimer);
-  if (talkingNpc) { talkingNpc.talking = false; talkingNpc = null; }
+  if (!o.keepTalking && talkingNpc) { talkingNpc.talking = false; talkingNpc = null; }
+  _syncScrim();
+  if (hadOpen && focusInside && !o.keepFocus && _panelReturnFocus?.isConnected)
+    _panelReturnFocus.focus({ preventScroll: true });
 }
-document.querySelectorAll("[data-close]").forEach(b => b.onclick = closePanels);
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closePanels());
+$("panel-scrim")?.addEventListener("click", () => closePanels());
+for (const id of PANEL_IDS) $(id).setAttribute("aria-hidden", "true");
 
 /* ---------- 告示板面板（與 3D 板面、遠景色帶連動） ---------- */
 const boardCards = {};
@@ -550,8 +860,8 @@ function buildBoardPanel() {
     const restBox = card.querySelector("input[type=checkbox]");
     boardCards[z.id] = { popnum: card.querySelector(".popnum"), band: card.querySelector(".band"),
       fill: card.querySelector(".bar i"), killval: card.querySelector(".killval"), slider, restBox };
-    if (slider) slider.addEventListener("input", () => { ecology.kills[z.id] = Number(slider.value); syncEcologyUI(); });
-    if (restBox) restBox.addEventListener("change", () => { ecology.rest[z.id] = restBox.checked; syncEcologyUI(); });
+    if (slider) slider.addEventListener("input", () => { ecology.kills[z.id] = Number(slider.value); syncEcologyUI(); scheduleSave("獵壓調整"); });
+    if (restBox) restBox.addEventListener("change", () => { ecology.rest[z.id] = restBox.checked; syncEcologyUI(); scheduleSave("休獵調整"); });
   }
 }
 function syncEcologyUI() {
@@ -597,6 +907,7 @@ function settle(days) {
   }
   $("board-log").innerHTML = lines.join("<br>");
   syncEcologyUI();
+  scheduleSave("生態結算");
 }
 $("settle1").onclick = () => settle(1);
 $("settle7").onclick = () => settle(7);
@@ -605,49 +916,118 @@ $("board-reset").onclick = () => {
   if (field) field.reset();
   $("board-log").textContent = "告示板已擦掉重寫，回到初始指數（A62・B68・C44・D55・E71）。把 C 區獵壓拉到 300，約第 6 天崩落。";
   syncEcologyUI();
+  scheduleSave("告示板重置");
 };
-$("board-btn").onclick = () => { closePanels(); $("board-panel").classList.add("open"); };
+$("board-btn").onclick = () => openPanel("board-panel");
 buildBoardPanel();
 syncEcologyUI();
 
-/* ---------- 互動偵測 ---------- */
+/* ---------- 互動偵測（S4：候選帶距離/範圍，範圍外給「還差幾 m」提示） ---------- */
+function interactCandidates() {
+  const list = [];
+  for (const npc of npcs)
+    list.push({ kind: "npc", npc, label: `與 ${npc.def.name} 對話`, short: npc.def.name,
+      dist: Math.hypot(npc.pos.x - player.pos.x, npc.pos.z - player.pos.z), range: 4.2, bias: 0 });
+  list.push({ kind: "board", label: "查看獵場告示板", short: "獵場告示板",
+    dist: Math.hypot(LANDMARKS.board.x - player.pos.x, LANDMARKS.board.z - player.pos.z),
+    range: 5.2, bias: 1 });
+  list.push({ kind: "teleport", label: "開啟傳送選單", short: "轉移門",
+    dist: Math.hypot(player.pos.x, player.pos.z), range: 8.5, bias: 2 });
+  // 鍛造判定以工坊正面全寬為準（2026-12-26 層主實玩：原以建築中心距 range 9，
+  // 可見工坊 GLB 偏移中心 8.9m，正面中/右超距無法訂做、只有左側可以）。
+  // 距離＝玩家到正面牆線段（寬 11、進深 9，正面朝鎮心）的最短距離，
+  // 正面左/中/右貼牆皆約 1m；range 5 涵蓋門前場院站位。
+  const ws = LANDMARKS.workshop, wsLen = Math.hypot(ws.x, ws.z);
+  const wfx = -ws.x / wsLen, wfz = -ws.z / wsLen; // 正面朝鎮心
+  const wcx = ws.x + wfx * 4.5, wcz = ws.z + wfz * 4.5; // 正面牆中心
+  const wsx = -wfz, wsz = wfx; // 牆面切線方向
+  const wLat = Math.max(-5.5, Math.min(5.5,
+    (player.pos.x - wcx) * wsx + (player.pos.z - wcz) * wsz));
+  list.push({ kind: "forge", label: "圖克工坊・皮革防具訂製", short: "圖克工坊",
+    dist: Math.hypot(player.pos.x - (wcx + wsx * wLat), player.pos.z - (wcz + wsz * wLat)),
+    range: 5, bias: 2 });
+  if (!inCave)
+    list.push({ kind: "lair", label: "進入獸王巢穴（裂蹄加爾姆）", short: "獸王巢穴岩門",
+      dist: Math.hypot(LAIR_GATE.x - player.pos.x, LAIR_GATE.z - player.pos.z), range: 6, bias: 2 });
+  if (inCave && boss && boss.cleared)
+    list.push({ kind: "cave-exit", label: "經轉移門離開巢穴", short: "通關轉移門",
+      dist: Math.hypot(CAVE.x - player.pos.x, CAVE.z + CAVE.r - 1.6 - player.pos.z), range: 6, bias: 2 });
+  if (field && field.cub.state !== "shelter")
+    list.push({ kind: "cub", label: "查看受傷幼獸（支線《幼獸》）", short: "受傷幼獸",
+      dist: Math.hypot(field.cub.pos.x - player.pos.x, field.cub.pos.z - player.pos.z),
+      range: 4.6, bias: 1.5 });
+  return list;
+}
 function nearestInteract() {
-  let best = null, bestD = 4.2;
-  for (const npc of npcs) {
-    const d = Math.hypot(npc.pos.x - player.pos.x, npc.pos.z - player.pos.z);
-    if (d < bestD) { bestD = d; best = { kind: "npc", npc, label: `與 ${npc.def.name} 對話` }; }
+  // 範圍內：沿用原優先序（NPC 最近優先、地標給 bias 容差）
+  let best = null, bestScore = Infinity;
+  for (const c of interactCandidates()) {
+    if (c.dist >= c.range) continue;
+    const score = c.dist - c.bias;
+    if (score < bestScore) { bestScore = score; best = c; }
   }
-  const bd = Math.hypot(LANDMARKS.board.x - player.pos.x, LANDMARKS.board.z - player.pos.z);
-  if (bd < 5.2 && bd < bestD + 1) best = { kind: "board", label: "查看獵場告示板" };
-  const gd = Math.hypot(player.pos.x, player.pos.z);
-  if (gd < 8.5 && gd < bestD + 2) best = { kind: "teleport", label: "開啟傳送選單" };
-  const wd = Math.hypot(LANDMARKS.workshop.x - player.pos.x, LANDMARKS.workshop.z - player.pos.z);
-  if (wd < 9 && wd < bestD + 2) best = { kind: "forge", label: "圖克工坊・皮革防具訂製" };
-  if (field && field.cub.state !== "shelter") {
-    const cd = Math.hypot(field.cub.pos.x - player.pos.x, field.cub.pos.z - player.pos.z);
-    if (cd < 4.6 && cd < bestD + 1.5) best = { kind: "cub", label: "查看受傷幼獸（支線《幼獸》）" };
+  return best;
+}
+/* 範圍外最近目標（還差 ≤7m 才提示，避免全鎮常駐提示干擾） */
+function nearestInteractHint() {
+  let best = null, bestGap = Infinity;
+  for (const c of interactCandidates()) {
+    const gap = c.dist - c.range;
+    if (gap > 0 && gap <= 7 && gap < bestGap) { bestGap = gap; best = { ...c, gap }; }
   }
   return best;
 }
 const isTouch = matchMedia("(pointer: coarse)").matches;
 $("interact-btn").addEventListener("click", () => interact());
+let _interactMissAt = 0;
 function interact() {
-  if (!started || document.querySelector(".overlay-panel.open")) return;
+  if (!started) return;
+  if (document.querySelector(".overlay-panel.open")) {
+    keyFeedback("E", "互動（選單/地圖開啟中）");
+    return;
+  }
   const hit = nearestInteract();
-  if (!hit) return;
+  if (!hit) {
+    // S4: 按 E 無目標不再無反應——明示不在範圍＋最近目標距離（1.2s 節流）
+    const now = performance.now();
+    if (now - _interactMissAt > 1200) {
+      _interactMissAt = now;
+      const hint = nearestInteractHint();
+      const any = interactCandidates().sort((a, b) => (a.dist - a.range) - (b.dist - b.range))[0];
+      keyFeedback("E", hint
+        ? `還差 ${Math.ceil(hint.gap)}m：靠近${hint.short}再按 E`
+        : `附近無可互動目標（最近：${any.short} ${Math.round(any.dist)}m）`);
+      sfxBank.play("denied", { gain: 0.35 });
+      const p = $("prompt");
+      p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake");
+    }
+    return;
+  }
+  keyFeedback("E", hit.label);
   closePanels();
   if (hit.kind === "npc") openDialog(hit.npc);
   else if (hit.kind === "teleport") openTeleport();
   else if (hit.kind === "forge") openForge();
   else if (hit.kind === "cub") openCubDialog();
-  else $("board-panel").classList.add("open");
+  else if (hit.kind === "lair") enterLair();
+  else if (hit.kind === "cave-exit") exitLair("gate");
+  else openPanel("board-panel");
 }
 
 /* ---------- 配樂 ---------- */
 const audio = createTownAudio(msg => notice(msg));
+const bootSettings = readLocalPrefs(saveStorage)?.settings ||
+  (oldSaveInfo.state === "ok" ? oldSaveInfo.data.settings : null);
+if (bootSettings) {
+  audio.setMuted(bootSettings.musicMuted);
+  sfxBank.setMuted(bootSettings.sfxMuted);
+  reduceFlicker = bootSettings.reduceFlicker;
+  $("music-btn").textContent = audio.muted ? "♪ 配樂：關" : "♪ 配樂：開";
+}
 $("music-btn").onclick = async () => {
-  if (!audio.started) { await audio.start(); $("music-btn").textContent = "♪ 配樂：開"; return; }
+  if (!audio.started) { await audio.start(); $("music-btn").textContent = audio.muted ? "♪ 配樂：關" : "♪ 配樂：開"; return; }
   $("music-btn").textContent = audio.toggleMute() ? "♪ 配樂：關" : "♪ 配樂：開";
+  scheduleSave("配樂設定");
 };
 
 /* ---------- 畫質三檔＋FPS 動態像素比 ---------- */
@@ -656,9 +1036,11 @@ const QUALITY = {
   medium: { pr: 1.25, shadow: 1024, veg: true, pipe: true },
   low:    { pr: 0.85, shadow: 0, veg: false, pipe: false }
 };
-let qualityMode = params.get("quality") || "auto";
+let qualityMode = paramQuality ||
+  (bootSettings && QUALITY_MODES.includes(bootSettings.quality) ? bootSettings.quality : "auto");
 let qualityLevel = "high";
 function applyQuality(level) {
+  if (!QUALITY[level]) level = "high"; // H3: 未知檔位不查表崩潰
   qualityLevel = level;
   const q = QUALITY[level];
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pr));
@@ -675,8 +1057,9 @@ function applyQuality(level) {
 }
 $("quality").value = qualityMode;
 $("quality").onchange = e => {
-  qualityMode = e.target.value;
+  qualityMode = QUALITY_MODES.includes(e.target.value) ? e.target.value : "auto";
   if (qualityMode !== "auto") applyQuality(qualityMode);
+  scheduleSave("畫質設定");
 };
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -686,7 +1069,10 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
-applyQuality(qualityMode === "auto" ? "high" : qualityMode);
+// S2: 低記憶體裝置（deviceMemory ≤2GB）auto 起始均衡檔，降低 context 被回收機率
+applyQuality(qualityMode === "auto"
+  ? ((navigator.deviceMemory && navigator.deviceMemory <= 2) ? "medium" : "high")
+  : qualityMode);
 
 /* ---------- 安全區狀態 / 區域橫幅（與出護欄判定共用 r > FENCE_R + 4） ---------- */
 let zoneState = null; // "town" | "field"；null = 尚未判定（begin 先行設定，第一次判定不跳橫幅）
@@ -701,18 +1087,47 @@ function showZoneBanner(title, sub) {
 }
 function updateZoneState(zone, announce) {
   const el = $("zone-state");
-  el.textContent = zone === "field" ? "野外・圈外" : "安全區・圈內";
+  el.textContent = zone === "field" ? "野外・圈外" : "安全圈・圈內";
   el.className = "chip " + zone;
   if (!announce) return;
-  if (zone === "field") showZoneBanner("獸道野外", "OUTER AREA ／ 已離開安全區");
-  else showZoneBanner("哨站鎮・安全區", "INNER AREA ／ 圈內");
+  if (zone === "field") showZoneBanner("獸道野外", "OUTER AREA ／ 已離開安全圈");
+  else showZoneBanner("哨站鎮・安全圈", "INNER AREA ／ 圈內");
 }
 
 /* ---------- 小地圖（雷達：深底圓盤／安全圈／五區色帶／地標光點） ---------- */
 const minimap = $("minimap").getContext("2d");
 const ZONE_DIR = { A: [-0.72, -0.69], B: [0, -1], C: [0.72, -0.69], D: [-0.72, 0.72], E: [0.28, 0.96] };
 function drawMinimap() {
-  const g = minimap, s = 264, c = s / 2, k = c / 355; // 含五獵區（r≤348）
+  const g = minimap, s = 264, c = s / 2;
+  if (inCave && boss) { // 窟內雷達：岩窟圓盤＋五岔口＋Boss 紅點＋玩家箭頭
+    const k = c / 34;
+    const X = x => c + (x - CAVE.x) * k, Y = z => c + (z - CAVE.z) * k;
+    g.clearRect(0, 0, s, s);
+    g.fillStyle = "rgba(14,16,22,.82)";
+    g.beginPath(); g.arc(c, c, c - 1, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(239,166,51,.9)"; g.lineWidth = 2.4;
+    g.beginPath(); g.arc(c, c, CAVE.r * k, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "rgba(125,211,252,.5)";
+    g.beginPath(); g.arc(c, c, 6 * k, 0, Math.PI * 2); g.fill();
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (const [id, [dx, dz]] of Object.entries({ A: [-0.72, -0.69], B: [0, -1], C: [0.72, -0.69], D: [-0.72, 0.72], E: [0.28, 0.96] })) {
+      const l = Math.hypot(dx, dz);
+      g.fillStyle = "#ffe4b3"; g.font = "700 13px sans-serif";
+      g.fillText(id, c + dx / l * 27 * k, c + dz / l * 27 * k);
+    }
+    const st = boss.stats();
+    g.fillStyle = "#f87171"; g.shadowColor = "#ef4444"; g.shadowBlur = 10;
+    g.beginPath(); g.arc(X(st.pos.x), Y(st.pos.z), 8, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.save(); g.translate(X(player.pos.x), Y(player.pos.z)); g.rotate(Math.PI - player.yaw);
+    g.fillStyle = "#34d399";
+    g.beginPath(); g.moveTo(0, -10); g.lineTo(6.5, 7); g.lineTo(0, 3.4); g.lineTo(-6.5, 7);
+    g.closePath(); g.fill(); g.restore();
+    g.fillStyle = "#efa633"; g.font = "800 13px sans-serif";
+    g.fillText("巢穴", c, 16);
+    return;
+  }
+  const k = c / 355; // 含五獵區（r≤348）
   const X = x => c + x * k, Y = z => c + z * k;
   g.clearRect(0, 0, s, s);
   // 深底圓盤
@@ -828,38 +1243,73 @@ let started = false;
 let gameMinutes = 8 * 60;
 let fpsFrames = 0, fpsTime = 0, fps = 0, autoCooldown = 0;
 const clockEl = $("clock");
+const promptEl = $("prompt"), interactBtnEl = $("interact-btn");
+// M1: 面板開關旗標（MutationObserver 監看六個面板 class），主迴圈不再每幀 querySelector
+let panelOpenFlag = false;
+{
+  const panels = ["dialog-panel", "board-panel", "teleport-panel", "forge-panel", "map-panel", "menu-panel"]
+    .map(id => $(id)).filter(Boolean);
+  const refresh = () => { panelOpenFlag = panels.some(p => p.classList.contains("open")); };
+  const mo = new MutationObserver(refresh);
+  for (const p of panels) mo.observe(p, { attributes: true, attributeFilter: ["class"] });
+  refresh();
+}
+let _clockShown = "", _promptKey = null;
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const rawDt = (now - last) / 1000;
-  const dt = Math.min(0.05, rawDt);
+  try { frameBody(now); }
+  catch (e) { // M10: 單幀例外不殺迴圈（rAF 已排下一幀），只提示一次
+    if (!frame._errNotified) {
+      frame._errNotified = true;
+      console.error("frame error", e);
+      notice("畫面更新發生錯誤，已嘗試繼續運行：" + (e?.message || e), true);
+    }
+  }
+}
+function frameBody(now) {
+  if (contextLost) { last = now; return; } // S2: context 遺失期間停渲染/停模擬，等 restored
+  const rawDt = Number.isFinite(now) && Number.isFinite(last) ? (now - last) / 1000 : 0;
+  const dt = Math.max(0, Math.min(0.05, rawDt)); // M10: 負值/NaN/切分頁大跳躍夾限
   last = now;
-  fpsFrames++; fpsTime += rawDt;
+  fpsFrames++; fpsTime += Math.max(0, Math.min(1, rawDt));
   if (fpsTime >= 1) {
     fps = Math.round(fpsFrames / fpsTime);
     fpsFrames = 0; fpsTime = 0;
     if (qualityMode === "auto" && started && now > autoCooldown) {
-      if (fps < 34 && qualityLevel === "high") { applyQuality("medium"); autoCooldown = now + 6000; }
+      // S2: JS heap 壓力（Chromium performance.memory）>85% 先降檔，預防 context 被回收
+      const mem = performance.memory;
+      const memPressure = mem && mem.jsHeapSizeLimit > 0 &&
+        mem.usedJSHeapSize / mem.jsHeapSizeLimit > 0.85;
+      if (memPressure && qualityLevel !== "low") {
+        applyQuality(qualityLevel === "high" ? "medium" : "low");
+        autoCooldown = now + 15000;
+        notice("記憶體壓力偏高，畫質自動降低以保持穩定");
+      }
+      else if (fps < 34 && qualityLevel === "high") { applyQuality("medium"); autoCooldown = now + 6000; }
       else if (fps < 28 && qualityLevel === "medium") { applyQuality("low"); autoCooldown = now + 6000; }
-      else if (fps > 57 && qualityLevel === "low") { applyQuality("medium"); autoCooldown = now + 9000; }
-      else if (fps > 57 && qualityLevel === "medium") { applyQuality("high"); autoCooldown = now + 9000; }
+      else if (!memPressure && fps > 57 && qualityLevel === "low") { applyQuality("medium"); autoCooldown = now + 9000; }
+      else if (!memPressure && fps > 57 && qualityLevel === "medium") { applyQuality("high"); autoCooldown = now + 9000; }
     }
   }
   if (started) {
     gameMinutes += dt * 1; // 生態/作息加速時鐘（與塔鐘 JST 分開，不合併）
+    let clockText;
     if (skyClock) { // HUD 顯示塔鐘 JST（Shared Sky 同步）
       const jt = new Date(skyClock.ms + 9 * 3600e3);
-      clockEl.textContent = `JST ${String(jt.getUTCHours()).padStart(2, "0")}:${String(jt.getUTCMinutes()).padStart(2, "0")}`;
+      clockText = `JST ${String(jt.getUTCHours()).padStart(2, "0")}:${String(jt.getUTCMinutes()).padStart(2, "0")}`;
     } else {
       const hh = Math.floor(gameMinutes / 60) % 24, mm = Math.floor(gameMinutes % 60);
-      clockEl.textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+      clockText = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
     }
+    if (clockText !== _clockShown) { _clockShown = clockText; clockEl.textContent = clockText; } // M1: 分鐘變才更新
 
     // 移動（鏡頭相對）
-    let ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
-    let iz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
-    const len = Math.hypot(ix, iz);
-    const panelOpen = document.querySelector(".panel.open, .overlay-panel.open");
+    let ix = ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) + joy.x;
+    let iz = ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0) + joy.y;
+    const stunned = now < playerStunUntil;
+    const len = stunned ? 0 : Math.hypot(ix, iz);
+    const panelOpen = panelOpenFlag; // M1: 旗標快取
     const prevPos = { x: player.pos.x, z: player.pos.z };
     if (len > 0.12 && !panelOpen) {
       ix /= Math.max(1, len); iz /= Math.max(1, len);
@@ -888,11 +1338,11 @@ function frame(now) {
       player.speed = 0;
     }
     resolveCollisions(player.pos, prevPos);
-    if (player.grounded) player.pos.y = groundHeightAt(player.pos.x, player.pos.z);
+    if (player.grounded) player.pos.y = inCave && boss ? boss.groundY(player.pos.x, player.pos.z) : groundHeightAt(player.pos.x, player.pos.z);
     if (!player.grounded) { // 跳躍物理：水平碰撞照常（不穿牆），落地貼合微地形＋落地音
       player.pos.y += player.vy * dt;
       player.vy -= GRAVITY * dt;
-      const gh = groundHeightAt(player.pos.x, player.pos.z);
+      const gh = inCave && boss ? boss.groundY(player.pos.x, player.pos.z) : groundHeightAt(player.pos.x, player.pos.z);
       if (player.pos.y <= gh) {
         player.pos.y = gh; player.vy = 0; player.grounded = true;
         const surf = surfaceAt(player.pos.x, player.pos.z);
@@ -902,7 +1352,7 @@ function frame(now) {
     }
     // 出護欄切野外曲＋安全區進出（共用同一判定）
     const r = Math.hypot(player.pos.x, player.pos.z);
-    const zone = r > FENCE_R + 4 ? "field" : "town";
+    const zone = inCave ? "field" : r > FENCE_R + 4 ? "field" : "town";
     if (zone !== zoneState) {
       const first = zoneState === null;
       zoneState = zone;
@@ -912,7 +1362,7 @@ function frame(now) {
 
     // 獵區判定橫幅＋進獵區延遲載入魔物 GLB＋配樂緊張層＋HP 回復
     if (field) {
-      const zn = zone === "field" ? field.zoneAt(player.pos.x, player.pos.z) : null;
+      const zn = zone === "field" && !inCave ? field.zoneAt(player.pos.x, player.pos.z) : null;
       if (zn && zn.id !== frame._fieldZone) {
         frame._fieldZone = zn.id;
         const band = bandOf(ecology.pop[zn.id]);
@@ -923,22 +1373,44 @@ function frame(now) {
       } else if (!zn) frame._fieldZone = null;
       if (audio.started) audio.setTension(field.tension());
     }
-    if (playerHp < PLAYER_MAX_HP)
-      setPlayerHp(playerHp + dt * (zone === "town" ? 280 : 16));
+    if (playerHp < PLAYER_MAX_HP) {
+      // 窟內不吃安全區回復；喘息窗（階段轉換 5 秒）緩回 900/s（批一回復方式）
+      const regen = inCave ? (boss && boss.breather ? 900 : 0) : zone === "town" ? 280 : 16;
+      if (regen) setPlayerHp(playerHp + dt * regen);
+    }
     const hit = panelOpen ? null : nearestInteract();
-    const prompt = $("prompt");
-    const ibtn = $("interact-btn");
-    if (hit) {
-      prompt.innerHTML = isTouch ? hit.label : `<b>E</b>　${hit.label}`;
-      prompt.classList.add("show");
-      ibtn.textContent = hit.kind === "npc" ? "對話" : hit.kind === "teleport" ? "傳送" : hit.kind === "forge" ? "訂製" : hit.kind === "cub" ? "幼獸" : "查看";
-      ibtn.hidden = false;
-    } else { prompt.classList.remove("show"); ibtn.hidden = true; }
+    const hint = (!panelOpen && !hit) ? nearestInteractHint() : null;
+    // S4: 範圍內顯示距離、範圍外（還差 ≤7m）淡提示還差幾 m；距離以 1m 分桶更新 DOM
+    const promptKey = hit ? `in|${hit.kind}|${hit.label}|${Math.round(hit.dist)}`
+      : hint ? `far|${hint.kind}|${Math.ceil(hint.gap)}` : null;
+    if (promptKey !== _promptKey) { // M1: 內容/距離桶變才碰 DOM
+      _promptKey = promptKey;
+      if (hit) {
+        promptEl.classList.remove("far");
+        promptEl.innerHTML = (isTouch ? escapeHtml(hit.label)
+          : `<b>E</b>　${escapeHtml(hit.label)}`) +
+          `<span class="dist">${hit.dist.toFixed(1)}m</span>`;
+        promptEl.classList.add("show");
+        interactBtnEl.textContent = hit.kind === "npc" ? "對話" : hit.kind === "teleport" ? "傳送" : hit.kind === "forge" ? "訂製" : hit.kind === "cub" ? "幼獸" : hit.kind === "lair" ? "進巢穴" : hit.kind === "cave-exit" ? "離開" : "查看";
+        interactBtnEl.hidden = false;
+      } else if (hint) {
+        promptEl.classList.add("far");
+        promptEl.innerHTML = `靠近${escapeHtml(hint.short)}` +
+          `<span class="dist">還差 ${Math.ceil(hint.gap)}m${isTouch ? "" : "・按 E 互動"}</span>`;
+        promptEl.classList.add("show");
+        interactBtnEl.hidden = true;
+      } else {
+        promptEl.classList.remove("show", "far");
+        interactBtnEl.hidden = true;
+      }
+    }
     drawMinimap();
   }
-  updateNpcs(dt);
-  town.update(dt);
-  if (field) field.update(dt, now);
+  if (!inCave) {
+    updateNpcs(dt);
+    town.update(dt, player.pos); // 人流避讓玩家
+    if (field) field.update(dt, now);
+  } else if (boss) { boss.update(dt, now); updateBossHud(); }
   updateWeapons(now);
   // 玩家化身
   const avatarGroup = player.glb ? player.glb.group : player.avatar?.group;
@@ -955,6 +1427,7 @@ function frame(now) {
   const cy = 1.7 + player.pos.y + Math.sin(camPitch) * camDist;
   camera.position.set(cx, Math.max(0.55, cy), cz);
   camera.lookAt(player.pos.x, 1.65 + player.pos.y - Math.min(0, camPitch) * 2.2, player.pos.z);
+  updateHpBars();
   updateSharedSky(dt);
   if (pipeline && QUALITY[qualityLevel].pipe) pipeline.render(scene);
   else renderer.render(scene, camera);
@@ -968,6 +1441,67 @@ const MAP_BUILDINGS = [ // [key, 寬, 深, 標籤dx, 標籤dy]
   ["inn", 28, 18, -16, 30], ["record", 24, 16, 0, 28], ["office", 20, 14, -30, -20],
   ["tower", 13, 13, 0, 24], ["market", 20, 13, 30, -6]
 ];
+/* S3（issue #143）：地圖標籤碰撞避免。依優先序逐一放置（中央重要地點優先），
+   每個標籤試偏好偏移＋八方向多距離候選，避開已放置標籤與玩家箭頭保留區；
+   偏移較遠時畫引線連回錨點。低優先（NPC/商店/分區）無空位時淡出或略過，
+   不再擠成一團。回傳統計供驗證（placed/skipped/overlaps 應為 0）。 */
+let mapLabelStats = { placed: 0, skipped: [], overlaps: 0 };
+function drawMapLabels(g, labels, reserved) {
+  const placed = [...reserved];
+  const stats = { placed: 0, skipped: [], overlaps: 0 };
+  const overlaps = (a, b) => a.x0 < b.x1 + 3 && a.x1 > b.x0 - 3 &&
+    a.y0 < b.y1 + 3 && a.y1 > b.y0 - 3;
+  const sorted = [...labels].sort((a, b) => a.priority - b.priority);
+  for (const lb of sorted) {
+    g.font = lb.font;
+    const w = g.measureText(lb.text).width + 14, h = lb.size + 9;
+    const candidates = [];
+    if (lb.pref) candidates.push(lb.pref);
+    for (const d of [20, 32, 46, 62, 80, 102, 128])
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        candidates.push([Math.cos(a) * d, Math.sin(a) * d * 0.72]);
+      }
+    let box = null;
+    for (const [dx, dy] of candidates) {
+      const cx = lb.x + dx, cy = lb.y + dy;
+      const cand = { x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2, cx, cy };
+      if (cand.x0 < 6 || cand.x1 > g.canvas.width - 6 ||
+          cand.y0 < 6 || cand.y1 > g.canvas.height - 6) continue;
+      if (placed.some(p => overlaps(cand, p))) continue;
+      box = cand; break;
+    }
+    if (!box) { stats.skipped.push(lb.text); continue; }
+    placed.push(box); stats.placed++;
+    const offDist = Math.hypot(box.cx - lb.x, box.cy - lb.y);
+    const alpha = lb.fade && offDist > 46 ? 0.62 : 1; // NPC 等低優先：遠偏移淡出
+    g.save();
+    g.globalAlpha = alpha;
+    if (offDist > 24) { // 引線：錨點 → 標籤邊
+      g.strokeStyle = "rgba(90,75,50,.55)"; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(lb.x, lb.y); g.lineTo(box.cx, box.cy); g.stroke();
+      g.fillStyle = "rgba(90,75,50,.8)";
+      g.beginPath(); g.arc(lb.x, lb.y, 2.4, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = "rgba(253,251,244,.9)";
+    g.strokeStyle = "rgba(140,120,80,.45)"; g.lineWidth = 1;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(box.x0, box.y0, w, h, h / 2);
+    else g.rect(box.x0, box.y0, w, h);
+    g.fill(); g.stroke();
+    g.font = lb.font; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = lb.color;
+    g.fillText(lb.text, box.cx, box.cy + 0.5);
+    g.restore();
+  }
+  // 自檢：已放置標籤兩兩不重疊（保留區除外）
+  const boxes = placed.slice(reserved.length);
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++)
+      if (overlaps(boxes[i], boxes[j])) stats.overlaps++;
+  mapLabelStats = stats;
+  return stats;
+}
 function drawWorldMap() {
   const cv = $("world-map"), g = cv.getContext("2d");
   const s = cv.width, c = s / 2, k = c / 362; // 世界 ±362m（護欄 171＋五獵區場景 r185–340）
@@ -1054,7 +1588,8 @@ function drawWorldMap() {
   g.strokeStyle = "rgba(90,95,90,.7)"; g.lineWidth = 2; g.stroke();
   g.strokeStyle = "rgba(180,154,94,.9)"; g.lineWidth = 2.6;
   g.beginPath(); g.arc(c, c, 17 * k, 0, Math.PI * 2); g.stroke();
-  // 地標建築輪廓＋名
+  // 地標建築輪廓（名交給標籤排版器，S3 碰撞避免）
+  const mapLabels = [];
   g.textAlign = "center"; g.textBaseline = "middle";
   for (const [key, bw, bd, lox, loy] of MAP_BUILDINGS) {
     const lm = LANDMARKS[key];
@@ -1065,10 +1600,8 @@ function drawWorldMap() {
     g.beginPath();
     g.moveTo(X(lm.x) - bw * k / 2, Y(lm.z)); g.lineTo(X(lm.x) + bw * k / 2, Y(lm.z));
     g.stroke();
-    g.font = "700 16.5px 'Noto Sans TC',sans-serif";
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.92)";
-    g.strokeText(lm.name, X(lm.x) + lox, Y(lm.z) + loy);
-    g.fillStyle = "#3d2c17"; g.fillText(lm.name, X(lm.x) + lox, Y(lm.z) + loy);
+    mapLabels.push({ text: lm.name, x: X(lm.x), y: Y(lm.z), pref: [lox, loy],
+      font: "700 16.5px 'Noto Sans TC',sans-serif", size: 16.5, color: "#3d2c17", priority: 3 });
   }
   // 三獸道出口
   for (const key of ["gateN", "gateNW", "gateSW"]) {
@@ -1078,42 +1611,37 @@ function drawWorldMap() {
     g.fillStyle = "#f59e0b";
     g.beginPath(); g.arc(X(gp.x), Y(gp.z), 4, 0, Math.PI * 2); g.fill();
   }
-  // 城門名＋商店標記
+  // 城門名＋商店標記＋分區名（標籤排版器）
   g.textAlign = "center"; g.textBaseline = "middle";
   for (const gateDef of CITY_GATES) {
     const gx = c + Math.cos(gateDef.ang) * (FENCE_R - 14) * k;
     const gy = c + Math.sin(gateDef.ang) * (FENCE_R - 14) * k;
-    g.font = "800 16px 'Noto Sans TC',sans-serif";
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.94)";
-    g.strokeText(gateDef.name, gx, gy);
-    g.fillStyle = "#7c2d12"; g.fillText(gateDef.name, gx, gy);
+    mapLabels.push({ text: gateDef.name, x: gx, y: gy, pref: [0, 0],
+      font: "800 16px 'Noto Sans TC',sans-serif", size: 16, color: "#7c2d12", priority: 4 });
   }
   for (const shop of CITY_SHOPS) {
     const sx = X(shop.x), sy = Y(shop.z);
     g.fillStyle = "#ea580c"; g.strokeStyle = "#fff"; g.lineWidth = 1.8;
     g.fillRect(sx - 5, sy - 5, 10, 10); g.strokeRect(sx - 5, sy - 5, 10, 10);
-    g.font = "700 14px 'Noto Sans TC',sans-serif";
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.94)";
-    g.strokeText(shop.name, sx, sy + 17);
-    g.fillStyle = "#7c2d12"; g.fillText(shop.name, sx, sy + 17);
+    mapLabels.push({ text: shop.name, x: sx, y: sy, pref: [0, 20], fade: true,
+      font: "700 14px 'Noto Sans TC',sans-serif", size: 14, color: "#7c2d12", priority: 6 });
   }
-  // 分區名
-  g.font = "800 17px 'Noto Serif TC',serif";
   for (const [label, deg, rr] of [["商業街", 8, 122], ["酒吧・民宿區", 78, 126],
       ["獵人產業區", -62, 132], ["行政・紀錄區", -128, 112], ["民居街區", 142, 128]]) {
     const a = deg * Math.PI / 180;
     const lx = c + Math.cos(a) * rr * k, ly = c + Math.sin(a) * rr * k;
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.85)";
-    g.strokeText(label, lx, ly);
-    g.fillStyle = "rgba(90,60,30,.92)"; g.fillText(label, lx, ly);
+    mapLabels.push({ text: label, x: lx, y: ly, pref: [0, 0], fade: true,
+      font: "800 17px 'Noto Serif TC',serif", size: 17, color: "rgba(90,60,30,.95)", priority: 7 });
   }
+  // 哨站鎮名（中央重要地點，置於廣場西北內側空地，排版器避讓）
+  mapLabels.push({ text: "哨站鎮", x: c - 118 * k, y: c - 96 * k, pref: [0, 0],
+    font: "800 19px 'Noto Serif TC',serif", size: 19, color: "#3d2c17", priority: 2 });
   // 轉移門
   g.fillStyle = "#0284c7"; g.shadowColor = "rgba(56,189,248,.9)"; g.shadowBlur = 12;
   g.beginPath(); g.arc(c, c, 9, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
   g.strokeStyle = "#fff"; g.lineWidth = 2.4; g.stroke();
-  g.font = "700 16px 'Noto Sans TC',sans-serif";
-  g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.92)";
-  g.strokeText("轉移門", c, c + 24); g.fillStyle = "#075985"; g.fillText("轉移門", c, c + 24);
+  mapLabels.push({ text: "轉移門廣場", x: c, y: c, pref: [0, 30],
+    font: "800 16.5px 'Noto Sans TC',sans-serif", size: 16.5, color: "#075985", priority: 1 });
   // 告示板菱形
   {
     const bx = X(LANDMARKS.board.x), by = Y(LANDMARKS.board.z);
@@ -1122,23 +1650,24 @@ function drawWorldMap() {
     g.fillRect(-8, -8, 16, 16); g.shadowBlur = 0;
     g.strokeStyle = "#fff"; g.lineWidth = 2.2; g.strokeRect(-8, -8, 16, 16);
     g.restore();
-    g.font = "700 15px 'Noto Sans TC',sans-serif";
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.92)";
-    g.strokeText("告示板", bx, by + 24); g.fillStyle = "#8c5816"; g.fillText("告示板", bx, by + 24);
+    mapLabels.push({ text: "告示板", x: bx, y: by, pref: [0, 28],
+      font: "800 15.5px 'Noto Sans TC',sans-serif", size: 15.5, color: "#8c5816", priority: 1 });
   }
-  // NPC 即時位置點＋名
-  const NPC_LABEL_OFF = [[0, -18], [-34, -14], [36, -16], [30, 20], [-36, 18]];
-  npcs.forEach((npc, ni) => {
+  // NPC 即時位置點（名交排版器：低優先、擁擠時淡出/略過，縮放等效淡出）
+  npcs.forEach(npc => {
     const nx = X(npc.pos.x), ny = Y(npc.pos.z);
-    const [lox, loy] = NPC_LABEL_OFF[ni % NPC_LABEL_OFF.length];
     g.fillStyle = "#d97706"; g.shadowColor = "rgba(217,119,6,.85)"; g.shadowBlur = 8;
     g.beginPath(); g.arc(nx, ny, 6.4, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
     g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
-    g.font = "700 14.5px 'Noto Sans TC',sans-serif";
-    g.lineWidth = 4; g.strokeStyle = "rgba(253,251,244,.94)";
-    g.strokeText(npc.def.name, nx + lox, ny + loy);
-    g.fillStyle = "#7c4a03"; g.fillText(npc.def.name, nx + lox, ny + loy);
+    mapLabels.push({ text: npc.def.name, x: nx, y: ny, pref: [0, -22], fade: true,
+      font: "700 14.5px 'Noto Sans TC',sans-serif", size: 14.5, color: "#7c4a03", priority: 4 });
   });
+  // 標籤排版（玩家箭頭位置保留不被標籤覆蓋）
+  {
+    const px = X(player.pos.x), py = Y(player.pos.z);
+    drawMapLabels(g, mapLabels,
+      [{ x0: px - 20, x1: px + 20, y0: py - 24, y1: py + 18 }]);
+  }
   // 玩家位置＋朝向箭頭
   g.save();
   g.translate(X(player.pos.x), Y(player.pos.z));
@@ -1168,8 +1697,7 @@ function drawWorldMap() {
 let mapTimer = 0;
 function openMap() {
   if (!started) return;
-  closePanels();
-  $("map-panel").classList.add("open");
+  openPanel("map-panel");
   drawWorldMap();
   clearInterval(mapTimer);
   mapTimer = setInterval(() => { if ($("map-panel").classList.contains("open")) drawWorldMap(); }, 600);
@@ -1180,19 +1708,19 @@ function toggleMap() {
 }
 
 /* ---------- 系統選單（角色／任務／道具／設定，接真實狀態） ---------- */
-const MENU_TABS = ["char", "quest", "items", "settings"];
+const MENU_TABS = ["char", "quest", "items", "bag", "settings"];
 let menuTab = "char";
 function renderMenu() {
   const hasLicense = !!flags.flag_f034_hunting_license_issued;
   $("page-char").innerHTML =
     `<div class="char-head"><div class="crest" aria-hidden="true"><span>34</span></div>` +
-    `<div><div class="char-name">${playerId}</div>` +
+    `<div><div class="char-name">${escapeHtml(playerId)}</div>` +
     `<div class="char-sub">第 34 層・競獵之森與獸道哨站（Act IV 適正 Lv.46–50）</div></div></div>` +
     `<div class="side-label">狀態</div>` +
     `<div class="kv"><b>等級</b><span class="val">Lv.48</span></div>` +
     `<div class="kv"><b>HP</b><span class="val">${Math.ceil(playerHp)} / ${PLAYER_MAX_HP}</span></div>` +
     `<div class="menu-hp"><i style="width:${playerHp / PLAYER_MAX_HP * 100}%"></i></div>` +
-    `<div class="kv"><b>所在區域</b><span class="val">${zoneState === "field" ? "獸道野外・圈外" : "哨站鎮安全區・圈內"}</span></div>` +
+    `<div class="kv"><b>所在區域</b><span class="val">${zoneState === "field" ? "獸道野外・圈外" : "哨站鎮安全圈・圈內"}</span></div>` +
     `<div class="kv"><b>獵照</b>${hasLicense ? '<span class="pill on">已核發</span>' : '<span class="pill off">未領取</span>'}</div>` +
     `<div class="kv"><b>驅獸哨</b>${hasLicense ? '<span class="pill on">持有</span>' : '<span class="pill off">未持有</span>'}</div>` +
     (hasLicense ? "" : `<p class="map-note">找獵場監哈洛・芬恩（告示板附近）領取第一張獵照與驅獸哨。</p>`);
@@ -1203,6 +1731,13 @@ function renderMenu() {
     `<p>${hasLicense
       ? "已領獵照與驅獸哨。到告示板結算一次生態，或去聽聽米拉、塞西、圖克、凜的說法（C 區帳目異常）。"
       : "前往獵場告示板，找哈洛・芬恩領取獵照與驅獸哨，選定你的狩獵路線。"}</p></div>` +
+    `<div class="quest-row"><div class="q-head"><b>第三幕《獸王出林》</b>` +
+    (flags.flag_f034_boss_cleared
+      ? `<span class="pill on">已通關 ×${flags.flag_f034_boss_clears || 1}</span>`
+      : hasLicense ? '<span class="pill amber">可挑戰</span>' : '<span class="pill off">需獵照</span>') +
+    `</div><p>E 區南緣岩門（轉移門可直達巢穴前）。進門嗅聞判 drive/rest/assault 路線；` +
+    `驅獸哨 Q 打斷咆哮（冷卻 60s、休獵 30s、第 3 次失效）；喘息窗緩回。` +
+    `${flags.flag_f034_la_claimed ? "LA《裂蹄投擲刃組》已入手。" : "LA 獎勵：裂蹄投擲刃組（只發一次）。"}</p></div>` +
     `<div class="side-label">支線</div>` +
     (() => {
       const cubState = flags.flag_f034_cub_reported ? ["已完成", "on",
@@ -1242,7 +1777,7 @@ function renderMenu() {
       ? `<div class="side-label">訂製防具（圖克・皮）</div>` + forgeGear().map(g =>
           `<div class="item-row"><div class="item-ico">甲</div><div><div class="q-head"><b>${ARMOR_DEFS[g.base].name}${g.level ? " +" + g.level : ""}</b>` +
           `<span class="pill ${g.broken ? "off" : "on"}">${g.broken ? "損壞" : "耐久 " + Math.ceil(g.durability) + "/" + g.maxDurability}</span></div>` +
-          `<p>防禦 ${ARMOR_DEFS[g.base].def + g.level * 6}・${g.uid}・工坊可強化/修理</p></div></div>`).join("")
+          `<p>防禦 ${ARMOR_DEFS[g.base].def + g.level * 6}・${escapeHtml(g.uid)}・工坊可強化/修理</p></div></div>`).join("")
       : `<p class="map-note">尚無訂製防具——去皮革工坊找圖克（地圖西南側工坊地標旁按 E）。</p>`) +
     `<div class="side-label">素材圖鑑（Act IV）</div>` +
     [["高地秘銀", "銀", "D 區岩脊礦脈與獵獲皆可得，鍛造高階武器的基底。"],
@@ -1250,24 +1785,33 @@ function renderMenu() {
      ["古森琥珀樹脂", "珀", "E 區邊緣古森的樹脂，採集計入獵壓，須有許可。"]]
       .map(([t, ico, d]) => `<div class="item-row"><div class="item-ico">${ico}</div><div>` +
         `<div class="q-head"><b>${t}</b><span class="pill amber">圖鑑</span></div><p>${d}</p></div></div>`).join("");
-  document.querySelectorAll(".equip-btn").forEach(b =>
+  document.querySelectorAll(".equip-btn[data-weapon]").forEach(b =>
     b.onclick = () => equipWeapon(Number(b.dataset.weapon)));
+  renderBagPage();
   document.querySelectorAll("#quality-seg button").forEach(b =>
     b.classList.toggle("active", b.dataset.quality === qualityMode));
   $("menu-music-btn").textContent = $("music-btn").textContent;
+  $("menu-music-btn").setAttribute("aria-pressed", audio.muted ? "false" : "true");
+  $("music-btn").setAttribute("aria-pressed", audio.muted ? "false" : "true");
+  $("menu-sfx-btn").textContent = sfxBank.muted ? "🔇 音效：關" : "🔊 音效：開";
+  $("menu-sfx-btn").setAttribute("aria-pressed", sfxBank.muted ? "false" : "true");
+  $("menu-flicker-btn").textContent = "減少閃爍：" + (reduceFlicker ? "開" : "自動");
+  $("menu-flicker-btn").setAttribute("aria-pressed", reduceFlicker ? "true" : "false");
+  renderSavePanel();
 }
 function showMenuTab(tab) {
   menuTab = tab;
-  document.querySelectorAll(".menu-tabs button").forEach(b =>
-    b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".menu-tabs button").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === tab);
+    b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
+  });
   document.querySelectorAll(".menu-page").forEach(p =>
     p.classList.toggle("active", p.id === "page-" + tab));
   renderMenu();
 }
 function openMenu(tab = menuTab) {
   if (!started) return;
-  closePanels();
-  $("menu-panel").classList.add("open");
+  openPanel("menu-panel");
   showMenuTab(tab);
 }
 function toggleMenu() {
@@ -1277,10 +1821,11 @@ function toggleMenu() {
 document.querySelectorAll(".menu-tabs button").forEach(b =>
   b.onclick = () => showMenuTab(b.dataset.tab));
 document.querySelectorAll("#quality-seg button").forEach(b => b.onclick = () => {
-  qualityMode = b.dataset.quality;
+  qualityMode = QUALITY_MODES.includes(b.dataset.quality) ? b.dataset.quality : "auto";
   $("quality").value = qualityMode;
   if (qualityMode !== "auto") applyQuality(qualityMode);
   else applyQuality("high");
+  scheduleSave("畫質設定");
   renderMenu();
 });
 $("menu-music-btn").onclick = async () => { await $("music-btn").onclick(); renderMenu(); };
@@ -1288,15 +1833,20 @@ $("menu-sfx-btn").onclick = () => {
   const m = sfxBank.setMuted(!sfxBank.muted);
   $("menu-sfx-btn").textContent = m ? "🔇 音效：關" : "🔊 音效：開";
   if (!m) sfxBank.play("confirm", { gain: 0.5 });
+  scheduleSave("音效設定");
 };
 $("menu-flicker-btn").onclick = () => {
   reduceFlicker = !reduceFlicker;
   $("menu-flicker-btn").textContent = "減少閃爍：" + (reduceFlicker ? "開" : "自動");
   if (sharedSky) sharedSky.setReduceFlicker(reduceFlicker ? true : "auto");
+  scheduleSave("閃爍設定");
 };
 $("map-btn").onclick = toggleMap;
 $("menu-btn").onclick = toggleMenu;
 document.querySelector(".minimap-wrap").addEventListener("click", toggleMap);
+document.querySelector(".minimap-wrap").addEventListener("keydown", e => {
+  if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); toggleMap(); }
+});
 
 
 /* ---------- 武器系統＋傳送系統（參考第一層：attackProg 揮砍節奏、skillLight 光軌意象、
@@ -1407,6 +1957,7 @@ function equipWeapon(idx, announce = true) {
   if (announce) { toast(`裝備：${WEAPONS[weaponIdx].name}（劍技《${WEAPONS[weaponIdx].skill}》）`);
     if (!sfxBank.play("confirm", { gain: 0.5 })) sfx(660, 990, 0.12, 0.04); }
   if ($("menu-panel").classList.contains("open")) renderMenu();
+  if (announce) scheduleSave("切換武器");
   return WEAPONS[weaponIdx];
 }
 function attack() {
@@ -1427,10 +1978,20 @@ function attack() {
     if (dist < w.reach && dist < hitDist &&
         (dx * fx + dz * fz) / Math.max(0.001, dist) > 0.3) { hit = d; hitDist = dist; }
   }
+  let dmg = 0;
+  if (inCave && boss) {
+    dmg = Math.round(w.dmg[0] + Math.random() * (w.dmg[1] - w.dmg[0]));
+    const res = boss.tryHit(player.pos.x, player.pos.z, w.reach, fx, fz, dmg);
+    if (res) {
+      if (!sfxBank.play("hit", { gain: 0.6 })) sfx(220, 90, 0.12, 0.06);
+      return { weapon: w.id, hit: res.hit, dmg: res.dmg, weak: !!res.weak,
+        bossHp: res.hp ?? null, killed: !!res.killed };
+    }
+    return { weapon: w.id, hit: null, dmg: 0 };
+  }
   const monster = field ? field.nearestMonster(player.pos.x, player.pos.z, w.reach, fx, fz) : null;
   const monsterDist = monster
     ? Math.hypot(monster.pos.x - player.pos.x, monster.pos.z - player.pos.z) : 1e9;
-  let dmg = 0;
   if (monster && monsterDist <= hitDist) {
     dmg = Math.round(w.dmg[0] + Math.random() * (w.dmg[1] - w.dmg[0]));
     const res = field.hitMonster(monster, dmg, player.pos.x, player.pos.z);
@@ -1519,15 +2080,23 @@ function updateWeapons(now) {
   }
 }
 // pointerdown 即觸發（不用 click）：搖桿按住行走時另一指點攻擊立即揮砍，邊走邊砍
-for (const [id, fn] of [["attack-btn", () => attack()], ["weapon-btn", () => equipWeapon(weaponIdx + 1)],
-    ["jump-btn", () => jump()]]) {
-  $(id).addEventListener("pointerdown", e => { e.preventDefault(); fn(); });
+for (const [id, fn, fb] of [["attack-btn", () => attack(), "攻擊"],
+    ["weapon-btn", () => equipWeapon(weaponIdx + 1), "切換武器"],
+    ["whistle-btn", () => blowWhistle(), "驅獸哨"],
+    ["jump-btn", () => jump(), "跳躍"]]) {
+  $(id).addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const ok = fn();
+    if (id === "jump-btn" && ok === false)
+      keyFeedback("跳躍", player.grounded ? "面板開啟中" : "空中");
+    else keyFeedback(fb, "已觸發");
+  });
 }
 
 /* 傳送系統：落點表（第一層 teleportTo 做法）；第二期獵區落點移入各區場景內，
    獸王巢穴保留第三期標示 */
 const TELEPORT_SPOTS = [
-  { id: "plaza", name: "哨站鎮・轉移門廣場", sub: "安全區中心", x: 0, z: 14, yaw: Math.PI },
+  { id: "plaza", name: "哨站鎮・轉移門廣場", sub: "安全圈中心", x: 0, z: 14, yaw: Math.PI },
   { id: "gateN", name: "北門（B 區・獸道草原）", sub: "城牆內側", x: 0, z: -160, yaw: Math.PI },
   { id: "gateNW", name: "西北門（A 區・疏林）", sub: "城牆內側", x: -113, z: -113, yaw: Math.PI * 0.75 },
   { id: "gateSW", name: "西南門（D 區・岩脊）", sub: "城牆內側", x: -113, z: 113, yaw: Math.PI * 0.25 },
@@ -1536,7 +2105,7 @@ const TELEPORT_SPOTS = [
   { id: "zoneC", name: "C 區・溪谷", sub: "獵區內落點・Lv.47–49・銀背水鹿棲地", zone: "C", x: 165, z: -158, yaw: 2.332 },
   { id: "zoneD", name: "D 區・岩脊", sub: "獵區內落點・Lv.48–50・秘銀礦脈", zone: "D", x: -161, z: 161, yaw: -0.785 },
   { id: "zoneE", name: "E 區・古森邊緣（禁獵）", sub: "獵區內落點・Lv.49–50・禁獵緩衝帶", zone: "E", x: 64, z: 219, yaw: 0.284 },
-  { id: "lair", name: "獸王巢穴前", sub: "城外落點（巢穴場景第三期）", x: 0, z: 190, yaw: 0 }
+  { id: "lair", name: "獸王巢穴前", sub: "E 區南緣岩門（裂蹄加爾姆）", x: LAIR_GATE.x, z: LAIR_GATE.z - 9, yaw: 0 }
 ];
 function openTeleport() {
   const wrap = $("teleport-choices");
@@ -1552,8 +2121,7 @@ function openTeleport() {
   close.type = "button"; close.className = "ghost"; close.textContent = "離開";
   close.onclick = closePanels;
   wrap.appendChild(close);
-  closePanels();
-  $("teleport-panel").classList.add("open");
+  openPanel("teleport-panel");
 }
 function teleportToSpot(id) {
   const spot = TELEPORT_SPOTS.find(s => s.id === id);
@@ -1571,6 +2139,7 @@ function teleportToSpot(id) {
   if (spot.zone && field) field.maybeLoadGlbs(); // 進獵區延遲載入魔物 GLB
   if (!spot.zone) showZoneBanner(spot.name, "TELEPORT ／ 第 34 層");
   // 獵區落點由主迴圈獵區判定顯示區名/指數橫幅
+  scheduleSave("傳送");
   return { id: spot.id, x: spot.x, z: spot.z };
 }
 
@@ -1585,19 +2154,159 @@ const MATERIALS = {
   leather: { name: "獸皮革", price: 180 },
   "earth-dragon-scale": { name: "地龍鱗片", price: 1150 },   // economy.md 收購帶 900–1,400 中值
   "highland-mithril": { name: "高地秘銀", price: 2200 },      // 1,800–2,600 中值
-  "ancient-amber-resin": { name: "古森琥珀樹脂", price: 1500 } // 1,200–1,800 中值
+  "ancient-amber-resin": { name: "古森琥珀樹脂", price: 1500 }, // 1,200–1,800 中值
+  "beastking-scale": { name: "獸王鱗甲碎片", price: 4200, noBuy: true }, // Boss 掉落，圖克不販售
+  "cracked-hoof-shard": { name: "裂蹄碎片", price: 5600, noBuy: true } // Boss 掉落，圖克不販售
 };
-const inventory = { col: 5000, leather: 6, "earth-dragon-scale": 2, "highland-mithril": 1, "ancient-amber-resin": 1 };
+const LA_ITEM = { id: "cracked-hoof-throwers", name: "裂蹄投擲刃組" }; // LA 獎勵（收藏呈現，投擲後續批）
+const inventory = { col: 0 }; // 共用存檔載入後填入；新玩家 Col 0
 function invCount(id) { return inventory[id] || 0; }
 const invAdapter = {
   count: id => invCount(id),
   add(id, n) { inventory[id] = invCount(id) + n; return true; },
   remove(id, n) { if (invCount(id) < n) return false; inventory[id] -= n; return true; }
 };
+/* 背包格位（2026-12-26 層主核准新增）：初始 20 格、同種素材疊加一格上限 99
+   （超過自動占新格）、訂製裝備每件 1 格、Col 為貨幣不占格。掉落自動入包；
+   滿格時進「待拾清單」暫存不遺失，騰出空間後於背包頁一鍵領取。擴充在
+   圖克工坊購買：+10 格遞增價 500→1000→2000→4000，上限 60 格。
+   格位由 inventory 計數推導（單一真相來源，鍛造扣料自動一致）；
+   舊存檔無 bag 欄位時素材計數直接遷移，超量部分轉待拾不遺失。 */
+const BAG_STACK = 99, BAG_MAX = 60;
+const BAG_EXPAND_PRICE = { 20: 500, 30: 1000, 40: 2000, 50: 4000 };
+const bag = { capacity: 20, pending: [] }; // pending: [{id, n}] 待拾掉落
+function bagSlotsUsed() {
+  let used = forgeGear().length + (invCount(LA_ITEM.id) > 0 ? 1 : 0);
+  for (const id of Object.keys(MATERIALS))
+    if (invCount(id) > 0) used += Math.ceil(invCount(id) / BAG_STACK);
+  return used;
+}
+function bagRoomFor(id) { // 該素材還能入包的數量（現有疊格餘量＋空格×99）
+  const cur = invCount(id);
+  const stackRoom = cur > 0 ? Math.ceil(cur / BAG_STACK) * BAG_STACK - cur : 0;
+  return stackRoom + Math.max(0, bag.capacity - bagSlotsUsed()) * BAG_STACK;
+}
+function bagAdd(id, n) { // 入包；滿格餘量進待拾。回傳 {added, pending}
+  const added = Math.min(n, bagRoomFor(id));
+  if (added > 0) inventory[id] = invCount(id) + added;
+  const rest = n - added;
+  if (rest > 0) {
+    const p = bag.pending.find(x => x.id === id);
+    if (p) p.n += rest; else bag.pending.push({ id, n: rest });
+  }
+  return { added, pending: rest };
+}
+function bagClaimPending() { // 騰出空間後領取待拾（能領多少領多少）
+  let claimed = 0;
+  for (const p of bag.pending) {
+    const take = Math.min(p.n, bagRoomFor(p.id));
+    if (take > 0) { inventory[p.id] = invCount(p.id) + take; p.n -= take; claimed += take; }
+  }
+  bag.pending = bag.pending.filter(p => p.n > 0);
+  if (claimed > 0) { toast(`待拾掉落已入背包 ×${claimed}`); scheduleSave("領取待拾"); }
+  else toast("背包仍滿——先丟棄素材或到圖克工坊擴充背包");
+  renderMenu(); if ($("forge-panel").classList.contains("open")) renderForge();
+  return claimed;
+}
+function bagDiscard(id, n) {
+  const drop = Math.min(n, invCount(id));
+  if (drop <= 0) return 0;
+  inventory[id] -= drop;
+  toast(`丟棄 ${MATERIALS[id]?.name || id} ×${drop}`);
+  scheduleSave("丟棄素材");
+  renderMenu();
+  return drop;
+}
+function bagExpandPrice() { return BAG_EXPAND_PRICE[bag.capacity] ?? null; }
+function expandBag() { // 圖克工坊購買擴充
+  const price = bagExpandPrice();
+  if (price === null) { toast(`背包已達上限 ${BAG_MAX} 格`); return { ok: false, reason: "max" }; }
+  if (invCount("col") < price) {
+    sfxBank.play("denied", { gain: 0.5 });
+    toast(`Col 不足：擴充背包需 ${price.toLocaleString()} Col`);
+    return { ok: false, reason: "missing-col" };
+  }
+  inventory.col -= price;
+  bag.capacity += 10;
+  sfxBank.play("pickup", { gain: 0.5 });
+  toast(`背包擴充完成：${bag.capacity} 格（-${price.toLocaleString()} Col）`);
+  scheduleSave("背包擴充");
+  renderForge(); if ($("menu-panel").classList.contains("open")) renderMenu();
+  return { ok: true, capacity: bag.capacity, col: inventory.col };
+}
+function applyBagData(data) { // 讀檔/舊檔遷移：容量與待拾還原，超量素材轉待拾不遺失
+  bag.capacity = [20, 30, 40, 50, 60].includes(data?.capacity) ? data.capacity : 20;
+  bag.pending = Array.isArray(data?.pending)
+    ? data.pending.filter(p => MATERIALS[p?.id] && p.n > 0)
+        .map(p => ({ id: p.id, n: Math.floor(p.n) })) : [];
+  // 舊存檔素材量可能超過容量：先把容量自動抬到容得下（上限 60，免費遷移），
+  // 仍超量者把超出疊格的素材轉入待拾，總量不遺失。
+  const used = bagSlotsUsed();
+  if (used > bag.capacity)
+    bag.capacity = Math.min(BAG_MAX, Math.max(bag.capacity, Math.ceil(used / 10) * 10));
+  for (const id of Object.keys(MATERIALS)) {
+    while (bagSlotsUsed() > bag.capacity && invCount(id) > 0) {
+      const excess = Math.min(invCount(id), BAG_STACK);
+      inventory[id] -= excess;
+      const p = bag.pending.find(x => x.id === id);
+      if (p) p.n += excess; else bag.pending.push({ id, n: excess });
+    }
+  }
+}
+let bagFilter = "all"; // all/material/consumable/equipment
+function renderBagPage() {
+  const el = $("page-bag"); if (!el) return;
+  const used = bagSlotsUsed();
+  const stacks = [];
+  for (const [id, m] of Object.entries(MATERIALS)) {
+    let left = invCount(id);
+    while (left > 0) { const n = Math.min(BAG_STACK, left); stacks.push({ id, name: m.name, n, cat: "material" }); left -= n; }
+  }
+  if (invCount(LA_ITEM.id) > 0)
+    stacks.push({ id: LA_ITEM.id, name: LA_ITEM.name, n: 1, cat: "equipment",
+      sub: "LA 獎勵・投擲機制後續批" });
+  for (const g of forgeGear())
+    stacks.push({ id: g.uid, name: ARMOR_DEFS[g.base].name + (g.level ? " +" + g.level : ""),
+      n: 1, cat: "equipment", sub: `耐久 ${Math.ceil(g.durability)}/${g.maxDurability}` });
+  const shown = stacks.filter(s => bagFilter === "all" || s.cat === bagFilter);
+  const cells = shown.map(s =>
+    `<div class="bag-cell"><b>${escapeHtml(s.name)}</b><span class="bag-n">×${s.n}</span>` +
+    `<span class="bag-cat">${s.cat === "material" ? "素材" : "裝備"}${s.sub ? "・" + s.sub : ""}</span>` +
+    (s.cat === "material"
+      ? `<span class="bag-acts"><button type="button" class="equip-btn" data-discard1="${s.id}">丟1</button>` +
+        `<button type="button" class="equip-btn" data-discardall="${s.id}">丟全部</button></span>` : "") +
+    `</div>`).join("");
+  const emptyCells = bagFilter === "all"
+    ? Array.from({ length: Math.max(0, bag.capacity - used) },
+        () => `<div class="bag-cell empty"></div>`).join("") : "";
+  const pendingLine = bag.pending.length
+    ? `<div class="side-label">待拾掉落（背包滿格暫存，不會遺失）</div>` +
+      bag.pending.map(p => `<div class="kv"><b>${MATERIALS[p.id].name}</b><span class="val">× ${p.n}</span></div>`).join("") +
+      `<button type="button" class="equip-btn" id="bag-claim">領取待拾（需先騰出格位）</button>` : "";
+  el.innerHTML =
+    `<div class="side-label">背包 ${used} / ${bag.capacity} 格（同種素材疊加一格上限 ${BAG_STACK}，Col 不占格）</div>` +
+    `<div class="kv"><b>Col</b><span class="val">${invCount("col").toLocaleString()}</span></div>` +
+    `<div class="bag-filters">${[["all", "全部"], ["material", "素材"], ["consumable", "消耗"], ["equipment", "裝備"]]
+      .map(([k, label]) => `<button type="button" class="equip-btn${bagFilter === k ? " active" : ""}" data-bagfilter="${k}">${label}</button>`).join("")}</div>` +
+    (shown.length || emptyCells
+      ? `<div class="bag-grid">${cells}${emptyCells}</div>`
+      : `<p class="map-note">${bagFilter === "consumable" ? "尚無消耗品。" : "背包是空的——出城獵區擊破魔物，掉落素材會自動入包。"}</p>`) +
+    pendingLine +
+    `<p class="map-note">擴充背包（+10 格，上限 ${BAG_MAX} 格）在圖克工坊購買：20→30 格 500 Col、30→40 格 1,000 Col、40→50 格 2,000 Col、50→60 格 4,000 Col。滿格時掉落進待拾清單暫存，不會遺失。</p>`;
+  el.querySelectorAll("[data-bagfilter]").forEach(b =>
+    b.onclick = () => { bagFilter = b.dataset.bagfilter; renderBagPage(); });
+  el.querySelectorAll("[data-discard1]").forEach(b =>
+    b.onclick = () => bagDiscard(b.dataset.discard1, 1));
+  el.querySelectorAll("[data-discardall]").forEach(b =>
+    b.onclick = () => bagDiscard(b.dataset.discardall, invCount(b.dataset.discardall)));
+  const claim = $("bag-claim");
+  if (claim) claim.onclick = () => bagClaimPending();
+}
 const ARMOR_DEFS = {
   "f34-hunter-leather": { name: "獵手皮甲", def: 42 },
   "f34-scale-weave": { name: "鱗紋獵甲", def: 68 },
-  "f34-mithril-scale": { name: "秘銀鑲鱗甲", def: 96 }
+  "f34-mithril-scale": { name: "秘銀鑲鱗甲", def: 96 },
+  "f34-beastking-scale": { name: "獸王鱗甲", def: 128 }
 };
 const FORGE_RECIPES = [
   { id: "tuke-hunter-leather", name: "獵手皮甲", fee: 600, def: 42,
@@ -1611,9 +2320,20 @@ const FORGE_RECIPES = [
   { id: "tuke-mithril-scale", name: "秘銀鑲鱗甲", fee: 2400, def: 96,
     inputs: { leather: 2, "earth-dragon-scale": 2, "highland-mithril": 1, "ancient-amber-resin": 1 },
     output: { equipment: { base: "f34-mithril-scale", maxDurability: 260 } },
-    desc: "秘銀絲鑲邊的鱗甲，圖克壓箱手藝。" }
+    desc: "秘銀絲鑲邊的鱗甲，圖克壓箱手藝。" },
+  { id: "tuke-beastking-scale", name: "獸王鱗甲", fee: 3600, def: 128,
+    inputs: { "beastking-scale": 2, "cracked-hoof-shard": 1, "ancient-amber-resin": 1 },
+    output: { equipment: { base: "f34-beastking-scale", maxDurability: 340 } },
+    desc: "裂蹄加爾姆鱗甲碎片與裂蹄碎片鍛成，圖克聽了都要先坐下。" }
 ];
-async function initForge() {
+let forgeInitPromise = null;
+function initForge() { // M8: 冪等——併發呼叫共用同一 promise，成功後直接回狀態
+  if (forge) return Promise.resolve(forgeState);
+  if (forgeInitPromise) return forgeInitPromise;
+  forgeInitPromise = initForgeOnce().finally(() => { forgeInitPromise = null; });
+  return forgeInitPromise;
+}
+async function initForgeOnce() {
   if (forge) return forgeState;
   try {
     const { createForge } = await import("../../shared/forge/forge.js");
@@ -1627,35 +2347,86 @@ async function initForge() {
       repair: { costPerPoint: 6, brokenMultiplier: 1.5 }
     });
     forgeState = "ok";
+    if (!emptyForgeData) { try { emptyForgeData = structuredClone(forge.toJSON()); } catch (_) {} }
+    if (pendingForgeData) {
+      try { // H2: 壞 gear 不讓 forge.load 例外拖垮初始化
+        const r = forge.load(structuredClone(pendingForgeData));
+        if (!r || r.ok === false) notice("存檔防具還原失敗（鍛造模組版本不符），其餘存檔照常：" + (r?.reason || "unknown"), true);
+      } catch (e) { notice("存檔防具還原失敗，其餘存檔照常：" + e.message, true); }
+      pendingForgeData = null;
+    }
   } catch (e) {
     forgeState = "error: " + e.message;
     notice("鍛造共用模組載入失敗，工坊訂製暫停：" + e.message, true);
   }
   return forgeState;
 }
-function forgeGear() { return forge ? forge.list() : []; }
+function forgeGear() {
+  // H2: gear 可能來自存檔（未驗證）——base 不在 ARMOR_DEFS、非物件者跳過不 crash，
+  // level/durability clamp、uid 轉字串截斷（進 innerHTML/屬性時再 escapeHtml）
+  let raw;
+  try { raw = forge ? forge.list() : pendingForgeData?.gear; } catch (_) { return []; }
+  const list = Array.isArray(raw) ? raw : isPlainObj(raw) ? Object.values(raw) : [];
+  const out = [];
+  for (const g of list.slice(0, 100)) {
+    if (!isPlainObj(g) || !Object.prototype.hasOwnProperty.call(ARMOR_DEFS, g.base)) continue;
+    const maxDurability = Number.isFinite(g.maxDurability)
+      ? Math.max(1, Math.min(100000, g.maxDurability)) : 1;
+    out.push({
+      base: g.base,
+      uid: String(g.uid ?? "").slice(0, 80),
+      level: Number.isFinite(g.level) ? Math.max(0, Math.min(3, Math.floor(g.level))) : 0,
+      durability: Number.isFinite(g.durability)
+        ? Math.max(0, Math.min(maxDurability, g.durability)) : maxDurability,
+      maxDurability,
+      broken: g.broken === true
+    });
+  }
+  return out;
+}
+function isPlainObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
 function craftArmor(recipeId) {
   if (!forge) return { ok: false, reason: "forge-unavailable" };
+  // 訂製成品占 1 格：先算扣料後淨格位，滿格擋下不扣料
+  const recipe = FORGE_RECIPES.find(x => x.id === recipeId);
+  if (recipe) {
+    let usedAfter = forgeGear().length + 1;
+    for (const id of Object.keys(MATERIALS)) {
+      const left = invCount(id) - (recipe.inputs[id] || 0);
+      if (left > 0) usedAfter += Math.ceil(left / BAG_STACK);
+    }
+    if (usedAfter > bag.capacity) {
+      sfxBank.play("denied", { gain: 0.5 });
+      toast(`背包已滿（${bagSlotsUsed()}/${bag.capacity} 格）——訂製成品無處放，先丟棄素材或擴充背包`);
+      return { ok: false, reason: "bag-full" };
+    }
+  }
   const r = forge.craft(recipeId, { maker: "圖克・皮" });
   if (r.ok) {
     sfxBank.play("anvil", { gain: 0.7 });
     setTimeout(() => sfxBank.play("quench", { gain: 0.55 }), 450);
     setTimeout(() => sfxBank.play("pickup", { gain: 0.5 }), 900);
-    toast(`訂製完成：${ARMOR_DEFS[r.equipment.base].name}（${r.uid}）`);
+    toast(`訂製完成：${ARMOR_DEFS[r.equipment?.base]?.name || "防具"}（${String(r.uid ?? "").slice(0, 80)}）`);
   } else {
     sfxBank.play("denied", { gain: 0.5 });
     toast(r.reason === "missing" ? "素材或 Col 不足——先向圖克買素材" : "訂製失敗：" + r.reason);
   }
   renderForge(); if ($("menu-panel").classList.contains("open")) renderMenu();
+  scheduleSave("鍛造訂製");
   return r;
 }
 function buyMaterial(id) {
   const m = MATERIALS[id]; if (!m) return { ok: false };
+  if (bagRoomFor(id) < 1) { // 滿格不扣款擋下（掉落才進待拾，購買不暫存）
+    sfxBank.play("denied", { gain: 0.5 });
+    toast(`背包已滿（${bagSlotsUsed()}/${bag.capacity} 格）——先丟棄素材或擴充背包再買`);
+    return { ok: false, reason: "bag-full" };
+  }
   if (invCount("col") < m.price) { sfxBank.play("denied", { gain: 0.5 }); toast("Col 不足"); return { ok: false, reason: "missing-col" }; }
   inventory.col -= m.price; inventory[id] = invCount(id) + 1;
   sfxBank.play("pickup", { gain: 0.5 });
   toast(`購入 ${m.name} ×1（${m.price.toLocaleString()} Col）`);
-  renderForge();
+  renderForge(); scheduleSave("買素材");
   return { ok: true, id, count: inventory[id], col: inventory.col };
 }
 function enhanceArmor(uid) {
@@ -1663,7 +2434,7 @@ function enhanceArmor(uid) {
   const r = forge.enhance(uid, {});
   sfxBank.play(r.ok && r.success ? "anvil" : "denied", { gain: 0.65 });
   toast(r.ok ? (r.success ? `強化成功 +${r.level}` : "強化失敗（不降級，耐久磨損）") : "強化失敗：" + r.reason);
-  renderForge(); return r;
+  renderForge(); scheduleSave("防具強化"); return r;
 }
 function repairArmor(uid) {
   if (!forge) return { ok: false, reason: "forge-unavailable" };
@@ -1671,13 +2442,15 @@ function repairArmor(uid) {
   const r = forge.repair(uid, {});
   sfxBank.play(r.ok ? "anvil" : "denied", { gain: 0.6 });
   toast(r.ok ? `修理完成（${cost} Col）` : "修理失敗：" + r.reason);
-  renderForge(); return r;
+  renderForge(); scheduleSave("防具修理"); return r;
 }
 function renderForge() {
   const wrap = $("forge-body"); if (!wrap) return;
   const invLine = `<div class="kv"><b>Col</b><span class="val">${invCount("col").toLocaleString()}</span></div>` +
     Object.entries(MATERIALS).map(([id, m]) =>
-      `<div class="kv"><b>${m.name} ×${invCount(id)}</b><button type="button" class="equip-btn" data-buy="${id}">買 1（${m.price.toLocaleString()} Col）</button></div>`).join("");
+      `<div class="kv"><b>${m.name} ×${invCount(id)}</b>${m.noBuy
+        ? '<span class="val">Boss 掉落</span>'
+        : `<button type="button" class="equip-btn" data-buy="${id}">買 1（${m.price.toLocaleString()} Col）</button>`}</div>`).join("");
   const recipes = FORGE_RECIPES.map(r => {
     const need = Object.entries(r.inputs).map(([id, n]) =>
       `${MATERIALS[id].name}×${n}${invCount(id) >= n ? "" : "（缺）"}`).join("＋");
@@ -1691,14 +2464,23 @@ function renderForge() {
     `<div class="item-row"><div class="item-ico">甲</div><div>
       <div class="q-head"><b>${ARMOR_DEFS[g.base].name}${g.level ? " +" + g.level : ""}</b>
       <span class="pill ${g.broken ? "off" : "on"}">耐久 ${Math.ceil(g.durability)}/${g.maxDurability}</span>
-      <button type="button" class="equip-btn" data-enhance="${g.uid}">強化</button>
-      <button type="button" class="equip-btn" data-repair="${g.uid}">修理</button></div>
-      <p>${g.uid}・防禦 ${ARMOR_DEFS[g.base].def + g.level * 6}</p></div></div>`).join("");
+      <button type="button" class="equip-btn" data-enhance="${escapeHtml(g.uid)}">強化</button>
+      <button type="button" class="equip-btn" data-repair="${escapeHtml(g.uid)}">修理</button></div>
+      <p>${escapeHtml(g.uid)}・防禦 ${ARMOR_DEFS[g.base].def + g.level * 6}</p></div></div>`).join("");
+  const expandPrice = bagExpandPrice();
+  const expandLine = `<div class="kv"><b>背包 ${bagSlotsUsed()} / ${bag.capacity} 格</b>` +
+    (expandPrice !== null
+      ? `<button type="button" class="equip-btn" id="bag-expand">擴充 +10 格（${expandPrice.toLocaleString()} Col）</button>`
+      : `<span class="val">已達上限 ${BAG_MAX} 格</span>`) + `</div>` +
+    `<p class="map-note">背包擴充在圖克工坊購買：+10 格遞增價 500→1,000→2,000→4,000 Col，上限 ${BAG_MAX} 格。滿格時掉落進待拾清單暫存不遺失，選單「背包」頁領取。</p>`;
   wrap.innerHTML =
     `<p class="map-note">「皮不會說謊，秤會。素材帶獵照印記我才收——磨邊鱗別拿來。」初始背包為 demo 訂製體驗素材；素材售價依 economy.md 收購帶中值。</p>` +
+    `<div class="side-label">背包擴充（圖克工坊）</div>${expandLine}` +
     `<div class="side-label">背包／向圖克買素材</div>${invLine}` +
     `<div class="side-label">訂製防具</div>${recipes}` +
     (gear ? `<div class="side-label">已訂製（強化成功率 90/75/60%，失敗不降級）</div>${gear}` : "");
+  const expandBtn = wrap.querySelector("#bag-expand");
+  if (expandBtn) expandBtn.onclick = () => expandBag();
   wrap.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => buyMaterial(b.dataset.buy));
   wrap.querySelectorAll("[data-craft]").forEach(b => b.onclick = () => craftArmor(b.dataset.craft));
   wrap.querySelectorAll("[data-enhance]").forEach(b => b.onclick = () => enhanceArmor(b.dataset.enhance));
@@ -1706,8 +2488,8 @@ function renderForge() {
 }
 async function openForge() {
   await initForge();
-  closePanels(); renderForge();
-  $("forge-panel").classList.add("open");
+  renderForge();
+  openPanel("forge-panel");
   sfxBank.play("swipe", { gain: 0.45 });
 }
 
@@ -1719,6 +2501,7 @@ function onMonsterKilled(m) {
     flags.flag_f034_e_nohunt_violations = (flags.flag_f034_e_nohunt_violations || 0) + 1;
     toast(`⚠ E 區禁獵：擊殺${m.spec.name}無經驗、無掉落——獵照印記已記錄，聲望受損（違規 ${flags.flag_f034_e_nohunt_violations} 次）`, 5600);
     if (!sfxBank.play("denied", { gain: 0.55 })) sfx(220, 110, 0.25, 0.05);
+    scheduleSave("E區違規");
     return;
   }
   ecology.kills[m.zone] += m.spec.weight;
@@ -1726,25 +2509,34 @@ function onMonsterKilled(m) {
   const roll = Math.random();
   if (m.zone === "D" && roll < 0.2) dropId = "highland-mithril";
   else if (m.zone === "D" && roll < 0.62) dropId = "earth-dragon-scale";
-  else if (m.kind === "wolf" && roll < 0.32) dropId = "earth-dragon-scale";
+  else if ((m.kind === "wolf" || m.kind === "reedwolf") && roll < 0.32) dropId = "earth-dragon-scale";
   else if (m.kind === "flytrap" && roll < 0.38) dropId = "ancient-amber-resin";
   else if (m.kind === "boar" && roll < 0.3) dropN = 2;
-  inventory[dropId] = invCount(dropId) + dropN;
-  toast(`擊破${m.spec.name}：${MATERIALS[dropId].name} ×${dropN} 入背包・${m.zone} 區獵壓 +${m.spec.weight}（告示板結算反映）`, 4600);
+  const got = bagAdd(dropId, dropN); // 自動入包；滿格餘量進待拾暫存不遺失
+  toast(got.pending > 0
+    ? `⚠ 背包已滿（${bagSlotsUsed()}/${bag.capacity} 格）：${MATERIALS[dropId].name} ×${got.pending} 進待拾清單暫存，不會遺失——騰出格位後到選單「背包」領取，或去圖克工坊擴充`
+    : `擊破${m.spec.name}：${MATERIALS[dropId].name} ×${dropN} 入背包・${m.zone} 區獵壓 +${m.spec.weight}（告示板結算反映）`, 5600);
   if (!sfxBank.play("pickup", { gain: 0.5 })) sfx(880, 1320, 0.14, 0.04);
   syncEcologyUI();
+  scheduleSave("擊殺掉落");
 }
 function onPlayerHit(dmg, m) {
   if (!started || document.querySelector(".panel.open, .overlay-panel.open")) return;
+  if (m?.spec?.name === "roar-stun") { playerStunUntil = performance.now() + 2000; return; }
   setPlayerHp(playerHp - dmg);
   damageFloater(player.pos.x, 2.5, player.pos.z, "-" + dmg, "#ff8a7a");
   if (!sfxBank.play("hit", { gain: 0.5 })) sfx(160, 70, 0.16, 0.06);
   if (playerHp <= 0) {
-    toast("HP 歸零——轉移門緊急回收回哨站鎮廣場（demo 不設死亡懲罰）", 5600);
-    player.pos.set(0, 0, 14); player.vy = 0; player.grounded = true;
+    toast(inCave
+      ? "HP 歸零——轉移門緊急回收回哨站鎮廣場，獸王重置（生態不變、無死亡懲罰）"
+      : "HP 歸零——轉移門緊急回收回哨站鎮廣場（demo 不設死亡懲罰）", 5600);
     setPlayerHp(PLAYER_MAX_HP / 2);
     if (field) for (const mon of field.monsters) mon.aggro = false;
-    showZoneBanner("哨站鎮・安全區", "INNER AREA ／ 緊急回收");
+    if (inCave) exitLair("death");
+    else {
+      player.pos.set(0, 0, 14); player.vy = 0; player.grounded = true;
+      showZoneBanner("哨站鎮・安全圈", "INNER AREA ／ 緊急回收");
+    }
   }
 }
 field = buildField(THREE, scene, {
@@ -1760,6 +2552,251 @@ field = buildField(THREE, scene, {
   getQualityLevel: () => qualityLevel
 });
 field.setQuality(qualityLevel);
+/* ---------- 第三期批一：獸王巢穴（boss.js） ----------
+   入口 E 區南緣岩門 (75,332)，進門傳送獨立岩窟（偏移座標、互斥顯示）；
+   批一以第一幕獵照為門檻（主線二幕抉擇批二接），路線進門嗅聞即時判定。
+   窟內回復採喘息窗緩回（階段轉換 5 秒 900/s），不做消耗品（層主可改）。 */
+function setWorldVisible(v) {
+  if (town.group) town.group.visible = v;
+  if (field) field.group.visible = v;
+  for (const npc of npcs) npc.fig.group.visible = v;
+  for (const d of dummies) d.group.visible = v;
+}
+function updateBossHud() {
+  const hud = $("boss-hud"); if (!hud || !boss) return;
+  const st = boss.stats();
+  hud.hidden = !inCave;
+  if (!inCave) return;
+  $("boss-name").textContent = BOSS_NAME;
+  const seg = 5, frac = Math.max(0, st.hp / st.maxHp);
+  const bars = hud.querySelectorAll(".boss-seg i");
+  bars.forEach((bar, i) => {
+    const lo = (seg - 1 - i) / seg, hi = (seg - i) / seg;
+    bar.style.width = Math.max(0, Math.min(1, (frac - lo) / (hi - lo))) * 100 + "%";
+  });
+  $("boss-sub").textContent =
+    `Phase ${st.phase}・路線 ${st.route || "-"}・HP ${st.hp.toLocaleString()} / ${st.maxHp.toLocaleString()}` +
+    (st.minions ? `・護王獸 ×${st.minions}` : "") +
+    (boss.breather ? "・喘息窗緩回中" : "") +
+    `・驅獸哨 ${st.whistleCdRemain > 0 ? "冷卻 " + st.whistleCdRemain + "s" : "可用（Q／哨鈕）"}（已吹 ${st.whistleUses} 次，第 3 次失效）`;
+  const wb = $("whistle-btn");
+  if (wb) { wb.hidden = !inCave; wb.textContent = st.whistleCdRemain > 0 ? `哨 ${st.whistleCdRemain}` : "驅獸哨"; }
+}
+
+/* ---------- SAO 式魔物旁跟隨血條（DOM 投影） ----------
+   參考 SAO：菱形游標＋名稱/Lv＋細長血條貼在魔物旁，隨移動與鏡頭每幀投影更新。
+   Boss 5 段弧形疊條（上長下短）；一般魔物單條微弧，仇恨/受傷才顯示（滿血未戰隱藏）；距離淡出、螢幕外隱藏、
+   近右緣自動翻到左側。頂部 Boss HUD 降為底部小資訊條（Phase/路線/哨冷卻），血量以旁邊為主。 */
+const MOB_LEVEL = { boar: 48, wolf: 52, reedwolf: 51, flytrap: 54 };
+const hpBarPool = [];
+let hpBarState = [];
+/* 弧形血條（層主參考圖）：多段弧帶環繞魔物側邊，第一條最長、往下逐條變短，
+   斜切端＋半透明邊框；翻邊時 SVG 鏡像，弧向與填充起點一併換邊。 */
+const HP_BOSS_LENS = [238, 220, 200, 178, 154]; // 第 1→5 條由長變短
+const HP_BOSS_X0 = [20, 17, 14, 11, 8];         // 左端逐條內縮，疊出環繞弧勢
+const HP_MOB_LENS = [132];
+const HP_COLORS = { // [高光, 主色, 暗部]
+  green: ["#c9f7ae", "#69d84f", "#2f9e2e"],
+  yellow: ["#fff0b3", "#f5c542", "#c47f0a"],
+  red: ["#ffc4ae", "#e8452c", "#9c1c10"],
+};
+function hpArcPath(x0, len, y, h, f) {
+  if (f <= 0) return "";
+  const bow = len * 0.03;                       // 弧度：中段隆起、右端下垂
+  const x1f = x0 + len, x1 = x0 + len * f;
+  const cx = (x0 + x1f) / 2;
+  const t = f, mt = 1 - t;                      // 二次貝茲在 t 處的 y（填充端沿弧走）
+  const yTop = mt * mt * (y + 2.5) + 2 * t * mt * (y - bow) + t * t * (y + bow * 0.8);
+  const slantL = Math.min(7, len * f * 0.4), slantR = Math.min(6, len * f * 0.4);
+  const r2 = n => Math.round(n * 10) / 10;
+  return `M${r2(x0 + slantL)},${r2(y + 2.5)} Q${r2(cx)},${r2(y - bow)} ${r2(x1)},${r2(yTop)}` +
+    ` L${r2(x1 - slantR)},${r2(yTop + h)} Q${r2(cx)},${r2(y + h - bow)} ${r2(x0)},${r2(y + h + 2.5)} Z`;
+}
+function hpBarEl(i) {
+  if (!hpBarPool[i]) {
+    const el = document.createElement("div");
+    el.className = "hpbar";
+    let segs = "";
+    for (let k = 0; k < 5; k++)
+      segs += `<path class="hpbar-bg"></path><path class="hpbar-fill" fill="url(#hpgrad${i})"></path>`;
+    el.innerHTML = '<span class="hpbar-cursor"></span><span class="hpbar-name"></span>' +
+      `<svg class="hpbar-svg" viewBox="0 0 262 98" preserveAspectRatio="none" aria-hidden="true">` +
+      `<defs><linearGradient id="hpgrad${i}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0"/><stop offset="0.45"/><stop offset="1"/></linearGradient></defs>${segs}</svg>`;
+    $("hpbar-layer").appendChild(el);
+    hpBarPool[i] = el;
+  }
+  return hpBarPool[i];
+}
+const _hpV = new THREE.Vector3();
+function updateHpBars() {
+  const entries = [];
+  if (inCave && boss) entries.push(...boss.bars());
+  else if (field) for (const m of field.monsters) {
+    if (m.state === "dead" || m.state === "dying") continue;
+    if (!m.aggro && m.hp >= m.maxHp) continue; // 滿血未戰隱藏，避免雜亂
+    const d = Math.hypot(player.pos.x - m.pos.x, player.pos.z - m.pos.z);
+    if (d > 46) continue;
+    entries.push({ id: "mob" + m.id, kind: "mob", name: m.spec.name, level: MOB_LEVEL[m.kind] || 50,
+      hp: Math.max(0, m.hp), maxHp: m.maxHp, segments: 1,
+      x: m.pos.x, y: m.pos.y + (m.kind === "flytrap" ? 2.9 : 1.95), z: m.pos.z, dist: d });
+  }
+  entries.sort((a, b) => (b.kind === "boss") - (a.kind === "boss") || (a.dist || 0) - (b.dist || 0));
+  camera.updateMatrixWorld();
+  const W = innerWidth, H = innerHeight;
+  hpBarState = [];
+  let used = 0;
+  for (const e of entries.slice(0, 12)) {
+    _hpV.set(e.x, e.y, e.z);
+    const dist = camera.position.distanceTo(_hpV);
+    _hpV.project(camera);
+    if (_hpV.z > 1 || _hpV.z < -1) continue; // 鏡頭後方/螢幕外
+    const sx = (_hpV.x * 0.5 + 0.5) * W, sy = (-_hpV.y * 0.5 + 0.5) * H;
+    if (sx < -80 || sx > W + 80 || sy < -40 || sy > H + 40) continue;
+    const bossBar = e.kind === "boss";
+    const w = bossBar ? Math.min(262, W * 0.68) : 140;
+    const flip = sx + 26 + w > W - 8; // 近右緣翻左側，仍貼魔物旁（弧向鏡像）
+    const scale = bossBar ? Math.max(0.72, Math.min(1.05, 16 / Math.max(8, dist)))
+                          : Math.max(0.85, Math.min(1.1, 14 / Math.max(7, dist)));
+    const fade = bossBar ? 1 : dist > 34 ? Math.max(0, 1 - (dist - 34) / 12) : 1;
+    if (fade <= 0.02) continue;
+    const el = hpBarEl(used++);
+    const frac = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    el.className = "hpbar" + (bossBar ? " boss" : "") + (flip ? " flip" : "");
+    el.style.width = w + "px";
+    el.style.opacity = fade.toFixed(2);
+    const totalH = bossBar ? 24 + 98 * (w / 262) : 20 + 24 * (w / 140);
+    const bx = Math.max(4, Math.min(W - w * scale - 4, flip ? sx - 26 - w * scale : sx + 26));
+    const by = Math.max(4, Math.min(H - totalH * scale - 4, sy - totalH * scale * 0.42));
+    el.style.transform = `translate(${bx}px,${by}px) scale(${scale.toFixed(2)})`;
+    el.querySelector(".hpbar-name").textContent = `${e.name}　Lv.${e.level}`;
+    const tone = frac > 0.5 ? "green" : frac > 0.25 ? "yellow" : "red";
+    const key = `${e.kind}|${frac.toFixed(3)}|${tone}`;
+    if (el._hpKey !== key) { // 弧段路徑只在血量/種類變化時重算，跟隨投影每幀走 transform
+      el._hpKey = key;
+      const svg = el.querySelector(".hpbar-svg");
+      svg.setAttribute("viewBox", bossBar ? "0 0 262 98" : "0 0 140 24");
+      const stops = svg.querySelectorAll("stop");
+      HP_COLORS[tone].forEach((c, i) => stops[i].setAttribute("stop-color", c));
+      const bgs = svg.querySelectorAll(".hpbar-bg"), fills = svg.querySelectorAll(".hpbar-fill");
+      const lens = bossBar ? HP_BOSS_LENS : HP_MOB_LENS;
+      for (let i = 0; i < 5; i++) {
+        if (i >= e.segments) { bgs[i].setAttribute("d", ""); fills[i].setAttribute("d", ""); continue; }
+        const x0 = bossBar ? HP_BOSS_X0[i] : 4;
+        const y = bossBar ? 8 + i * 18 : 6, h = bossBar ? 12.5 : 10;
+        const lo = (e.segments - 1 - i) / e.segments, hi = (e.segments - i) / e.segments;
+        const f = Math.max(0, Math.min(1, (frac - lo) / (hi - lo)));
+        bgs[i].setAttribute("d", hpArcPath(x0, lens[i], y, h, 1));
+        fills[i].setAttribute("d", hpArcPath(x0, lens[i], y, h, f));
+      }
+    }
+    hpBarState.push({ id: e.id, kind: e.kind, name: e.name, frac: +frac.toFixed(3),
+      x: Math.round(sx), y: Math.round(sy), flip, dist: +dist.toFixed(1),
+      segLens: bossBar ? HP_BOSS_LENS : HP_MOB_LENS, curved: true,
+      box: { x: Math.round(bx), y: Math.round(by), w: Math.round(w * scale), h: Math.round(totalH * scale) } });
+  }
+  for (let i = used; i < hpBarPool.length; i++) hpBarPool[i].style.opacity = "0";
+  return hpBarState;
+}
+
+function enterLair() {
+  if (!boss) return null;
+  if (!flags.flag_f034_hunting_license_issued) {
+    toast("岩門紋絲不動——先找哈洛・芬恩領獵照與驅獸哨（主線第一幕）。", 5200);
+    if (!sfxBank.play("denied", { gain: 0.5 })) sfx(220, 110, 0.25, 0.05);
+    return null;
+  }
+  saveNow("進巢穴前"); // 進門前自動存（戰中不存，死亡回廣場）
+  const flash = $("teleport-flash");
+  flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
+  if (!sfxBank.play("teleport", { gain: 0.7 })) sfx(392, 1175, 0.5, 0.05);
+  inCave = true;
+  setWorldVisible(false);
+  player.pos.set(CAVE.x, 0, CAVE.z + CAVE.r - 6);
+  player.vy = 0; player.grounded = true; player.yaw = Math.PI; camYaw = 0;
+  const route = boss.enterCave();
+  flags.flag_f034_boss_last_route = { drive: 1, rest: 2, assault: 3 }[route];
+  showZoneBanner("獸王巢穴", `裂蹄加爾姆・嗅聞判定 ${route}（五岔口對五獵區）`);
+  setObjective("主線第三幕《獸王出林》：擊敗裂蹄加爾姆。踏震跳躍/岩台躲、衝鋒撞牆打後腿（×2）、咆哮用驅獸哨（Q）打斷。");
+  updateBossHud();
+  scheduleSave("進巢穴");
+  return route;
+}
+function exitLair(kind) {
+  if (!inCave) return;
+  inCave = false;
+  if (boss) boss.exitCave();
+  setWorldVisible(true);
+  $("boss-hud").hidden = true;
+  const wb = $("whistle-btn"); if (wb) wb.hidden = true;
+  if (kind === "death") {
+    player.pos.set(0, 0, 14); player.yaw = Math.PI; camYaw = 0;
+    showZoneBanner("哨站鎮・安全圈", "INNER AREA ／ 緊急回收");
+  } else {
+    player.pos.set(LAIR_GATE.x, groundHeightAt(LAIR_GATE.x, LAIR_GATE.z - 9), LAIR_GATE.z - 9);
+    player.yaw = Math.PI; camYaw = 0;
+    showZoneBanner("E 區・古森邊緣", "獸王巢穴岩門外");
+  }
+  player.vy = 0; player.grounded = true;
+  zoneState = null; frame._fieldZone = null;
+  scheduleSave("離開巢穴");
+}
+function blowWhistle() {
+  if (!flags.flag_f034_hunting_license_issued) {
+    toast("你還沒有驅獸哨——找哈洛・芬恩領獵照（主線第一幕）。", 4200);
+    return { ok: false, reason: "no-license" };
+  }
+  if (!inCave || !boss) {
+    toast("驅獸哨在巢穴戰鬥中打斷咆哮/召喚（冷卻 60s，休獵路線 30s，第 3 次失效）。", 4600);
+    if (!sfxBank.play("confirm", { gain: 0.4 })) sfx(1568, 2093, 0.18, 0.04);
+    return { ok: false, reason: "outside" };
+  }
+  const r = boss.blowWhistle();
+  if (!r.ok && r.reason === "cooldown") toast(`驅獸哨冷卻中，還差 ${r.remain} 秒。`, 3200);
+  updateBossHud();
+  return r;
+}
+function onBossVictory(route) {
+  const clears = (flags.flag_f034_boss_clears || 0) + 1;
+  flags.flag_f034_boss_clears = clears;
+  flags.flag_f034_boss_cleared = true;
+  const first = clears === 1;
+  const drops = first
+    ? [["beastking-scale", 3], ["ancient-amber-resin", 2], ["cracked-hoof-shard", 2]]
+    : clears === 2
+      ? [["beastking-scale", 2], ["ancient-amber-resin", 1], ["cracked-hoof-shard", 1]]
+      : [["beastking-scale", 1], ["cracked-hoof-shard", 1]];
+  const lines = [];
+  for (const [id, n] of drops) {
+    const got = bagAdd(id, n);
+    lines.push(`${MATERIALS[id].name} ×${n}${got.pending ? `（${got.pending} 進待拾）` : ""}`);
+  }
+  let laLine = "";
+  if (!flags.flag_f034_la_claimed) {
+    flags.flag_f034_la_claimed = true;
+    inventory[LA_ITEM.id] = 1;
+    laLine = `・LA 獎勵《${LA_ITEM.name}》入手（背包裝備格，投擲機制後續批）`;
+  }
+  toast(`裂蹄加爾姆倒下（${route} 路線・第 ${clears} 次通關）！掉落：${lines.join("、")}${laLine}。光門已開啟，靠近按 E 離開。`, 9000);
+  setObjective("獸王已倒下。經光門離開巢穴，回哨站鎮向哈洛、米拉回報（主線結算批二）。");
+  if (!sfxBank.play("pickup", { gain: 0.6 })) sfx(880, 1568, 0.4, 0.05);
+  updateBossHud();
+  scheduleSave("Boss通關");
+}
+boss = buildBossLair(THREE, scene, {
+  player, ecology, flags, toast, floater: damageFloater,
+  colliders: town.colliders,
+  onPlayerDamage: (dmg, label) => onPlayerHit(dmg, { spec: { name: label } }),
+  onVictory: onBossVictory,
+  onRoute: route => { flags.flag_f034_boss_last_route = { drive: 1, rest: 2, assault: 3 }[route]; },
+  sfx: name => {
+    if (name === "whistle") { if (!sfxBank.play("confirm", { gain: 0.55 })) sfx(2093, 2637, 0.22, 0.05); }
+    else if (name === "roar") { if (!sfxBank.play("denied", { gain: 0.6 })) sfx(140, 60, 0.7, 0.08); }
+    else if (name === "stomp") { if (!sfxBank.play("hit", { gain: 0.65 })) sfx(90, 45, 0.3, 0.09); }
+    else if (name === "paw") sfx(300, 180, 0.2, 0.04);
+  }
+});
+
 
 /* 地面材質判定（腳步聲）：與地板分區同步——石板（廣場/環街/放射路/城門路至
    城外銜接段 r200）/木板（市場・工坊・秤重所棧道）/土路落葉（巷弄・獸道・
@@ -1804,6 +2841,303 @@ function surfaceAt(x, z) {
   }
   return "mud-leaf"; // 巷弄土路/街區夯土
 }
+
+
+/* ---------- 存檔核心：序列化／還原／自動存／選單管理 ---------- */
+function serializeSave() {
+  return {
+    version: SAVE_VERSION,
+    savedAt: Date.now(),
+    playerId,
+    player: {
+      // 窟內不存戰鬥位置：以岩門前為存檔落點（讀檔回門外，不卡偏移座標）
+      x: inCave ? LAIR_GATE.x : +player.pos.x.toFixed(2),
+      z: inCave ? LAIR_GATE.z - 9 : +player.pos.z.toFixed(2), yaw: player.yaw,
+      camYaw, camPitch, camDist, hp: Math.ceil(playerHp), weaponIdx,
+      objectiveStage, objectiveText: $("objective-text").textContent, gameMinutes
+    },
+    inventory: { ...inventory },
+    bag: { capacity: bag.capacity, pending: bag.pending.map(p => ({ ...p })) },
+    forge: forge ? forge.toJSON() : pendingForgeData,
+    ecology: { day: ecology.day, pop: { ...ecology.pop },
+      kills: { ...ecology.kills }, rest: { ...ecology.rest } },
+    flags: { ...flags },
+    settings: { quality: qualityMode, musicMuted: audio.muted,
+      sfxMuted: sfxBank.muted, reduceFlicker }
+  };
+}
+function saveNow(reason = "手動", opts = {}) {
+  return enqueueSaveOp(() => saveNowInner(reason, opts));
+}
+async function saveNowInner(reason = "手動", { force = false } = {}) {
+  if (inCave && boss && boss.fight && !force)
+    return { ok: false, reason: "Boss 戰中不存檔", silent: true };
+  if (SAVE_DISABLED) return { ok: false, reason: "存檔已停用" };
+  if (sharedReplaced) return { ok: false, reason: "存檔已被其他分頁換掉，請重新整理" };
+  if (saveInfo.state === "corrupt" && !force)
+    return { ok: false, reason: "共用存檔損壞，自動存檔已暫停（選單設定可匯出原文或全塔重新開始）" };
+  if (!started && !force) return { ok: false, reason: "尚未進場" };
+  if (autosavePausedAfterDelete && !force) return { ok: false, reason: "本層重置後自動存檔暫停" };
+  await sharedReady;
+  if (!sharedSave) return { ok: false, reason: saveInfo.reason || "共用存檔不可用" };
+  const data = serializeSave();
+  writeLocalPrefs(saveStorage, { playerId, settings: data.settings,
+    player: { x: data.player.x, z: data.player.z, yaw: data.player.yaw,
+      camYaw: data.player.camYaw, camPitch: data.player.camPitch, camDist: data.player.camDist } });
+  const r = await sharedSave.patch(data, sharedBaseline);
+  if (r.ok) {
+    sharedBaseline = snapshotLocal(data);
+    saveInfo = { state: "ok", data, persistent: r.persistent };
+    if (r.persistent === false) notice("共用存檔只存在本頁暫存——請至選單設定匯出備份", true);
+    renderSavePanel();
+  } else {
+    notice("存檔失敗：" + (r.reason || r.status), true);
+    renderSavePanel();
+  }
+  return { ...r, savedAt: Date.now(), trigger: reason };
+}
+function scheduleSave(reason = "自動") {
+  if (SAVE_DISABLED || !started || saveInfo.state === "corrupt" || sharedReplaced) return;
+  autosavePausedAfterDelete = false; // 關鍵事件代表新進度，恢復自動存
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => saveNow(reason), 800); // 關鍵事件 debounce 合併
+}
+function applySaveData(data) {
+  if (inCave) { inCave = false; if (boss) boss.exitCave(); setWorldVisible(true);
+    $("boss-hud").hidden = true; const wb = $("whistle-btn"); if (wb) wb.hidden = true; }
+  playerId = data.playerId;
+  $("player-id").textContent = playerId;
+  player.pos.set(data.player.x, 0, data.player.z);
+  resolveCollisions(player.pos, { x: data.player.x, z: data.player.z });
+  player.pos.y = groundHeightAt(player.pos.x, player.pos.z);
+  player.vy = 0; player.grounded = true; player.speed = 0;
+  player.yaw = data.player.yaw;
+  camYaw = data.player.camYaw; camPitch = data.player.camPitch; camDist = data.player.camDist;
+  setPlayerHp(data.player.hp);
+  objectiveStage = data.player.objectiveStage;
+  gameMinutes = data.player.gameMinutes;
+  for (const k of Object.keys(inventory)) delete inventory[k];
+  Object.assign(inventory, data.inventory);
+  for (const k of Object.keys(flags)) delete flags[k];
+  Object.assign(flags, data.flags);
+  ecology.day = data.ecology.day;
+  ecology.pop = { ...data.ecology.pop };
+  ecology.kills = { ...data.ecology.kills };
+  ecology.rest = { ...data.ecology.rest };
+  pendingForgeData = data.forge;
+  if (forge && pendingForgeData) {
+    try {
+      const r = forge.load(structuredClone(pendingForgeData));
+      if (!r || r.ok === false) notice("存檔防具還原失敗（鍛造模組版本不符），其餘照常", true);
+    } catch (e) { notice("存檔防具還原失敗，其餘照常：" + e.message, true); }
+    pendingForgeData = null;
+  }
+  applyBagData(data.bag); // 背包容量/待拾還原；舊存檔無 bag 時素材計數遷移不遺失
+  equipWeapon(data.player.weaponIdx, false);
+  if (field) {
+    field.setCubState(flags.flag_f034_cub_reported ? "shelter"
+      : flags.flag_f034_cub_saved ? "follow"
+      : flags.flag_f034_cub_left ? "left" : "waiting");
+    field.reset(); // 魔物回滿血/脫戰，生態指數以存檔為準
+  }
+  // 設定還原（畫質 URL 參數優先，不覆寫）
+  if (!paramQuality && qualityMode !== data.settings.quality) {
+    qualityMode = data.settings.quality;
+    $("quality").value = qualityMode;
+    applyQuality(qualityMode === "auto" ? "high" : qualityMode);
+  }
+  audio.setMuted(data.settings.musicMuted);
+  $("music-btn").textContent = audio.muted ? "♪ 配樂：關" : "♪ 配樂：開";
+  sfxBank.setMuted(data.settings.sfxMuted);
+  $("menu-sfx-btn").textContent = sfxBank.muted ? "🔇 音效：關" : "🔊 音效：開";
+  reduceFlicker = data.settings.reduceFlicker;
+  $("menu-flicker-btn").textContent = "減少閃爍：" + (reduceFlicker ? "開" : "自動");
+  if (sharedSky) sharedSky.setReduceFlicker(reduceFlicker ? true : "auto");
+  setObjective(data.player.objectiveText ||
+    (flags.flag_f034_cub_saved && !flags.flag_f034_cub_reported
+      ? "支線《幼獸》：把救下的幼獸帶回哨站鎮，交給凜・錄。"
+      : flags.flag_f034_hunting_license_issued
+        ? "已領獵照與驅獸哨。到告示板結算一次生態，或去聽聽米拉、塞西、圖克、凜的說法（C 區帳目異常）。"
+        : "前往獵場告示板，找哈洛・芬恩領取獵照與驅獸哨。"));
+  zoneState = null; frame._fieldZone = null; frame._zone = null;
+  syncEcologyUI();
+  if ($("menu-panel").classList.contains("open")) renderMenu();
+  renderSavePanel();
+}
+function loadSaveManual() { return enqueueSaveOp(loadSaveManualInner); }
+async function loadSaveManualInner() {
+  if (SAVE_DISABLED) { toast("存檔已停用"); return saveInfo; }
+  await sharedReady;
+  if (!sharedSave) { toast("共用存檔不可用：" + (saveInfo.reason || ""), 6000); return saveInfo; }
+  const r = await sharedSave.load();
+  if (r.status === "ok") {
+    const data = docToLocal(r.doc, { ...SAVE_DEFAULTS, playerId,
+      settings: serializeSave().settings });
+    applyLocalPrefs(data);
+    applySaveData(data);
+    sharedBaseline = snapshotLocal(serializeSave());
+    saveInfo = { state: "ok", data, persistent: r.persistent };
+    toast("已讀取共用存檔");
+    if (!sfxBank.play("confirm", { gain: 0.5 })) sfx(660, 990, 0.12, 0.04);
+  } else {
+    saveInfo = { state: "corrupt", reason: r.notice?.zh || r.reason || r.status };
+    toast("共用存檔無法使用：" + saveInfo.reason + "（未覆寫，可匯出原文）", 7000);
+  }
+  renderSavePanel();
+  return saveInfo;
+}
+function applyLocalPrefs(data) { // 位置/設定留本地；無本地鍵時用舊存檔位置
+  const prefs = readLocalPrefs(saveStorage);
+  const src = prefs?.player || (oldSaveInfo.state === "ok" ? oldSaveInfo.data.player : null);
+  if (src) Object.assign(data.player, { x: src.x, z: src.z, yaw: src.yaw,
+    camYaw: src.camYaw, camPitch: src.camPitch, camDist: src.camDist });
+  if (prefs?.settings) data.settings = prefs.settings;
+  else if (oldSaveInfo.state === "ok") data.settings = oldSaveInfo.data.settings;
+  return data;
+}
+function resetGameToDefaults() {
+  applySaveData({
+    version: SAVE_VERSION, savedAt: 0, playerId,
+    player: { x: 0, z: 14, yaw: Math.PI, camYaw: Math.PI, camPitch: 0.34, camDist: 9.5,
+      hp: PLAYER_MAX_HP, weaponIdx: 0, objectiveStage: 0, objectiveText: "", gameMinutes: 480 },
+    inventory: { ...inventory }, // 共用 Col/物品保留，只重本層進度
+    bag: { capacity: 20, pending: bag.pending.map(p => ({ ...p })) },
+    forge: emptyForgeData ? structuredClone(emptyForgeData) : null,
+    ecology: { day: 0, pop: { ...SAVE_DEFAULTS.ecology.pop },
+      kills: { ...SAVE_DEFAULTS.ecology.kills },
+      rest: { A: false, B: false, C: false, D: false, E: false } },
+    flags: {},
+    settings: { quality: paramQuality || "auto", musicMuted: false,
+      sfxMuted: false, reduceFlicker: false }
+  });
+  if (!emptyForgeData) pendingForgeData = null;
+}
+function renderSavePanel() {
+  const el = $("save-status"); if (!el) return;
+  const loadBtn = $("save-load-btn"), delBtn = $("save-delete-btn"),
+    nowBtn = $("save-now-btn"), expBtn = $("save-export-btn");
+  const usage = !SAVE_DISABLED && saveStorage ? storageUsage(saveStorage) : null;
+  const sizeLine = usage
+    ? `<br>本地鍵 ${usage.keyCount} 個・${formatBytes(usage.totalBytes)}` +
+      `（舊存檔保留備份不再寫入；位置/設定存本地鍵）` : "";
+  const cleanupLine = saveBootCleanup.removed.length
+    ? `<br>啟動時已清理本層舊暫存 key ${saveBootCleanup.removed.length} 個` +
+      `（釋放 ${formatBytes(saveBootCleanup.freedBytes)}）。` : "";
+  const oldLine = oldSaveInfo.state === "corrupt"
+    ? `<br><span class="bad">⚠ 舊本地存檔損壞（${escapeHtml(oldSaveInfo.reason)}），原文保留未刪、未遷移。</span>` : "";
+  if (saveInfo.state === "ok") {
+    const d = saveInfo.data;
+    el.innerHTML = `共用存檔（aincrad-save）：<b>${escapeHtml(d.playerId)}</b><br>` +
+      `HP ${Math.ceil(d.player.hp)}・Col ${(d.inventory.col || 0).toLocaleString()}・` +
+      `生態第 ${d.ecology.day} 天（C ${d.ecology.pop.C.toFixed(1)}）・` +
+      `獵照 ${d.flags.flag_f034_hunting_license_issued ? "已領" : "未領"}` +
+      (saveInfo.persistent === false ? `<br><span class="bad">⚠ 只存在本頁暫存，請匯出備份。</span>` : "") +
+      (sharedReplaced ? `<br><span class="bad">⚠ 存檔已被其他分頁換掉，本頁已停寫，請重新整理。</span>` : "") +
+      oldLine + sizeLine + cleanupLine;
+    loadBtn.disabled = false; delBtn.disabled = false; nowBtn.disabled = sharedReplaced;
+    if (expBtn) expBtn.disabled = false;
+    delBtn.textContent = "本層重置";
+  } else if (saveInfo.state === "corrupt") {
+    el.innerHTML = `<span class="bad">⚠ 共用存檔無法使用：${escapeHtml(saveInfo.reason)}</span><br>` +
+      "自動存檔已暫停，不會覆寫原文。可匯出原文救援，或全塔重新開始（清掉所有樓層進度）。" +
+      oldLine + sizeLine + cleanupLine;
+    loadBtn.disabled = false; delBtn.disabled = false; nowBtn.disabled = true;
+    if (expBtn) expBtn.disabled = false;
+    delBtn.textContent = "全塔重新開始";
+  } else {
+    el.textContent = saveInfo.reason || "共用存檔載入中…";
+    loadBtn.disabled = true; delBtn.disabled = true; nowBtn.disabled = true;
+    if (expBtn) expBtn.disabled = true;
+  }
+}
+$("save-now-btn").onclick = async () => {
+  const r = await saveNow("手動", { force: true });
+  toast(r.ok ? "已存入共用存檔" : "存檔失敗：" + r.reason);
+  if (r.ok && !sfxBank.play("confirm", { gain: 0.5 })) sfx(660, 990, 0.12, 0.04);
+};
+$("save-load-btn").onclick = () => loadSaveManual();
+$("save-export-btn").onclick = async () => {
+  await sharedReady;
+  if (!sharedSave) { toast("共用存檔不可用，無法匯出"); return; }
+  const r = await sharedSave.exportFile();
+  toast(r.ok ? (r.restorable ? "備份已匯出（可匯回）" : "已匯出原文（目前無法匯回，請保留原存檔）")
+    : "匯出失敗：" + (r.reason || ""), 6000);
+};
+$("save-delete-btn").onclick = async () => {
+  await sharedReady;
+  if (!sharedSave) { toast("共用存檔不可用"); return; }
+  if (saveInfo.state === "corrupt") {
+    if (!confirm("全塔重新開始會清掉所有樓層的共用進度（舊內容進隔離區）。確定？")) return;
+    const r = await sharedSave.replaceAll();
+    if (!r.ok) { toast("重新開始失敗：" + (r.reason || r.status)); return; }
+    location.reload(); return;
+  }
+  if (!confirm("本層重置：生態/任務/旗標/鍛造回初始。共用 Col、物品、待拾清單、Boss 通關與其他樓層進度保留。確定？")) return;
+  const r = await enqueueSaveOp(async () => {
+    // 重置前先在同一佇列強制存一次：剛領完待拾/賺到 Col 還沒自動存檔
+    // （800ms debounce，Boss 戰中更拉長到整場）就重置，重置後基準會把
+    // 畫面數字當已存、差額永遠不寫回，重讀即掉物/掉 Col
+    // （Cardinal-git 於 #1210 指出）。存檔失敗就不重置。
+    const saved = await saveNowInner("本層重置前", { force: true });
+    if (!saved.ok) return { ...saved,
+      reason: "重置前存檔失敗，已取消重置：" + (saved.reason || saved.status) };
+    // 待拾清單同一次寫入保留（容量回 20），與畫面狀態一致、重讀不遺失
+    const rr = await sharedSave.resetFloor(
+      { capacity: 20, pending: bag.pending.map(p => ({ ...p })) });
+    if (!rr.ok) return rr;
+    autosavePausedAfterDelete = true;
+    resetGameToDefaults();
+    sharedBaseline = snapshotLocal(serializeSave());
+    saveInfo = { state: "ok", data: serializeSave(), persistent: rr.persistent };
+    return rr;
+  });
+  if (!r.ok) { toast("重置失敗：" + (r.reason || r.status)); return; }
+  renderSavePanel();
+  toast("本層已重置（共用 Col/物品/待拾保留）");
+  if (!sfxBank.play("cancel", { gain: 0.5 })) sfx(520, 260, 0.16, 0.04);
+};
+// 自動存：間隔 15 秒＋離開頁面/切背景
+setInterval(() => { if (started) saveNow("自動（間隔）"); }, 15000);
+addEventListener("pagehide", () => { if (started) saveNow("離開頁面"); });
+addEventListener("beforeunload", () => { if (started) saveNow("離開頁面"); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && started) saveNow("切至背景");
+});
+// 共用存檔非同步載入（含舊檔 once 遷移）；進場 begin() 會等它完成
+sharedReady = (async () => {
+  if (SAVE_DISABLED) { renderSavePanel(); return saveInfo; }
+  try {
+    sharedSave = await createSharedSave({
+      oldData: oldSaveInfo.state === "ok" ? oldSaveInfo.data : null,
+      askRestart: async () => confirm(
+        "你曾全塔重新開始。要帶入第 34 層以前的本地進度（Col/素材/生態）嗎？"),
+      onNotice: msg => notice(msg, true),
+      onReplaced: () => { sharedReplaced = true;
+        notice("存檔已被其他分頁換掉，本頁已停寫，請重新整理。", true);
+        renderSavePanel(); }
+    });
+    const r = await sharedSave.load();
+    if (r.status === "ok") {
+      const data = docToLocal(r.doc, { ...SAVE_DEFAULTS, playerId: "PLAYER",
+        settings: { quality: "auto", musicMuted: false, sfxMuted: false, reduceFlicker: false } });
+      applyLocalPrefs(data);
+      applySaveData(data);
+      sharedBaseline = snapshotLocal(serializeSave());
+      saveInfo = { state: "ok", data, persistent: r.persistent };
+      saveLoadedAtBoot = true;
+      if (r.migrated) toast("舊存檔已遷移至共用存檔（Col/素材全額搬入，舊鍵保留備份）", 7000);
+    } else {
+      saveInfo = { state: "corrupt", reason: r.notice?.zh || r.reason || r.status };
+      notice("共用存檔無法使用，未覆寫：" + saveInfo.reason, true);
+    }
+  } catch (e) {
+    saveInfo = { state: "corrupt", reason: "共用存檔模組載入失敗：" + e.message };
+    notice(saveInfo.reason, true);
+  }
+  renderSavePanel();
+  return saveInfo;
+})();
+renderSavePanel();
 
 /* Shared Sky v0.3：JST 同步天空＋上層天幕投影＋夜間補光下限（保證可玩）
    preset inline（floor 34，天幕高由 dome-heights 表自動取 340m）；
@@ -1852,8 +3186,8 @@ async function initSharedSky() {
       import("../../shared/sky/sky-render.js")
     ]);
     skyClock = new AincradClock();
-    const hourParam = params.get("skyHour");
-    if (hourParam !== null) { skyClock.setHours(Number(hourParam)); skyClock.setSpeed(0); }
+    const skyHour = clampSkyHour(params.get("skyHour")); // H3: 非數字/NaN/Infinity 忽略，數值 wrap 0–24
+    if (params.get("skyHour") !== null && skyHour !== null) { skyClock.setHours(skyHour); skyClock.setSpeed(0); }
     loadSkyData().catch(() => {}); // 星表/蝕表/層高非同步補齊，不擋建天空
     sharedSky = new AincradSky({
       renderer, scene, camera, preset: SKY_PRESET_034,
@@ -1908,7 +3242,14 @@ document.addEventListener("click", e => {
 }, true);
 
 /* ---------- LINK START ---------- */
-async function begin(pid) {
+let beginPromise = null;
+function begin(pid) { // M8: 冪等——重複/併發呼叫回同一 promise，不重跑進場流程
+  if (beginPromise) return beginPromise;
+  beginPromise = beginOnce(pid).catch(e => { beginPromise = null; throw e; }); // 失敗才允許重試
+  return beginPromise;
+}
+async function beginOnce(pid) {
+  await sharedReady; // 共用存檔（含遷移）完成才進場，避免預設值覆寫
   started = true;
   playerId = (pid || "PLAYER").toUpperCase();
   $("start-overlay").style.display = "none";
@@ -1924,7 +3265,11 @@ async function begin(pid) {
   sfxBank.unlock(); sfxBank.preload();
   initSharedSky(); initForge();
   await audio.start();
-  toast("歡迎來到哨站鎮。告示板在廣場東北側，哈洛通常在那附近。", 5200);
+  if (saveLoadedAtBoot)
+    toast(`歡迎回來，${playerId}。已讀取共用存檔，生態第 ${ecology.day} 天。`, 5600);
+  else if (saveInfo.state === "corrupt")
+    toast("⚠ 共用存檔無法使用：" + saveInfo.reason + "。未覆寫，請至選單→設定匯出原文或全塔重新開始。", 7000);
+  else toast("歡迎來到哨站鎮。告示板在廣場東北側，哈洛通常在那附近。", 5200);
   // 首幀後延遲載入共用資產
   // 循序延遲載入：建築＋轉移門石拱先行，NPC 共用模型逐隻跟上，不平行搶頻寬
   town.loadGlbs({ skipGateArch: qualityMode === "low" })
@@ -1956,8 +3301,8 @@ window.__f034 = {
   get quality() { return qualityLevel; },
   get pipeline() { return !!pipeline; },
   get zone() { return zoneState ?? (Math.hypot(player.pos.x, player.pos.z) > FENCE_R + 4 ? "field" : "town"); },
-  player, ecology, flags, npcs, audio, town, npcModelStatus, loadNpcGlbs,
-  settle, interact, openDialog, begin, renderer, scene, camera, resolveCollisions,
+  player, ecology, flags, npcs, audio, town, npcModelStatus, loadNpcGlbs, validateGlbFigure,
+  settle, interact, openDialog, begin, renderer, scene, camera, resolveCollisions, updateNpcs,
   openMap, toggleMap, openMenu, toggleMenu, showMenuTab, drawWorldMap,
   attack, equipWeapon, openTeleport, teleportToSpot, WEAPONS, TELEPORT_SPOTS, dummies, jump,
   get weapon() { return WEAPONS[weaponIdx].id; },
@@ -1968,11 +3313,42 @@ window.__f034 = {
   sfxBank, openForge, craftArmor, buyMaterial, enhanceArmor, repairArmor,
   get sky() { return skyState; }, get forgeState() { return forgeState; },
   get skyNight() { return sharedSky?.lighting?.night ?? null; },
-  setSkyHour(h) { if (skyClock) { skyClock.setHours(h); skyClock.setSpeed(0); updateSharedSky(0.016, true); } },
+  setSkyHour(h) { const hh = clampSkyHour(h); if (skyClock && hh !== null) { skyClock.setHours(hh); skyClock.setSpeed(0); updateSharedSky(0.016, true); } },
   inventory, forgeGear, surfaceAt,
+  bag, bagSlotsUsed, bagRoomFor, bagAdd, bagClaimPending, bagDiscard, expandBag, applyBagData,
   get field() { return field; },
   get playerHp() { return playerHp; },
   setPlayerHp,
   get weaponState() { return { mode: weaponMode, blend: +weaponBlend.toFixed(3) }; },
-  openCubDialog, groundHeightAt
+  openCubDialog, groundHeightAt,
+  saveNow, loadSaveManual, serializeSave, renderSavePanel,
+  get saveUsage() { return saveStorage ? storageUsage(saveStorage) : null; },
+  get saveInfo() { return saveInfo; },
+  get saveLoadedAtBoot() { return saveLoadedAtBoot; },
+  get sharedReady() { return sharedReady; }, get sharedBaseline() { return sharedBaseline; },
+  get contextLost() { return contextLost; },
+  get contextLossCount() { return contextLossCount; },
+  get mapLabelStats() { return mapLabelStats; },
+  nearestInteract, nearestInteractHint, keyFeedback,
+  get boss() { return boss; }, get inCave() { return inCave; },
+  enterLair, exitLair, blowWhistle, updateBossHud, updateHpBars, get hpBarState() { return hpBarState; }
+};
+
+/* acceptance S22 驗收口（docs/shared/acceptance）：固定機位量 draw/tris/texture。
+   跟隨鏡頭每幀重設，必須提供 setView 瞬移角色＋鏡頭。 */
+window.__demo = {
+  renderer, scene, camera,
+  setView(view) {
+    const pos = view?.camera?.position, tgt = view?.camera?.target;
+    if (!pos || !tgt) return;
+    if (inCave) exitLair();
+    player.pos.set(tgt[0], groundHeightAt(tgt[0], tgt[2]), tgt[2]);
+    player.vy = 0; player.grounded = true;
+    const dx = pos[0] - tgt[0], dy = pos[1] - tgt[1], dz = pos[2] - tgt[2];
+    camDist = Math.max(3, Math.min(30, Math.hypot(dx, dz)));
+    camYaw = Math.atan2(-dx, -dz); // 鏡頭位 = 玩家 - (sin,cos)(camYaw)*dist
+    camPitch = Math.max(0.05, Math.min(1.2, Math.atan2(dy, Math.hypot(dx, dz))));
+    player.yaw = camYaw;
+    renderer.shadowMap.needsUpdate = true;
+  }
 };

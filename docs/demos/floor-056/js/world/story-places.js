@@ -83,6 +83,7 @@ function bench(x,z,ry){
   });
   kernel.pop();kernel.collideBox(x,z,.95,.28,ry,{y1:y+1.0,kind:"bench",los:false});
   kernel.supportBox(x,z,.9,.24,ry,y+.58,{kind:"bench"});
+  if(kernel.addFurniture)kernel.addFurniture("chair",x,y,z,ry,"木長凳",{seatY:.58});
 }
 
 function trough(x,z,ry){
@@ -174,7 +175,7 @@ function buildCouncil(){
   kernel.pop();
   kernel.collideBox(x,z,2.45,.92,-.08,{y1:y+1.05,kind:"counciltable"});
   bench(x-.4,z-1.75,.08);bench(x+.4,z+1.8,Math.PI+.08);
-  hangingSign(0.6,8.2,.35,1,.92);
+  hangingSign(0.6,12,.35,1,.92); // 北移避開出生點左前景
   kernel.crate(9.4,12.8,1,.4);kernel.barrel(10.3,11.6,.92);
 }
 
@@ -258,7 +259,10 @@ function buildFortressCamp(){
 }
 
 function gatekeeperStatue(x,z,ry,flip){
+  /* 2026-12-27 修復第 10 項：基座下沉+裙座台階，斜坡上不懸空 */
   const y=kernel.groundH(x,z)-.3;kernel.push(x,y,z,{ry:ry});
+  kernel.put("stone",kernel.RB(4.6,1.3,4.2,.1),0,-.55,.1,{uv:1.9}); // 裙座埋入斜坡
+  kernel.put("stone",kernel.RB(4.0,.65,3.6,.09),0,.02,.12,{uv:1.8});
   kernel.put("stone",kernel.RB(3.4,1.0,3.0,.12),0,.5,0,{uv:1.8});
   kernel.put("stone",kernel.RB(2.7,.55,2.4,.08),0,1.25,0,{uv:1.6});
   [-1,1].forEach(s=>{
@@ -318,9 +322,23 @@ function buildLabyrinth(){
   hangingSign(-25.5,-119,.12,2,1.05);
   // tower shell rising into the next floor
   kernel.put("stone",kernel.CYL(7.2,10.4,86,28),x,base+41,z,{uvx:10,uvy:14,uv:1});
-  {const g=kernel.rockGeo(91,24,.24,.42),o={sx:11.2,sy:7.2,sz:10.6,uv:2.6};
-   kernel.put("rock",g,x,base+3.2,z,o);
-   kernel.collideRock(g,x,base+3.2,z,o,{y0:base-2,y1:base+8.5,kind:"labyrinth",clipZ:.96,surfY:base-.2});}
+  /* 2026-12-27 修復第 10 項：塔基巨石後移+縮深，前緣退到封印門
+     之後（原 sz10.6 前緣 z=-125.4 穿插拱門/木門） */
+  {const g=kernel.rockGeo(91,24,.24,.42),o={sx:11.2,sy:8.4,sz:8.4,uv:2.6};
+   /* 巨石落地：中心下沉+拉高，石底埋入地形（原底緣在坡面側浮空） */
+   kernel.put("rock",g,x,base+2.1,z-4.6,o);
+   kernel.collideRock(g,x,base+2.1,z-4.6,o,{y0:base-2,y1:base+8.5,kind:"labyrinth",clipZ:.96,surfY:base-.2});}
+  /* 塔基裙石環：逐顆貼合 groundH 落地，封住塔身與坡面接縫 */
+  for(let i=0;i<14;i++){
+    const a=i/14*kernel.TAU+.22;
+    if(Math.abs(((a-Math.PI/2+Math.PI*3)%kernel.TAU)-Math.PI)<.42)continue; // 南門淨空
+    const px=x+Math.cos(a)*10.9,pz=z+Math.sin(a)*10.9,gy=kernel.groundH(px,pz);
+    const g=kernel.rockGeo(120+i*3.7,14,.4,.35);
+    const o={sx:kernel.rr(1.5,2.3),sy:kernel.rr(1.1,1.8),sz:kernel.rr(1.3,2.0),
+      ry:kernel.rr(0,3),uv:1.9};
+    kernel.put("rock",g,px,gy+o.sy*.18,pz,o);
+    kernel.collideRock(g,px,gy+o.sy*.18,pz,o,{y0:gy-1,y1:gy+o.sy*1.1,kind:"labyrinth"});
+  }
   for(let i=0;i<7;i++){
     const y=base+9+i*11.5,r=kernel.lerp(10.0,7.5,i/6);
     kernel.put("steel",kernel.TOR(r+.22,.34),x,y,z,{rx:Math.PI/2,uv:4});
@@ -330,9 +348,10 @@ function buildLabyrinth(){
   for(let i=0;i<8;i++){
     const a=i/8*kernel.TAU+.22;
     if(Math.abs(((a-Math.PI/2+Math.PI*3)%kernel.TAU)-Math.PI)<.34)continue;
-    kernel.put("stone",kernel.RB(1.25,18,3.2,.14),x+Math.cos(a)*9.6,base+8,z+Math.sin(a)*9.6,
+    /* 扶壁石板/鋼肋向下延伸埋入坡面（原底緣 base-1/base 在低側浮空） */
+    kernel.put("stone",kernel.RB(1.25,23,3.2,.14),x+Math.cos(a)*9.6,base+6.2,z+Math.sin(a)*9.6,
       {ry:-a+Math.PI/2,rz:Math.cos(a)*.08,rx:-Math.sin(a)*.08,uv:2});
-    kernel.put("steel",kernel.RB(.5,13,.5,.06),x+Math.cos(a)*10.7,base+6.5,z+Math.sin(a)*10.7,{ry:-a,uv:1.4});
+    kernel.put("steel",kernel.RB(.5,18,.5,.06),x+Math.cos(a)*10.7,base+4.2,z+Math.sin(a)*10.7,{ry:-a,uv:1.4});
   }
   for(let i=0;i<26;i++){
     const a=kernel.rr(0,kernel.TAU),y=base+13+i*2.7,r=kernel.lerp(9.7,7.5,i/25);

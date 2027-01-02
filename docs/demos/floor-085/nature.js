@@ -1,8 +1,10 @@
 // 地形、湖水、路線、森林、霧與湖岸燈花
 import * as T from '../floor-041/three.module.min.js';
-import { NODES, LAKE, RIDGE, ROUTE, WATER_LEVEL, FLOOR, heightAt, signedDist, routeDist, nearestNode, lanternSpots, rng, caveDist } from './data.js';
-import { merge, painted, glowTexture } from './kit.js';
+import { NODES, LAKE, RIDGE, ROUTE, WATER_LEVEL, FLOOR, heightAt, signedDist, routeDist, dirtShown, nearestNode, rng, caveDist } from './data.js';
+import { glowTexture } from './kit.js';
 import { tiled } from './static-batch.js';
+import { CAVE_BOX, CAVE_STEP, TERRAIN_AT, TERRAIN_STEP, terrainAt, vertexH } from './ground.js';
+import { openChannel } from './channel.js';
 
 const W = (x, y) => new T.Vector3(x, heightAt(x, y), -y);
 
@@ -10,36 +12,24 @@ const ZONE_TINT = {
   nidrat: '#7fb25a', shroud: '#4f7466', bounty: '#9a9c58', maze: '#6a8a52', lake: '#6fa86a', passage: '#7aa070', grotto: '#8a8a80', sluice: '#8a8a80', hall: '#8a8a80',
 };
 
-// 石窟谷道用細網格補丁，避免粗網格把谷底「蓋住」
 const smooth01 = (v) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
-export const CAVE_BOX = { x0: -238, x1: 126, y0: 1176, y1: 1512 };
 const inBox = (x, y, b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
 
-// 手機地形較粗：道具改貼網格實際表面（與 gridMesh 同原點、同對角線），避免坡上浮空或陷地
-const vH = (x, y) => (signedDist(x, y, LAKE) < 0 ? Math.min(heightAt(x, y), WATER_LEVEL - 0.9) : heightAt(x, y));
-function gridSurface(ox, oy, step, x, y) {
-  const i = Math.floor((x - ox) / step), j = Math.floor((y - oy) / step), x0 = ox + i * step, y0 = oy + j * step, u = (x - x0) / step, v = (y - y0) / step;
-  const ha = vH(x0, y0), hb = vH(x0 + step, y0), hd = vH(x0, y0 + step), he = vH(x0 + step, y0 + step);
-  return u + v <= 1 ? ha + u * (hb - ha) + v * (hd - ha) : he + (1 - u) * (hd - he) + (1 - v) * (hb - he);
-}
-export function surfaceAt(x, y) {
-  if (!globalThis.__f085LowSpec) return heightAt(x, y);
-  const B = CAVE_BOX; if (inBox(x, y, B)) return gridSurface(B.x0, B.y0, 8, x, y);
-  const R = FLOOR.radius + 20; return gridSurface(FLOOR.center.x - R, FLOOR.center.y - R, 24, x, y);
-}
+// 手機地形較粗：道具改貼網格實際表面（ground.js 的 terrainAt），避免坡上浮空或陷地
+export const surfaceAt = (x, y) => (globalThis.__f085LowSpec ? terrainAt(x, y) : heightAt(x, y));
 export function buildTerrain(lowSpec, mat) {
-  const step = lowSpec ? 24 : 14; // budget-by-scene R8：手機地形格距 20→24，流水迴廊壓到 42k 以下
+  const step = TERRAIN_STEP[lowSpec ? 'low' : 'high'];
   const R = FLOOR.radius + 20, cx = FLOOR.center.x, cy = FLOOR.center.y;
   const main = gridMesh(cx - R, cy - R, step, Math.ceil((2 * R) / step), Math.ceil((2 * R) / step), (x, y) => Math.hypot(x - cx, y - cy) <= R + step, CAVE_BOX);
-  const fs = lowSpec ? 8 : 4, B = CAVE_BOX;
-  const patch = gridMesh(B.x0, B.y0, fs, Math.round((B.x1 - B.x0) / fs), Math.round((B.y1 - B.y0) / fs), () => true, null);
+  const fs = CAVE_STEP[lowSpec ? 'low' : 'high'], B = CAVE_BOX;
+  const cut = [], patch = openChannel(gridMesh(B.x0, B.y0, fs, Math.round((B.x1 - B.x0) / fs), Math.round((B.y1 - B.y0) / fs), () => true, null), cut); // cut：機關房主槽的切口，槽壁照它接（places.js）
   // 手機：分塊讓鏡頭外的地形不畫；各塊共用頂點與法線，接縫與整片相同
   const m = lowSpec ? tiled(new T.Mesh(main, mat), 336, 'terrain-tile') : new T.Mesh(main, mat), pm = lowSpec ? tiled(new T.Mesh(patch, mat), 340, 'terrain-tile') : new T.Mesh(patch, mat);
   m.name = 'terrain'; pm.name = 'terrain-cave';
   patch.computeBoundingSphere(); pm.userData.sphere = patch.boundingSphere;
   m.children.unshift(pm); pm.parent = m; // children[0] 固定是石窟細網格
   m.receiveShadow = pm.receiveShadow = true;
-  m.userData = { step, origin: [cx - R, cy - R], fine: fs };
+  m.userData = { step, origin: [cx - R, cy - R], fine: fs, cut };
   return m;
 }
 
@@ -51,8 +41,7 @@ function gridMesh(ox, oy, step, nx, ny, keep, hole) {
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const x = ox + i * step, y = oy + j * step;
     if (!keep(x, y)) continue;
-    // 湖內頂點壓到水面下：粗網格內插會把淺灘抬出水面（白天看到一片沙地蓋住湖水）
-    const h = signedDist(x, y, LAKE) < 0 ? Math.min(heightAt(x, y), WATER_LEVEL - 0.9) : heightAt(x, y);
+    const h = vertexH(x, y);
     vid[j * (n + 1) + i] = pos.length / 3;
     pos.push(x, h, -y);
     const { node, dist } = nearestNode(x, y);
@@ -66,7 +55,7 @@ function gridMesh(ox, oy, step, nx, ny, keep, hole) {
     if (caveDist(x, y) < 12 && node.n >= 7) rock = 1;
     let sand = ld < 7 ? Math.min(1, (7 - ld) / 6) : 0;
     let flag = 0;
-    let dirt = Math.max(rt < 5 ? 0.9 * (1 - rt / 5) : 0, node.id === 'shroud' ? 0.95 * smooth01((1 - dist / 170) * 1.6) : node.id === 'maze' ? 0.3 : 0);
+    let dirt = Math.max(rt < 5 ? 0.9 * (1 - rt / 5) * dirtShown(x, y) : 0, node.id === 'shroud' ? 0.95 * smooth01((1 - dist / 170) * 1.6) : node.id === 'maze' ? 0.3 : 0);
     if (node.n >= 8 && dist < (node.id === 'hall' ? 33 : 21)) { flag = 1; rock = 0; }
     const sum = dirt + flag + sand + rock;
     if (sum > 1) { dirt /= sum; flag /= sum; sand /= sum; rock /= sum; }
@@ -97,6 +86,33 @@ function gridMesh(ox, oy, step, nx, ny, keep, hole) {
   return g;
 }
 
+/**
+ * 讓貼地的帶狀網格跟著地形摺：地形的摺線穿過三角面中間時，草地會凸出路面，或路面懸空；差超過 3 公分的三角面沿地形的格線與對角線切開。
+ * step 與 ox、oy 是地形網格的格距與原點；up 是離地高度。其餘屬性照比例內插，原來的頂點不動
+ */
+export function drape(geo, step, ox, oy, up = 0.08) {
+  const names = Object.keys(geo.attributes), at = names.map((k) => geo.attributes[k]), P = geo.attributes.position, n0 = P.count, extra = at.map(() => []), index = [], made = new Map(); let n = n0;
+  const LINES = [(x, y) => (x - ox) / step, (x, y) => (y - oy) / step, (x, y) => (x - ox + y - oy) / step]; // 直線、橫線、對角線：整數處就是摺線
+  const read = (i) => at.map((a, k) => Array.from({ length: a.itemSize }, (_, c) => (i < n0 ? a.getComponent(i, c) : extra[k][(i - n0) * a.itemSize + c])));
+  const pi = names.indexOf('position'), plan = (i) => { const v = read(i)[pi]; return [v[0], -v[2]]; };
+  const between = (i, j, t) => { const A = read(i), B = read(j), v = A.map((a, k) => a.map((x, c) => x + (B[k][c] - x) * t)), key = `${v[pi][0].toFixed(3)},${v[pi][2].toFixed(3)}`; // 相鄰的面共用切點
+    if (!made.has(key)) { v[pi][1] = terrainAt(v[pi][0], -v[pi][2]) + up; v.forEach((a, k) => extra[k].push(...a)); made.set(key, n++); } return made.get(key); };
+  const flat = (tri) => { const v = tri.map((i) => read(i)[pi]); for (let i = 0; i <= 6; i++) for (let j = 0; i + j <= 6; j++) { const w = [i / 6, j / 6, 1 - (i + j) / 6], [x, y, z] = [0, 1, 2].map((c) => w[0] * v[0][c] + w[1] * v[1][c] + w[2] * v[2][c]); if (Math.abs(y - up - terrainAt(x, -z)) > 0.03) return false; } return true; };
+  const area = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  for (let t = 0; t < geo.index.count; t += 3) {
+    const tri = [0, 1, 2].map((k) => geo.index.getX(t + k)); if (flat(tri)) { index.push(...tri); continue; }
+    let polys = [tri];
+    for (const line of LINES) { const d = tri.map((i) => line(...plan(i)));
+      for (let c = Math.ceil(Math.min(...d)); c <= Math.max(...d); c++) polys = polys.flatMap((poly) => { const e = poly.map((i) => { const q = line(...plan(i)) - c; return Math.abs(q) < 1e-4 ? 0 : q; }), lo = [], hi = [];
+        poly.forEach((i, k) => { const m = (k + 1) % poly.length; if (e[k] <= 0) lo.push(i); if (e[k] >= 0) hi.push(i); if (e[k] * e[m] < 0) { const q = between(i, poly[m], e[k] / (e[k] - e[m])); lo.push(q); hi.push(q); } });
+        return [lo, hi].filter((q) => q.length > 2); }); }
+    for (const q of polys) for (let k = 1; k + 1 < q.length; k++) if (area(plan(q[0]), plan(q[k]), plan(q[k + 1])) > 1e-4) index.push(q[0], q[k], q[k + 1]);
+  }
+  const g = new T.BufferGeometry();
+  names.forEach((k, i) => g.setAttribute(k, new T.Float32BufferAttribute([...at[i].array, ...extra[i]], at[i].itemSize)));
+  g.setIndex(index); return g;
+}
+
 // 路面：沿 ROUTE 的帶狀網格，貼地；泥土貼圖（石窟段石板），兩側邊緣透明漸隱
 export function buildRoute(ground, lowSpec) {
   const pos = [], col = [], uv = [], idx = [];
@@ -107,7 +123,7 @@ export function buildRoute(ground, lowSpec) {
     for (let s = 0; s < k; s++) pts.push({ x: a.x + (b.x - a.x) * s / k, y: a.y + (b.y - a.y) * s / k });
   }
   pts.push(ROUTE[ROUTE.length - 1]);
-  const keep = pts.filter((p) => Math.hypot(p.x, p.y) > 21);
+  const keep = pts.filter((p) => Math.hypot(p.x, p.y) > 21), k = lowSpec ? 'low' : 'high';
   const meshes = [];
   for (const cave of [false, true]) {
     const P = keep.filter((p) => (p.y > 1200) === cave);
@@ -115,22 +131,25 @@ export function buildRoute(ground, lowSpec) {
     for (let i = 0; i < P.length; i++) {
       const p = P[i], q = P[Math.min(i + 1, P.length - 1)], o = P[Math.max(i - 1, 0)];
       let dx = q.x - o.x, dy = q.y - o.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      const shown = cave ? 1 : dirtShown(p.x, p.y); // 流水迴廊橋旁不畫土路，整段不畫的不留三角面
       const w = cave ? 3.4 : 2.4 + Math.sin(i * 0.37) * 0.3;
       for (const [o2, al] of (cave ? [[-w - 1.4, 0], [-w, 1], [w, 1], [w + 1.4, 0]] : [[-w - 2.2, 0], [-w + 0.4, 1], [w - 0.4, 1], [w + 2.2, 0]])) {
         const x = p.x - dy * o2, y = p.y + dx * o2;
-        pos.push(x, heightAt(x, y) + 0.08, -y);
+        pos.push(x, terrainAt(x, y) + 0.08, -y); // 貼著畫出來的地形
         uv.push(x / (cave ? 2.6 : 5), y / (cave ? 2.6 : 5));
-        col.push(1, cave ? 1 : 0.5 + o2 / 10, 1, al * (cave ? 1 : 0.95)); // R15：G 存橫向位移（-5..5 m），shader 用來畫車轍後還原
+        col.push(1, cave ? 1 : 0.5 + o2 / 10, 1, al * (cave ? 1 : 0.95) * shown); // R15：G 存橫向位移（-5..5 m），shader 用來畫車轍後還原
       }
-      if (i < P.length - 1 && Math.hypot(P[i + 1].x - p.x, P[i + 1].y - p.y) < 6) for (let s = 0; s < 3; s++) { const k = i * 4 + s; idx.push(k, k + 4, k + 1, k + 1, k + 4, k + 5); }
+      if (i < P.length - 1 && Math.hypot(P[i + 1].x - p.x, P[i + 1].y - p.y) < 6 && (shown || (!cave && dirtShown(P[i + 1].x, P[i + 1].y)))) for (let s = 0; s < 3; s++) { const k = i * 4 + s; idx.push(k, k + 4, k + 1, k + 1, k + 4, k + 5); }
     }
-    const g = new T.BufferGeometry();
+    let g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(col, 4));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
+    // 土路的北端進了石窟的細網格，兩種格線都要切
+    g = cave ? drape(g, CAVE_STEP[k], CAVE_BOX.x0, CAVE_BOX.y0) : drape(drape(g, TERRAIN_STEP[k], ...TERRAIN_AT), CAVE_STEP[k], CAVE_BOX.x0, CAVE_BOX.y0);
     g.computeVertexNormals();
-    const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: cave ? ground.flagstone : ground.dirt, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const m = new T.Mesh(cave ? openChannel(g) : g, new T.MeshLambertMaterial({ map: cave ? ground.flagstone : ground.dirt, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     if (cave) m.material.onBeforeCompile = (sh) => {
       // 目標卡 12-grotto-gate R5：石窟路面壓暗、縫線加深、近石階濕斑
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -213,68 +232,6 @@ export function buildMist(scene) {
   group.name = 'mist';
   scene.add(group);
   return { group, mat, lakeMat: lm };
-}
-
-// 燈花：鐘形花＋細莖，InstancedMesh 自發光；外加點狀光暈
-export function buildLanternFlowers(scene, lowSpec) {
-  const stem = painted(new T.CylinderGeometry(0.5, 0.5, 1, 3, 1, true).scale(0.05, 0.9, 0.05).translate(0, 0.45, 0), '#3b6a4a');
-  const bell = painted(new T.ConeGeometry(0.26, 0.4, 6, 1, true).rotateX(Math.PI).translate(0, 0.86, 0.08), '#ffffff');
-  const geo = merge([stem, bell]);
-  // 目標卡 lake-night P0：燈花依疏密分簇（低頻雜訊門檻），簇間留出通往水邊的空隙
-  const clump = (x, y) => Math.sin(x * 0.11 + Math.sin(y * 0.07) * 1.6) * Math.cos(y * 0.09 - Math.sin(x * 0.05) * 1.3);
-  const spots = lanternSpots(lowSpec ? 300 : 1100).filter((p) => clump(p.x, p.y) > -0.25).slice(0, lowSpec ? 230 : 900);
-  // 霧林道路旁的藍花
-  const r = rng(77);
-  for (let i = 0; i < (lowSpec ? 70 : 140); i++) {
-    const k = Math.floor(r() * 22) + 14; const p = ROUTE[k];
-    if (!p) continue;
-    const a = r() * Math.PI * 2, d = 3.5 + r() * 4;
-    spots.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, hue: 0.1 + r() * 0.3 });
-  }
-  const mat = new T.MeshBasicMaterial({ vertexColors: true });
-  const im = new T.InstancedMesh(geo, mat, spots.length);
-  const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = new T.Vector3(), v = new T.Vector3(), c = new T.Color();
-  const cyan = new T.Color('#2fc4ff'), violet = new T.Color('#9060ff');
-  const hp = new Float32Array(spots.length * 3), hc = new Float32Array(spots.length * 3);
-  spots.forEach((p, i) => {
-    const h = Math.max(heightAt(p.x, p.y), WATER_LEVEL);
-    const sc = 0.8 + (i % 7) * 0.12;
-    m4.compose(v.set(p.x, h, -p.y), q.setFromEuler(e.set((i % 5) * 0.05, i * 2.4, (i % 3) * 0.06)), s.set(sc, sc, sc));
-    im.setMatrixAt(i, m4);
-    c.copy(cyan).lerp(violet, p.hue);
-    im.setColorAt(i, c);
-    hp.set([p.x, h + 0.82 * sc, -p.y], i * 3);
-    hc.set([c.r, c.g, c.b], i * 3);
-  });
-  im.computeBoundingSphere();
-  im.name = 'lantern-flowers';
-  scene.add(im);
-  const pg = new T.BufferGeometry();
-  pg.setAttribute('position', new T.BufferAttribute(hp, 3));
-  pg.setAttribute('color', new T.BufferAttribute(hc, 3));
-  const pm = new T.PointsMaterial({ size: 1.6, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0.25, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true });
-  const halos = new T.Points(pg, pm);
-  halos.name = 'lantern-halos';
-  scene.add(halos);
-  // 水面倒影：離水 6 公尺內的燈花，以水面為鏡像放一顆拉長的淡光點（只在夜晚顯示）
-  const rp = [], rc = [];
-  spots.forEach((p, i) => {
-    if (signedDist(p.x, p.y, LAKE) > 6) return;
-    const y = hp[i * 3 + 1];
-    // P1：倒影沿水面縱向排成一串，越遠越淡
-    for (let k = 1; k <= 5; k++) { const f = 1 - k * 0.15; rp.push(hp[i * 3], 2 * WATER_LEVEL - y + 0.45 * k, hp[i * 3 + 2]); rc.push(hc[i * 3] * f, hc[i * 3 + 1] * f, hc[i * 3 + 2] * f); }
-  });
-  const rg = new T.BufferGeometry();
-  rg.setAttribute('position', new T.Float32BufferAttribute(rp.map((v, i) => (i % 3 === 1 ? Math.max(v, WATER_LEVEL - 2.5) : v)), 3));
-  rg.setAttribute('color', new T.Float32BufferAttribute(rc, 3));
-  const rm = new T.PointsMaterial({ size: 1.4, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
-  // P1：用水波相位打散亮度（點大小隨時間與位置起伏）
-  rm.userData.t = { value: 0 };
-  rm.onBeforeCompile = (sh) => { sh.uniforms.uT = rm.userData.t; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('gl_PointSize = size;', 'gl_PointSize = size * (0.55 + 0.45 * sin(uT * 1.8 + position.x * 0.9 + position.z * 0.7 + position.y * 5.0));'); };
-  const reflect = new T.Points(rg, rm);
-  reflect.name = 'lantern-reflections'; reflect.renderOrder = 2;
-  scene.add(reflect);
-  return { mesh: im, halos, reflect, count: spots.length, spots };
 }
 
 export { W };

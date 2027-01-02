@@ -3,6 +3,8 @@
 import { openSave, localStorageAdapter } from '../../shared/aincrad-save/save.js';
 
 export const FLOOR = 15;
+/** The claim that stands for this floor's starting money, when the arena handed it out. */
+export const START_CLAIM = 'start.money';
 const DEV_KEY = 'floor-015:dev:save';
 export const devMode = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
 
@@ -11,9 +13,10 @@ let doc = null; // last content read or written, for the synchronous readers
 let status = 'closed';
 let tail = Promise.resolve();
 let waiting = null; // a world snapshot that has not started writing yet
+let frozen = false; // the whole save was swapped (here or in another tab): what this page holds is old and must not be written
 
-/** Opens the save and reads it once. `onNotice({zh, en}, status)` is called when progress cannot be kept or read. */
-export async function openProgress({ onNotice, waitMs = 5000, trialFrom = {}, ...options } = {}) {
+/** Opens the save and reads it once. When another tab starts over or imports a save, this page stops writing and reloads. `onNotice({zh, en}, status)` is called when progress cannot be kept or read. */
+export async function openProgress({ onNotice, waitMs = 5000, trialFrom = {}, reload = () => location.reload(), ...options } = {}) {
   const tell = (notice, why) => { try { onNotice?.(notice, why); } catch { /* the notice must not stop the game */ } };
   if (save) return { status, doc };
   if (devMode && !options.adapter) {
@@ -27,7 +30,8 @@ export async function openProgress({ onNotice, waitMs = 5000, trialFrom = {}, ..
     } catch { /* no copy: the trial starts fresh */ }
     options = { adapter: localStorageAdapter(sessionStorage, DEV_KEY), legacy: null, mirror: false, channel: null, ...options };
   }
-  save = openSave({ floor: FLOOR, dev: false, onStorageIssue: ({ notice }) => tell(notice, 'storage'), ...options });
+  const onReplaced = ({ notice }) => { frozen = true; tell(notice, 'replaced'); reload(); };
+  save = openSave({ floor: FLOOR, dev: false, onReplaced, onStorageIssue: ({ notice }) => tell(notice, 'storage'), ...options });
   const first = await within(save.load(), waitMs);
   // 'slow' and 'legacy-unreadable' may still hide real progress, so nothing is written this time.
   status = !first ? 'slow' : first.reason === 'legacy-unreadable' ? first.reason : first.status;
@@ -54,6 +58,7 @@ export const progressStatus = () => status;
 /** Runs `fn(writer)` in one transaction on the newest save. Resolves to the module's result; never rejects. */
 export function patchProgress(fn) {
   const run = tail.then(async () => {
+    if (frozen) return { ok: false, status: 'rejected', reason: 'replaced' };
     // Content we could not read is never written over.
     if (!save || (status !== 'ok' && status !== 'empty' && status !== 'unavailable')) return { ok: false, status };
     const result = await save.patch(fn);
@@ -70,19 +75,37 @@ export function patchLatest(fn, done) {
   const turn = waiting = { fn, done, run: null };
   turn.run = patchProgress((w) => { waiting = null; return turn.fn(w); }).then((r) => {
     if (waiting === turn) waiting = null;
-    if (r.ok) turn.done?.();
+    if (r.ok) turn.done?.(r);
     return r;
   });
   return turn.run;
 }
 
+/** No floor has paid this player yet, so a floor may hand out its starting money. A placeholder character alone does not prove that. */
+export const unpaid = (d) => d.save_meta?.placeholder_player === true && !d.player.col && !d.player.exp;
+
 /** Resolves once everything asked for so far is written, or after `ms`. Await it before leaving the page. */
 export const progressSettled = (ms = 1500) => within(tail, ms);
 
 export const exportProgress = () => (save ? save.exportFile() : Promise.resolve({ ok: false, reason: 'closed' }));
-/** Both replace the whole save (the old one goes to the module's quarantine): ask the player first. */
-export const importProgress = (file) => save.importFile(file, { confirmed: true });
-export const restartProgress = () => save.replace(null, { confirmed: true });
+/** Both replace the whole save (the old one goes to the module's quarantine): ask the player first, and reload the page after success. */
+export const importProgress = (file) => swap(() => save.importFile(file, { confirmed: true }));
+export const restartProgress = () => swap(() => save.replace(null, { confirmed: true }));
+/** Nothing may be written from the start of a swap until the reload, or leaving the page would put the old progress back. */
+async function swap(run) {
+  if (!save) return { ok: false, reason: 'closed' };
+  await tail;
+  const was = frozen;
+  frozen = true;
+  let done = false;
+  try {
+    // Kept in memory only, the new save would be gone after the reload: say so and leave this page's progress alone
+    if (!(await save.storageStatus()).persistent) return { ok: false, status: 'unavailable', reason: 'memory' };
+    const r = await run();
+    done = !!r?.ok && r.persistent !== false;
+    return r?.ok && !done ? { ...r, ok: false, reason: 'memory' } : r;
+  } finally { if (!done) frozen = was; }
+}
 
 export function floorQuery(lang) {
   const params = new URLSearchParams();

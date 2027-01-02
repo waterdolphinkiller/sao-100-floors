@@ -1,12 +1,15 @@
 // 她的劍落下的那一刻：打得到誰、對方是閃開、格擋、彈反還是被打中，各自怎麼結算。
 import * as ART from './arts.mjs';
 import { CFG, SAFE, SHADE } from './config.mjs';
-import { say, dist, toward, target, wrap, rad, tempo, alone, boost, shove, note, bounds, set } from './base.mjs';
+import { say, dist, toward, target, wrap, rad, tempo, alone, boost, greed, atMost, shove, note, bounds, set } from './base.mjs';
 import { party, awake, statsOf, haunted, haunt } from './crew.mjs';
-import { read, burst } from './captain.mjs';
+import { read } from './choose.mjs';
+import { burst } from './rings.mjs';
 import { burden } from '../../core/oath.mjs';
-import { fall, bind } from './harm.mjs';
+import { fall, bind } from './fallen.mjs';
 import { FIXED } from './player.mjs';
+import { openCue } from './relay.mjs';
+import { brunt } from './raid.mjs';
 
 const { sin, cos, PI, abs, min, max } = Math;
 
@@ -98,9 +101,11 @@ export function strike(g) {
     one = k === 'embrace';
   let parried = false,
     caught = false,
-    soft = 1;
+    soft = 1,
+    got = 'avoid';
   b.guarded = b.answered = b.met = false;
-  for (const a of one ? [tgt, ...party(g).filter(q => q !== tgt)] : party(g)) {
+  const all = tgt === g.wall ? [...party(g), tgt] : party(g);
+  for (const a of one ? [tgt, ...all.filter(q => q !== tgt)] : all) {
     // 花眠之擁一次只纏一個人，原本的目標優先：兩人都被纏住就沒人能救
     if (!awake(a)) continue;
     const me = a.who === 'player',
@@ -121,6 +126,7 @@ export function strike(g) {
                 : 'guard'
               : a.plan || 'guard';
     if (one && caught && r === 'hit') r = 'dodge';
+    if (a === tgt) got = r;
     if (one && r === 'hit') caught = true;
     if (me && (hit || a === tgt)) {
       const s = g.stats.moves[ART.nameOf(k)];
@@ -130,7 +136,14 @@ export function strike(g) {
       read(g, r, k);
       if (k === 'petal') {
         const d = a.dodge && a.dodge.at >= b.teleAt ? a.dodge : null;
-        g.stats.petals.push({ k: b.petal.k, dir: d?.dir || null, rt: d ? d.at - b.teleAt : null, r });
+        // was、at：這時在做什麼、從她起手後第幾秒開始做的（負數是起手之前），用來分辨是來不及還是沒看到
+        g.stats.petals.push({
+          k: b.petal.k,
+          dir: d?.dir || null,
+          rt: d ? d.at - b.teleAt : null,
+          r,
+          was: a.state, at: g.time - a.t - b.teleAt,
+        });
       }
     }
     if (r === 'avoid' || r === 'dodge') {
@@ -152,9 +165,11 @@ export function strike(g) {
         if (m.then) a.flow = g.time + 1;
       }
       note(g, 'parry', { who: a.who, x: a.x, z: a.z, move: k, lone });
+      if (!me) openCue(g, a);
       continue;
     }
-    const real = (me ? burden(g, dmg) * soft : dmg) * (r === 'guard' ? (k === 'wing' ? 0.3 : m.guard) : 1);
+    const full = (me ? burden(g, dmg) * soft : dmg) * (r === 'guard' ? (k === 'wing' ? 0.3 : m.guard) : greed(a)),
+      real = me ? min(full, atMost(g, a)) : full;
     a.hp -= real;
     if (me && r === 'guard') b.guarded = true;
     // 她的目標擋住了這一劍：劍會彈回去（core/rebound.mjs），只給畫面用
@@ -193,6 +208,7 @@ export function strike(g) {
     if (a.hp <= 0) fall(g, a);
     else if (k === 'embrace') bind(g, a);
   }
+  brunt(g, k, got);
   // 往前踏：橫斬停在原距離，其餘追到目標面前
   const d = dist(b, tgt),
     step =

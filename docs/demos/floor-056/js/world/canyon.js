@@ -46,7 +46,9 @@ function buildCanyon(){
       {sx:kernel.rr(2.6,3.6),sy:kernel.rr(1.7,2.5),sz:kernel.rr(2.4,3.2),ry:kernel.rr(0,3),uv:2})}
   // fallen slabs, scree, dead pines, an old ribcage
   for(let i=0;i<34;i++){const x=kernel.rr(-125,-38),zc=4+7*Math.sin((x+40)*.018);
-    const z=zc+(kernel.rng()>.5?1:-1)*kernel.rr(5.5,12),gy=kernel.groundH(x,z);
+    /* 2026-12-27 修復第 4 項：村口通道淨空——西門外 x>-56 段落石
+       推到距路心 10.5m 外，入口留清楚通道（原 5.5m 巨石擋門） */
+    const z=zc+(kernel.rng()>.5?1:-1)*(x>-56?kernel.rr(10.5,14):kernel.rr(5.5,12)),gy=kernel.groundH(x,z);
     const sx=kernel.rr(.7,2.4),sy=kernel.rr(.5,1.6),sz=kernel.rr(.7,2),ry=kernel.rr(0,3),cy=gy+kernel.rr(.2,.8);
     const g=kernel.rockGeo(i*4.1,12,.48,.3),o={sx:sx,sy:sy,sz:sz,ry:ry,rz:(kernel.rng()-.5)*.4,uv:1.8};
     kernel.put("rock",g,x,cy,z,o);
@@ -78,6 +80,11 @@ function buildCanyon(){
     const r=kernel.rr(50,66),x=Math.cos(a)*r,z=Math.sin(a)*r,h=kernel.rr(7,15),gy=kernel.groundH(x,z);
     const sx=kernel.rr(7,12),sz=kernel.rr(6,10),ry=kernel.rr(0,3);
     if(Math.hypot(x-47,z-10)<17||Math.hypot(x-kernel.TREE.x,z-kernel.TREE.z)<20)continue;
+    /* 2026-12-29b 建築擴大後 crag 不壓 footprint：驛站中心距離與岩屋後段 */
+    if(Math.hypot(x-43,z-27)<22)continue;
+    if((kernel.HOUSES||[]).some(hs=>{const c=Math.cos(hs[2]),s=Math.sin(hs[2]),
+      dx=x-hs[0],dz=z-hs[1],lx=dx*c-dz*s,lz=dx*s+dz*c;
+      return Math.abs(lx)<(hs[3]+1.05)/2+7&&lz<3&&lz>-21.2;}))continue;
     const g=kernel.rockGeo(i*6.1+3,20,.42,.38),o=Object.assign({sx:sx,sy:h*.68,sz:sz,ry:ry},kernel.wallUV(Math.PI*(sx+sz),h*1.36,5.2));
     kernel.put("rock",g,x,gy+h*.26,z,o);
     kernel.collideRock(g,x,gy+h*.26,z,o,{y0:gy-2,y1:gy+h,kind:"crag"})}

@@ -92,6 +92,8 @@
               "name_en": { "type": "string" },
               "indestructible": { "type": "boolean", "description": "true = has no durability and never breaks. Does not by itself stop the item from being used up, sold, dropped or crafted." },
               "key_item": { "type": "boolean", "description": "true = quest keepsake that cannot be sold, dropped or consumed by crafting: either an equippable story item created by the shared module (with a category), or older data. Older entries marked true without a category are shown in the Key tab. Keepsakes that cannot be equipped live in top-level key_items[]. false = explicitly an ordinary item." },
+              "uid": { "description": "Random id of one piece of gear, written by the shared module: a non-blank string of 1-80 characters, unique within a save, only on entries with qty 1 and category equipment. Opaque; do not parse it. Not validated here, so older saves that already use this name still open; importing a file whose gear has repeated or invalid ids is refused." },
+              "durability_max": { "description": "Current durability cap of this item, including what repairs have taken off: an integer of at least 1, not below durability. Missing = unknown; never guessed from durability. Not validated for now, so older saves that already use this name still open." },
               "from_floor": { "description": "Floor that gave the item; written by the shared module on equippable story items. Not validated for now, so older saves that already use this name still open." },
               "obtained_at_iso": { "description": "ISO 8601 time the item was obtained; written by the shared module on equippable story items. Not validated for now, so older saves that already use this name still open." }
             }
@@ -129,6 +131,12 @@
         }
       }
     },
+    "reward_claims": {
+      "type": "object",
+      "description": "One-time rewards the player has already received, by floor tag (w.claimReward in the shared module). Written together with the reward itself. Belongs to this playthrough: cleared when the player restarts everything. Not for daily or repeatable rewards. No limit on how many a floor may record.",
+      "patternProperties": { "^f[0-9]{3}$": { "type": "array", "items": { "type": "string", "minLength": 1 } } },
+      "additionalProperties": false
+    },
     "save_meta": {
       "type": "object",
       "description": "Bookkeeping written by the shared module.",
@@ -137,7 +145,15 @@
         "created_by": { "type": "string", "pattern": "^f[0-9]{3}$" },
         "written_by": { "type": "string", "pattern": "^f[0-9]{3}$" },
         "placeholder_player": { "type": "boolean", "description": "true = the player block still holds defaults from a floor without a level system; a floor with one may overwrite it." },
+        "placeholder_handle": { "type": "boolean", "description": "true = player.handle is a default because the player's name could not be read. The shared module fills it in on a later write; absent once the name is known." },
         "migrated_from": { "type": "string" },
+        "moved_old": {
+          "type": "object",
+          "description": "Old per-floor progress already moved into this save (w.once), by floor tag. Kept when the player restarts everything.",
+          "patternProperties": { "^f[0-9]{3}$": { "type": "array", "items": { "type": "string", "minLength": 1 } } },
+          "additionalProperties": false
+        },
+        "restarted_at": { "type": "string", "description": "When the player restarted everything, or last imported a save that had been restarted. Floors that have not moved their old progress must ask before doing so; the answer only counts while this value is unchanged." },
         "save_id": { "type": "string", "description": "Random id of the main save this text belongs to, written by the shared module. Never taken over from an imported file or from sao_save_state." },
         "digest": { "type": "string", "description": "Checksum of this save without this field, written by the shared module. A mismatch means another writer changed the content." },
         "legacy_digest": { "type": "string", "description": "Checksum of the sao_save_state text this save has already dealt with (merged or quarantined). Travels with copies, so it is a hint, not proof that this browser holds that text." },

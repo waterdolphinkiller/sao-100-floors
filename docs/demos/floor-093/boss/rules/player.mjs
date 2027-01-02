@@ -5,10 +5,14 @@ import { awake, tanker, partner, held, canUse, crew, startUse, stepBrew, stepUse
 import { CFG } from './config.mjs';
 import { say, set, dist, toward, bounds, go, push, pivot, wrap } from './base.mjs';
 import { keeps } from '../../core/oath.mjs';
-import { opened, ringLive } from './captain.mjs';
+import { opened, usable } from './choose.mjs';
+import { ringLive } from './rings.mjs';
 import { swing, sweep, NORMAL } from './harm.mjs';
 import { aidOf, needs, rescueOf, runFor, saving, stepSeek } from './seek.mjs';
 import { mark, moved } from '../../core/seek.mjs';
+import { floating } from './airborne.mjs';
+import { dueArt, spent } from './last-arts.mjs';
+import { cueing, handIn, handOut, rush } from './relay.mjs';
 export { aidOf, rescueOf, saving };
 
 const { max, min, hypot, sin, cos, PI } = Math;
@@ -16,14 +20,16 @@ const { max, min, hypot, sin, cos, PI } = Math;
 export const FIXED = ['intro', 'pause', ...SCENES],
   open12 = b => b.state === 'finale' && b.fin.phase === 'gap' && b.fin.n < 12; // 批次 2：十三劍的空檔可以換人。開場、換血條：她停在原地，不能 Switch。主根浮起時可以（boss.md §4），倒數照走
 export const canSwitch = g =>
-  !g.over &&
-  (open12(g.boss) || !FIXED.includes(g.boss.state)) &&
-  g.boss.state !== 'claim' && // 她舉手要單挑：換人會打斷她，隊友就不會被帶走
-  awake(g.player) &&
-  !tanker(g) &&
-  g.cooldown <= 0 &&
-  !!partner(g) &&
-  (g.switchT > 0 || open12(g.boss) || ['dim', 'root'].includes(g.boss.state) || skillDone(g.player));
+  cueing(g) || // 隊友剛彈開她：可以接回來
+  (!g.over &&
+    (open12(g.boss) || !FIXED.includes(g.boss.state)) &&
+    g.boss.state !== 'art' && // 連擊中不能換人
+    g.boss.state !== 'claim' && // 她舉手要單挑：換人會打斷她，隊友就不會被帶走
+    awake(g.player) &&
+    !tanker(g) &&
+    g.cooldown <= 0 &&
+    !!partner(g) &&
+    (g.switchT > 0 || open12(g.boss) || ['dim', 'root'].includes(g.boss.state) || skillDone(g.player)));
 export const skillDone = p => p.state === 'skill' && p.landed > 0 && p.hitN === CFG.skills[p.skill].hits.length; // 劍技打完的硬直：規範寫明這時喊 Switch
 
 /* ---------- 玩家輸入 ---------- */
@@ -33,6 +39,8 @@ export function press(g, key, dir) {
   if (!['attack', 'skill', 'aid'].includes(key)) g.player.seek = g.player.save = null;
   if (key === 'switch') return doSwitch(g);
   const p = g.player;
+  // 亮圈的時候按哪一招劍技，就用那一招衝回去，遠近都一樣（層主 2026-12-28：要能自己選）。只按 Switch 是沿用上一招
+  if (key === 'skill' && cueing(g)) return handIn(g, dir);
   if (key === 'guard') {
     g.input.guard = true;
     if (p.state === 'guard' && g.time < (p.flow ?? 0)) return void Object.assign(p, { t: 0, fresh: true, guardAt: g.time }); // 批次 3：連斬途中，不必放下劍就能再彈下一劍
@@ -45,6 +53,7 @@ export function press(g, key, dir) {
     }
   }
   if (held(p)) return; // 被纏住或睡著時不收招式，免得醒來才放出
+  if (floating(p) && key !== 'guard') return; // 浮在半空：只能舉劍
   if (key === 'dodge' && p.state === 'dodge' && p.t < CFG.dodge.redirect) return;
   if (key === 'potion' || key === 'crystal') {
     if (!canUse(g, key)) return void say2(g, 'cannot', { k: key, none: g.items[key] <= 0 });
@@ -74,6 +83,7 @@ function doSwitch(g) {
   const b = g.boss,
     a = tanker(g) || partner(g);
   if (!a) return;
+  if (cueing(g)) return handIn(g, g.lastSkill ?? CFG.relay.in.plain);
   if (a.tank && awake(g.player)) {
     if (a.tankT > 0) {
       a.tankT = 0;
@@ -82,6 +92,7 @@ function doSwitch(g) {
     return;
   }
   if (!canSwitch(g)) return;
+  const just = g.switchT > CFG.switch.window - CFG.relay.just;
   Object.assign(a, { tank: true, tankT: CFG.switch.hold, dashing: true });
   g.switchT = 0;
   g.stats.switches++;
@@ -98,7 +109,8 @@ function doSwitch(g) {
   if (keeps(g, 'crowd')) say2(g, 'oathMind', { id: 'crowd' }); // 立誓：提醒她現在的對手是隊友
   if (b.state === 'root') return say(g, 'switch');
   const m = CFG.moves[b.move],
-    left = b.state === 'stagger' ? b.dur - b.t : b.state === 'strike' && b.parried ? opened(g, m.parried) : 0,
+    // 打完連擊才換人：她本來還要多久才站得穩，照樣給足
+    left = b.state === 'stagger' || spent(b) ? b.dur - b.t : b.state === 'strike' && b.parried ? opened(g, m.parried) : 0,
     going = b.state === 'strike' && !b.parried && m.dim; // 剛彈反就換人：該有的破綻照給。會轉暗的招讓它出完，照常接光環轉暗
   b.ringStop = true;
   for (const r of b.rings)
@@ -107,8 +119,12 @@ function doSwitch(g) {
       r.off = true;
       r.t = 0;
     }
+  // 收招走到第幾秒被接手：只給畫面用，見 last-arts.mjs 的 stepSpent
+  b.relay = b.state === 'recover' && spent(b) ? { id: b.teleId, t: b.t } : null;
   if (b.state !== 'dim' && !going) set(b, 'stagger', max(CFG.switch.stun, left));
   say(g, 'switch');
+  // 她正衝過去的時候沒有破綻，隊友照原本的走過去
+  if (!going) handOut(g, a, just, k => !dueArt(g) && usable(g, k));
 }
 
 /* ---------- 玩家 ---------- */
@@ -142,6 +158,9 @@ function start(g, p, key, dir) {
     p.save = { who: m.who, t: 0, ...mark(g) };
     key = 'attack';
   }
+  p.gain = 1;
+  p.dash = null;
+  if (key === 'skill') g.lastSkill = dir;
   p.aid = key === 'attack' || key === 'skill' ? aidOf(g) : null;
   // 這一劍砍的是樹根：只給畫面用，劍往低處砍（core/poses.mjs 的 stoop）。砍斷之後 aid 會清掉，這個記號留到這一劍收完
   p.roots = !!p.aid || g.boss.state === 'root';
@@ -197,7 +216,8 @@ export function stepPlayer(g, dt) {
   if (held(p)) return;
   stepBrew(g, dt);
   if (p.state === 'use') stepUse(g, p);
-  if (tanker(g)) p.hp = min(p.max, p.hp + dt * (p.busy > 0.8 ? CFG.switch.heal : CFG.switch.healBusy));
+  if (tanker(g))
+    p.hp = min(p.max, p.hp + dt * (p.busy > 0.8 ? CFG.switch.heal : CFG.switch.healBusy) * (g.keen ? CFG.boss.heat.rest : 1));
   push(p, dt);
   if (p.state === 'stun' && p.t >= C.stun) p.state = 'free';
   if (p.state === 'dodge' && p.t >= CFG.dodge.t) {
@@ -240,6 +260,8 @@ export function stepPlayer(g, dt) {
     }
   }
   if (p.aid && ['attack', 'skill'].includes(p.state)) return stepAid(g, p, dt);
+  if (p.state !== 'skill') p.dash = null;
+  if (rush(g, p, dt)) return; // 接棒：衝回她面前的途中
 
   // 以團長為圓心移動：左右是繞圈，前後是遠近
   const o = pivot(b);
@@ -251,8 +273,15 @@ export function stepPlayer(g, dt) {
     x /= n;
     y /= n;
   }
-  const k =
-    p.state === 'free' ? 1 : p.state === 'guard' || p.state === 'use' ? C.guardMove : p.state === 'attack' ? C.attackMove : 0;
+  const k = floating(p)
+    ? 0
+    : p.state === 'free'
+      ? 1
+      : p.state === 'guard' || p.state === 'use'
+        ? C.guardMove
+        : p.state === 'attack'
+          ? C.attackMove
+          : 0;
   const fast = (g.input.run || g.boss.state === 'crack') && p.state === 'free' ? C.run : 1;
   // 姿勢用：正在往前跑
   p.fast = fast > 1 && y > 0.4;
@@ -263,6 +292,7 @@ export function stepPlayer(g, dt) {
       d = p.dodge.dir;
     if (d === 'left' || d === 'right') a += ((d === 'right' ? 1 : -1) * v * dt) / max(r, 1);
     else r += (d === 'fwd' ? -1 : 1) * v * dt;
+    if (p.dodge.slip) a += (p.dodge.slip * CFG.relay.slip * v * dt) / max(r, 1); // 交棒：往斜後方讓開
   }
   const still = b.state === 'root'; // 斬她的主根時不往前衝
   if (p.state === 'skill') {
@@ -278,7 +308,7 @@ export function stepPlayer(g, dt) {
       p.x = o.x + sin(a) * r;
       p.z = o.z + cos(a) * r;
       say(g, 'skillHit', { id: p.skill, n: p.hitN, last: p.hitN === k.hits.length });
-      if (swing(g, p, next[1] * NORMAL, p.skill)) p.landed++;
+      if (swing(g, p, next[1] * NORMAL * (p.gain ?? 1), p.skill)) p.landed++;
     }
   }
   if (p.state === 'attack') {

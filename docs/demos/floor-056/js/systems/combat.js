@@ -15,18 +15,44 @@ function actionLocked(){return loreOpen()||!!kernel.dialogue||!!kernel.uiPanelOp
 
 /* camera-relative movement input, shared by walking and the air dash */
 function moveInput(){
-  if(loreOpen()||kernel.uiPanelOpen)return {ix:0,iz:0,mag:0,wish:new kernel.V3()};
+  if(loreOpen()||kernel.uiPanelOpen){kernel.clickMove=null;
+    return {ix:0,iz:0,mag:0,wish:new kernel.V3()};}
   let ix=0,iz=0;
   if(kernel.keys.KeyW||kernel.keys.ArrowUp)iz+=1;
   if(kernel.keys.KeyS||kernel.keys.ArrowDown)iz-=1;
   if(kernel.keys.KeyA||kernel.keys.ArrowLeft)ix-=1;
   if(kernel.keys.KeyD||kernel.keys.ArrowRight)ix+=1;
   if(kernel.joy.on){ix+=kernel.joy.x;iz-=kernel.joy.y}
-  const mag=kernel.clamp(Math.hypot(ix,iz),0,1);
-  const fwd=new kernel.V3(-Math.sin(kernel.P.camTheta),0,-Math.cos(kernel.P.camTheta));
+  /* 移動基準 = 實際相機→玩家方向（非 camTheta 理論值）：
+     室內相機被牆/家具拉近或偏位時，W 永遠是畫面遠方、D 永遠是畫面右方，
+     修「室內控制方向相反」。相機貼太近時退回 camTheta。 */
+  let fwd=null;
+  if(kernel.camera&&kernel.P.started){
+    const dx=kernel.P.pos.x-kernel.camera.position.x;
+    const dz=kernel.P.pos.z-kernel.camera.position.z;
+    const d=Math.hypot(dx,dz);
+    if(d>.45)fwd=new kernel.V3(dx/d,0,dz/d);
+  }
+  if(!fwd)fwd=new kernel.V3(-Math.sin(kernel.P.camTheta),0,-Math.cos(kernel.P.camTheta));
   const right=new kernel.V3(-fwd.z,0,fwd.x);
   const wish=new kernel.V3();
-  if(mag>.05)wish.addScaledVector(fwd,iz).addScaledVector(right,ix).normalize();
+  let mag=kernel.clamp(Math.hypot(ix,iz),0,1);
+  if(mag>.05){
+    kernel.clickMove=null;               // 手動輸入取消點擊移動
+    wish.addScaledVector(fwd,iz).addScaledVector(right,ix).normalize();
+  }else if(kernel.clickMove&&kernel.P.started&&!kernel.dialogue){
+    const cm=kernel.clickMove;
+    /* 導航改道（nav-guide）：先走向繞行 waypoint，到點後續往最終目標 */
+    if(cm.wp&&Math.hypot(cm.wp.x-kernel.P.pos.x,cm.wp.z-kernel.P.pos.z)<.85)cm.wp=null;
+    const dest=cm.wp||cm;
+    const dx=dest.x-kernel.P.pos.x,dz=dest.z-kernel.P.pos.z;
+    const d=Math.hypot(dx,dz);
+    const dFinal=Math.hypot(cm.x-kernel.P.pos.x,cm.z-kernel.P.pos.z);
+    if((!cm.wp&&d<.55)||dFinal<.55)kernel.clickMove=null;
+    else if(performance.now()-cm.t>25000){kernel.clickMove=null;
+      if(kernel.toast)kernel.toast("點擊移動逾時 · 已停止（可重新點選目標）",2.2);}
+    else{wish.set(dx/d,0,dz/d);mag=kernel.clamp((cm.wp?d:dFinal)/1.4,.4,1);}
+  }
   return {ix:ix,iz:iz,mag:mag,wish:wish};
 }
 
@@ -73,7 +99,7 @@ function updateStamina(dt){
   if(kernel.P.stamDelay>0)kernel.P.stamDelay-=dt;
   else if(kernel.P.stamina<kernel.P.maxStamina)
     kernel.P.stamina=Math.min(kernel.P.maxStamina,
-      kernel.P.stamina+dt*(kernel.P.grounded?kernel.STAM_REGEN_GROUND:kernel.STAM_REGEN_AIR));
+      kernel.P.stamina+dt*(kernel.P.grounded?kernel.STAM_REGEN_GROUND:kernel.STAM_REGEN_AIR)*(kernel.armorStats?kernel.armorStats().stamRegenMul:1)); /* 防具重量拖慢回復 */
   stamFillEl.style.transform="scaleX("+kernel.clamp(kernel.P.stamina/kernel.P.maxStamina,0,1)+")";
   const rounded=Math.round(kernel.P.stamina);
   if(rounded!==stamAria){stamAria=rounded;stamEl.setAttribute("aria-valuenow",rounded)}
@@ -86,11 +112,20 @@ function updateStamina(dt){
     kernel.$("bRun").classList.toggle("dashWait",wait)}
 }
 
-function queueAttack(){
+function queueAttack(n){
   if(!kernel.P.started||actionLocked())return;
   if(kernel.expState&&kernel.expState.carrying){kernel.toast("抱著箱子，騰不出手揮劍",1.6);return} /* 鎖定時不排入緩衝，解鎖後不補揮 */
-  if(kernel.P.atk>=0){kernel.P.atkBuffered=true;return}
-  kernel.startSwing(kernel.P.atkIdx%3);
+  /* 技能分流 A：1/2/3 直接放對應段（揮劍中排入），第3段冷卻5秒；
+     一般攻擊維持依序輪替，下一段是第3段但冷卻中則回第1段 */
+  const sv=kernel.skillVfx;let seg;
+  if(n===1||n===2||n===3)seg=n;
+  else seg=(kernel.P.atk>=0?(kernel.P.atkIdx+1)%3:kernel.P.atkIdx%3)+1;
+  if(sv&&seg===3&&!sv.gate.tryUse(3)){
+    if(n===3){kernel.toast("垂直斬冷卻中，還需 "+Math.ceil(sv.cooldownMs()/1000)+" 秒",1.2);return}
+    seg=1;
+  }
+  if(kernel.P.atk>=0){kernel.P.atkBuffered=true;kernel.P.atkQueueSeg=seg;return}
+  kernel.startSwing(seg-1);
 }
 
 function startSwing(idx){
@@ -103,58 +138,71 @@ function startSwing(idx){
   targets.forEach(t=>{const d=Math.hypot(t.x-kernel.P.pos.x,t.z-kernel.P.pos.z);if(d<bd){bd=d;best=t}});
   if(best)kernel.P.yaw=Math.atan2(best.x-kernel.P.pos.x,best.z-kernel.P.pos.z);
   kernel.rig.sword.userData.blade.material.emissiveIntensity=1.6;
-  setTimeout(()=>{if(kernel.P.atk>=0)kernel.SFX.swoosh(kernel.SWINGS[idx].heavy)},kernel.SWINGS[idx].dur*300);
+  if(kernel.skillVfx)kernel.skillVfx.begin(idx+1,kernel.weaponTrailColor||0x53d8ec);
+  const spd=kernel.weaponStats?kernel.weaponStats().speedMul:1;
+  setTimeout(()=>{if(kernel.P.atk>=0)kernel.SFX.swoosh(idx)},kernel.SWINGS[idx].dur*300/spd); /* 三段揮劍音 */
 }
 
 function applyHit(){
   if(kernel.bossTryPlayerHit&&kernel.bossTryPlayerHit(kernel.SWINGS[kernel.P.atkIdx].heavy))return;
   const heavy=kernel.SWINGS[kernel.P.atkIdx].heavy;
+  const seg=kernel.P.atkIdx+1,segCol=kernel.skillVfx?kernel.skillVfx.segColors[kernel.P.atkIdx]:0x9feaff;
+  const ws=kernel.weaponStats?kernel.weaponStats():{rangeMul:1,dmgMul:1,backMul:1};
   const fwd=new kernel.V3(Math.sin(kernel.P.yaw),0,Math.cos(kernel.P.yaw));
-  const reach=kernel.P.pos.clone().addScaledVector(fwd,1.7);reach.y+=1.35;
+  const reach=kernel.P.pos.clone().addScaledVector(fwd,1.7*ws.rangeMul);reach.y+=1.35;
   // wild ecology: nearest creature inside the sword arc
   let victim=null,vd=1e9;
   kernel.creatures.forEach(c=>{
     if(c.tame||c.deadT>0)return;
     const dx=c.pos.x-kernel.P.pos.x,dz=c.pos.z-kernel.P.pos.z,d=Math.hypot(dx,dz);
     const rel=Math.abs(((Math.atan2(dx,dz)-kernel.P.yaw+Math.PI*3)%kernel.TAU)-Math.PI);
-    if(d<3.25+c.sp.radius&&Math.abs(c.pos.y-kernel.P.pos.y)<2.6&&(rel<1.18||d<1.45)&&d<vd){
+    if(d<3.25*ws.rangeMul+c.sp.radius&&Math.abs(c.pos.y-kernel.P.pos.y)<2.6&&(rel<1.18||d<1.45)&&d<vd){
       victim=c;vd=d;
     }
   });
   if(victim){
     const hitP=victim.pos.clone();hitP.y+=victim.sp.height*.62*victim.scale;
-    kernel.damageCreature(victim,(heavy?36:21)*kernel.rr(.88,1.14),heavy,hitP);
+    const back=(ws.backMul>1&&typeof victim.yaw==="number"&&
+      Math.abs(kernel.angleDiff(victim.yaw,Math.atan2(kernel.P.pos.x-victim.pos.x,kernel.P.pos.z-victim.pos.z)))>2.2)?ws.backMul:1;
+    kernel.damageCreature(victim,(heavy?36:21)*ws.dmgMul*back*(kernel.atkBuffMul?kernel.atkBuffMul():1)*kernel.rr(.88,1.14),heavy,hitP);
     return;
   }
   // training dummy
-  if(Math.hypot(kernel.DUMMY.x-kernel.P.pos.x,kernel.DUMMY.z-kernel.P.pos.z)<3.1){
+  if(Math.hypot(kernel.DUMMY.x-kernel.P.pos.x,kernel.DUMMY.z-kernel.P.pos.z)<3.1*ws.rangeMul){
     kernel.dummyWob=heavy?1.5:1;
     kernel.burst(new kernel.V3(kernel.DUMMY.x,kernel.groundH(kernel.DUMMY.x,kernel.DUMMY.z)+1.5,kernel.DUMMY.z),heavy?46:30,
-      {cols:[0xd8bd85,0xb89a5e,0xffe9bb,0x8a764f],s0:2,s1:6.5,g:11,life:1.1});
-    kernel.burst(reach,12,{cols:[0x9feaff,0xffffff],s0:3,s1:8,g:2,life:.5});
-    kernel.SFX.straw();kernel.hitstop=heavy?.09:.055;kernel.P.shake=Math.max(kernel.P.shake,heavy?.35:.18);
+      {cols:[segCol,0xb89a5e,0xffe9bb,0x8a764f],s0:2,s1:6.5,g:11,life:1.1});
+    kernel.burst(reach,12,{cols:[segCol,0xffffff],s0:3,s1:8,g:2,life:.5});
+    kernel.SFX.straw();
+    if(!(kernel.skillVfx&&kernel.skillVfx.hit(reach.x,reach.y,reach.z,kernel.P.yaw,seg,{heavy})))
+      {kernel.hitstop=heavy?.09:.055;kernel.P.shake=Math.max(kernel.P.shake,heavy?.35:.18)}
     kernel.damageNum(new kernel.V3(kernel.DUMMY.x,kernel.groundH(kernel.DUMMY.x,kernel.DUMMY.z)+2.2,kernel.DUMMY.z),
-      String(Math.round(kernel.rr(820,1150)*(heavy?1.8:1))),heavy);
+      String(Math.round(kernel.rr(820,1150)*(heavy?1.8:1)*ws.dmgMul*(kernel.atkBuffMul?kernel.atkBuffMul():1))),heavy);
     return;
   }
   // Geocrawler: head, weak point, or any armoured segment in reach
   if(kernel.snake.dead===0){
     let hitP=null,weak=false;
-    if(kernel.P.pos.distanceTo(kernel.snake.headPos)<5.2){
+    /* 2026-12-27 修復第 7 項：Boss 受擊判定擴大——頭 5.2→6.4m、
+       節段逐節檢查（原隔節）且距離 3.4→4.4m+節段半徑、高度容差放寬，
+       近戰揮劍確實命中（蛇身碰撞體把玩家推在半徑外，判定須含半徑） */
+    if(kernel.P.pos.distanceTo(kernel.snake.headPos)<6.4*Math.max(.8,ws.rangeMul)){
       hitP=kernel.snake.headPos.clone();weak=kernel.snake.sleepT>.6;
     }else{
-      for(let i=6;i<kernel.SNAKE_N;i+=2){const t=i/(kernel.SNAKE_N-1)*.965;
+      for(let i=4;i<kernel.SNAKE_N;i++){const t=i/(kernel.SNAKE_N-1)*.965;
         const p=kernel.snakePoint(t,kernel.perfTime,new kernel.V3());
-        if(Math.hypot(p.x-kernel.P.pos.x,p.z-kernel.P.pos.z)<3.4&&Math.abs(p.y-(kernel.P.pos.y+1.3))<2.6){hitP=p;break}}
+        const rr2=4.4*ws.rangeMul+(kernel.snakeRadius?kernel.snakeRadius(t)*.8:0);
+        if(Math.hypot(p.x-kernel.P.pos.x,p.z-kernel.P.pos.z)<rr2&&Math.abs(p.y-(kernel.P.pos.y+1.3))<3.4){hitP=p;break}}
     }
     if(hitP){
       const crit=weak;
-      const dmg=(heavy?7.5:3.6)*(crit?3.4:1)*kernel.rr(.88,1.14);
+      const dmg=(heavy?7.5:3.6)*ws.dmgMul*(kernel.atkBuffMul?kernel.atkBuffMul():1)*(crit?3.4:1)*kernel.rr(.88,1.14);
       kernel.snake.hp=Math.max(0,kernel.snake.hp-dmg);kernel.snake.hitT=1;kernel.snake.alert=1;kernel.snake.seenT=0;
-      kernel.burst(hitP,crit?90:52,{cols:crit?[0x7df2ff,0xffffff,0xffd75e]:[0xffd9a0,0xff8a34,0xfff3d8,0x9fb4c4],
+      kernel.burst(hitP,crit?90:52,{cols:crit?[0x7df2ff,0xffffff,0xffd75e]:[segCol,0xff8a34,0xfff3d8,0x9fb4c4],
         s0:3,s1:crit?13:9.5,g:8,life:.9});
       kernel.SFX.clang(heavy||crit);
-      kernel.hitstop=crit?.14:heavy?.1:.065;kernel.P.shake=Math.max(kernel.P.shake,crit?.6:.34);
+      if(!(kernel.skillVfx&&kernel.skillVfx.hit(hitP.x,hitP.y,hitP.z,kernel.P.yaw,seg,{heavy,crit})))
+        {kernel.hitstop=crit?.14:heavy?.1:.065;kernel.P.shake=Math.max(kernel.P.shake,crit?.6:.34)}
       kernel.damageNum(hitP.clone().add(new kernel.V3(0,1.2,0)),
         String(Math.round(dmg*286)),crit);
       kernel.$("boss").classList.add("on");
@@ -193,13 +241,33 @@ function toggleNight(){
 }
 
 function doInteract(){
+  if(kernel.telescopeActive){kernel.stopTelescope();return}
   if(kernel.bossCinematicActive)return;
   if(!kernel.P.started)return;
   if(typeof kernel.dialogue!=="undefined"&&kernel.dialogue){kernel.advanceDialogue();return}
-  if(kernel.currentPrompt)kernel.currentPrompt.fn();
+  const p=kernel.currentPrompt;
+  if(p){
+    /* 防卡死：提示已過期（玩家已離開範圍）不執行；fn 例外不鎖死互動 */
+    if(p.target&&!p.quiet&&
+       Math.hypot(kernel.P.pos.x-p.target.x,kernel.P.pos.z-p.target.z)>5.2&&
+       !kernel.furniturePose){kernel.currentPrompt=null;return;}
+    try{p.fn()}catch(err){console.warn("[interact]",err);
+      kernel.currentPrompt=null;
+      if(kernel.toast)kernel.toast("互動暫時無法使用，已重置",2);}
+    return;
+  }
+  /* 抱箱時無提示按 E = 放下箱子（原只能送達點放下，卡住無法脫身） */
+  if(kernel.expState&&kernel.expState.carrying&&kernel.dropCrate)kernel.dropCrate();
 }
 
 function updatePrompts(){
+  /* 面板狀態看門狗：uiPanelOpen 殘留但實際無面板開啟 → 自動解除鎖移動 */
+  if(kernel.uiPanelOpen&&!kernel.sharedMenuOpen&&
+     !(kernel.expUI&&kernel.expUI.panelOpen&&kernel.expUI.panelOpen())&&
+     !(kernel.tradeUI&&((kernel.tradeUI.panelOpen&&kernel.tradeUI.panelOpen())||
+       (kernel.tradeUI.choiceOpen&&kernel.tradeUI.choiceOpen())))&&
+     !(kernel.extUI&&kernel.extUI.panelOpen&&kernel.extUI.panelOpen()))
+    kernel.uiPanelOpen=false;
   const dist=(x,z)=>Math.hypot(kernel.P.pos.x-x,kernel.P.pos.z-z);
   // 互動高度門檻與 expansionPrompt 一致 |Δy|<1.8（閣樓/井底不觸發地面點）
   const dyMax=kernel.INTERACT_DY||1.8;
@@ -233,8 +301,10 @@ function updatePrompts(){
   if(!p&&expP)p=expP;
   if(!p&&kernel.P.supportKind==="lookout"){
     p={txt:"用望遠鏡看整層",target:new kernel.V3(kernel.TREE.x,30,kernel.TREE.z-20),fn(){
+      const lo=window.__treeLookout;
+      const sg=kernel.lookoutSpyglass;
+      if(sg&&kernel.startTelescope)kernel.startTelescope(sg.x,sg.y,sg.z,sg.yaw,"巨樹瞭望台望遠鏡");
       kernel.subtitle("瞭望台","南邊是帕尼村與木門，東邊聖龍聯合要塞，北邊古道盡頭就是迷宮塔。",4.8);
-      kernel.SFX.ui();
     }};
   }
   if(!p&&dist(kernel.GATE_X+1.5,1.2)<6.2&&nearGround){
@@ -250,8 +320,8 @@ function updatePrompts(){
       kernel.SFX.ui();
     }};
   }
-  if(!p&&dist(-2,5.5)<3.4&&nearGround){
-    p={txt:"讀帕尼村公告與樓層誌",target:new kernel.V3(-2,1.8,5.5),fn(){
+  if(!p&&dist(-2,10.5)<3.4&&nearGround){
+    p={txt:"讀帕尼村公告與樓層誌",target:new kernel.V3(-2,1.8,10.5),fn(){
       kernel.P.atkBuffered=false;kernel.P.jumpPrep=0;
       kernel.$("lore").classList.add("on");kernel.SFX.ui();
     }};

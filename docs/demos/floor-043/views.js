@@ -1,6 +1,7 @@
 import { biomes, habitatIds } from './habitats.js';
 import { step, gate, tower, point } from './layout.js';
 import { height } from './wild.js';
+import { lane } from './city2-plan.js';
 export const views = [];
 function view(id, name_zh, name_en, a, d, x, y, l, z, h, fov, dusk = false) {
   views.push({ id, name_zh, name_en, eye: point(a, d, x, y), target: point(a, l, z, h), fov, dusk });
@@ -73,9 +74,18 @@ flowers(1, 'F06', '淺紫花海', 'Lilac meadow');
 flowers(2, 'F07', '淺白花谷', 'Ivory valley');
 flowers(3, 'F08', '淺橙花海', 'Apricot meadow');
 flowers(4, 'F09', '粉色花海', 'Rose meadow');
+// 五條大街的漫步起點。望塔街前段屬於廣場機位，從第二段開始。
+for (const [i, zh, en, r, x] of [
+  [0, '金街 · 鎏金大道', 'Ore Street · Gilded Mile', 176, 6.4],
+  [1, '水街 · 紫藤水渠', 'Sea Street · Wisteria Rill', 377, 6.2],
+  [2, '木街 · 櫻與椴', 'Grove Street · Blossom Walk', 176, -6.4],
+  [3, '火街 · 紅葉燈道', 'Forge Street · Lantern Row', 176, 6.4],
+  [4, '土街 · 杏花陶坊', 'Earth Street · Apricot Kilns', 176, -6.4],
+])
+  view('A0' + (i + 1), zh, en, i * step, r, x, 2.25, r + 120, -x * 0.42, 6.4, 63);
 view('T01', '雙梯與三橋', 'Twin helices', step, tower - 125, 0, 49.2, tower, 0, 49.2, 48.6);
-view('T02', '塔頂圓廳', 'Crown Hall', step, tower - 28.7, 0, 351.6, tower, 0, 341, 54);
-view('T03', '通往第 44 層', 'Ascent to Floor 44', step, tower - 28.7, 0, 351.6, tower, 0, 341, 54);
+view('T02', '塔頂圓廳', 'Crown Hall', step, tower - 34, -7, 290.4, tower + 14, 1.5, 292.6, 66);
+view('T03', '通往第 44 層', 'Ascent to Floor 44', step, tower + 14, 6, 287.4, tower + 46, 0, 293, 62);
 view('E01', '鋼構外緣', 'Outer trusses', step * 4.5, 2903.3, 0, 3.1, 2901, -23, -4.5, 64, true);
 for (const [i, [zh, en, , , y]] of biomes.entries()) {
   const water = i === 1;
@@ -92,4 +102,16 @@ for (const [i, [zh, en, , , y]] of biomes.entries()) {
     y + (water ? 1.8 : 0.72),
     water ? 56 : 68,
   );
+}
+// 街道是彎的，這幾個機位照街心線重新站。
+for (const v of views) {
+  const i = +v.id[2] - 1;
+  if (v.id[0] === 'A') Object.assign(v, { eye: point(i * step, 92, lane(i, 92), 1.9), target: point(i * step, 190, lane(i, 190), 5.2) });
+  // 木門旁的製輪院：大木輪、工棚，後面是紫藤。
+  if (v.id === 'C02') Object.assign(v, { eye: [521, 2.3, 700], target: [496, 7, 696], fov: 58, dusk: false });
+  // 從水門的城樓回頭看：花海、水街和整棵大樹。
+  if (v.id === 'S06') Object.assign(v, { eye: point(step, 640, lane(1, 640), 8), target: point(step, 0, 0, 130), fov: 52, dusk: true });
+  if (v.id === 'S01') Object.assign(v, { eye: point(step, 60, 0, 1.9), target: point(step, 1450, 0, 60), fov: 58, dusk: true });
+  // 站在轉移門後二十四公尺，孤塔剛好嵌在門裡。日暮時花瓣透光，進場用這個時段。
+  if (v.id === 'C01') Object.assign(v, { eye: point(step, -24, 0, 2), target: point(step, 60, 0, 15), fov: 64, dusk: true });
 }

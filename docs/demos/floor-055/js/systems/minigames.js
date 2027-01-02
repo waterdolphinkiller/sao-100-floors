@@ -92,7 +92,7 @@ export function createMinigames(env) {
   function startTraining() {
     if (game) return;
     game = { type: "training", left: EXP_CFG.training.sec, hits: 0, combo: 0, best: 0, lastHit: -9 };
-    kernel.xUI.showTiming("訓練挑戰 · 木樁連擊", "30 秒內用劍技打訓練假人，連段越高分越多！", () => {});
+    kernel.xUI.showTiming("訓練挑戰 · 木樁連擊", "剩餘時間 30.0 秒　命中 0　連段 0（最高 0）", () => {}, "time");
     document.querySelector("#xTiming .hint").textContent = "左鍵 / J 劍技打假人　·　Esc 放棄挑戰";
     kernel.sfx("chime");
     kernel.toast("訓練挑戰開始", "葛倫教官盯著你的腳步——30 秒！", 2.6);
@@ -102,12 +102,12 @@ export function createMinigames(env) {
     const hits = game.hits, best = game.best;
     game = null; kernel.xUI.hideTiming();
     if (abandoned) { kernel.toast("訓練挑戰中止", `命中 ${hits} 次。教官：收得回來才算你的。`, 3); return; }
-    kernel.player.col += r.col;
+    const granted = kernel.addCol ? kernel.addCol(r.col, { repeat: true }) : r.col;
     kernel.quest.trained = true;
     if (r.buff) env.addBuff("training", "訓練熱身 攻擊+10%", { atk: EXP_CFG.training.mul }, EXP_CFG.training.buffSec);
     kernel.toast(`訓練結算 · ${r.rank} 級`,
       `命中 ${hits} 次　最高連段 ${best}　得分 ${r.score}` +
-      (r.col ? `　獎勵 ${r.col.toLocaleString("en-US")} 柯爾` : "") +
+      (granted ? `　獎勵 ${granted.toLocaleString("en-US")} 珂爾` : (r.col ? "　今日收入已達上限" : "")) +
       (r.buff ? "　攻擊 +10%（150 秒）" : ""), 4.4);
     kernel.sfx("chime"); kernel.refreshHUD(); env.applyBuffs();
   }
@@ -116,7 +116,7 @@ export function createMinigames(env) {
     if (game) return;
     env.resetIce();
     game = { type: "ice", left: 45 };
-    kernel.xUI.showTiming("冰晶挑戰", "45 秒內滑行收集湖面 10 顆冰晶！", () => {});
+    kernel.xUI.showTiming("冰晶挑戰", "剩餘時間 45.0 秒　冰晶 0 / 10", () => {}, "time");
     document.querySelector("#xTiming .hint").textContent = "冰面低摩擦：提早轉向、善用滑行　·　Esc 放棄";
     kernel.toast("冰晶挑戰開始", "凍結之湖的冰晶在等你——滑起來！", 2.6);
     kernel.sfx("chime");
@@ -125,9 +125,9 @@ export function createMinigames(env) {
     const got = env.iceSession().size;
     game = null; kernel.xUI.hideTiming();
     if (!abandoned && got >= 10) {
-      kernel.player.col += 8000;
+      const iceCol = kernel.addCol ? kernel.addCol(800, { repeat: true }) : 800;
       env.addBuff("ice", "冰湖疾風 移動+14%", { speed: 1.14 }, 180);
-      kernel.toast("冰晶挑戰完成！", `10/10 全收集　獎勵 8,000 柯爾　移動 +14%（180 秒）`, 4.2);
+      kernel.toast("冰晶挑戰完成！", `10/10 全收集　獎勵 ${iceCol.toLocaleString("en-US")} 珂爾　移動 +14%（180 秒）`, 4.2);
       kernel.sfx("chime"); kernel.refreshHUD(); env.applyBuffs();
     } else {
       kernel.toast(abandoned ? "冰晶挑戰中止" : "時間到", `收集 ${got} / 10 顆冰晶。再試一次，記得提早煞車——雖然冰上煞不住。`, 3.6);
@@ -177,10 +177,11 @@ export function createMinigames(env) {
     const night = kernel.nightT > 0.5;
     const fish = rollFish(score, night, Math.random());
     env.state().fish[fish.id] = (env.state().fish[fish.id] || 0) + 1;
-    kernel.player.col += fish.col;
+    kernel.extFishCaught?.(fish); /* ext55：魚獲庫存/烹飪/每日計數 */
+    const fishCol = kernel.addCol ? kernel.addCol(fish.col, { repeat: true }) : fish.col;
     const stars = "★".repeat(fish.rarity + 1);
     kernel.toast(`釣到了 · ${fish.name} ${stars}`,
-      `${fish.desc}　反應 ${game.reaction} · 張力控制 +${control}　賣出 ${fish.col.toLocaleString("en-US")} 柯爾（圖鑑 ×${env.state().fish[fish.id]}）`, 4.6);
+      `${fish.desc}　反應 ${game.reaction} · 張力控制 +${control}　賣出 ${fishCol.toLocaleString("en-US")} 珂爾（圖鑑 ×${env.state().fish[fish.id]}）`, 4.6);
     kernel.sfx(fish.rarity >= 2 ? "crit" : "chime");
     kernel.burst(game.target.x, 0.7, game.target.z, 26, 0x9fd4f0, 2.6, 2.6);
     env.save(); kernel.refreshHUD();
@@ -260,12 +261,12 @@ export function createMinigames(env) {
     } else if (game?.type === "training") {
       game.left -= dt;
       kernel.xUI.updateTiming(Math.max(0, game.left / EXP_CFG.training.sec),
-        `剩 ${Math.ceil(game.left)} 秒　命中 ${game.hits}　連段 ${game.combo}（最高 ${game.best}）`);
+        `剩餘時間 ${Math.max(0, game.left).toFixed(1)} 秒　命中 ${game.hits}　連段 ${game.combo}（最高 ${game.best}）`);
       if (game.left <= 0) finishTraining(false);
     } else if (game?.type === "ice") {
       game.left -= dt;
       kernel.xUI.updateTiming(Math.max(0, game.left / 45),
-        `剩 ${Math.ceil(game.left)} 秒　冰晶 ${env.iceSession().size} / 10`);
+        `剩餘時間 ${Math.max(0, game.left).toFixed(1)} 秒　冰晶 ${env.iceSession().size} / 10`);
       if (game.left <= 0) finishIce(false);
     }
   }

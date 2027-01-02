@@ -57,10 +57,23 @@ const world = await (async () => {
   return import('./world-data.js');
 })();
 const live = await import('./progress.js');
+const liveMap = new Map(); // the save the live page keeps open through these tests
+
+test('a page opened on an empty save keeps what another tab wrote first', async () => {
+  const F = 'item-f015-smoked-fjord-fillet', st = world.loadPersistedState(); // nothing is open yet, so this page starts fresh
+  const bag = (fillet) => new Proxy({}, { get: (_, id) => (id === F ? fillet : 0) }), start = st.items[F];
+  const snap = { lv: 27, hp: 1200, hpMax: 1200, weaponId: 'hammer', owned: {}, flags: {}, world: {}, safePoint: null };
+  const map = new Map(), from = { col: st.col, exp: st.exp, bag: bag(start) };
+  await otherTab(map, (w) => world.writeWorld(w, snap, { col: st.col + 800, exp: st.exp + 220, bag: bag(start + 5) }, from));
+  assert.equal((await otherTab(map, (w) => world.writeWorld(w, snap, { col: st.col + 50, exp: st.exp, bag: bag(start + 1) }))).ok, true);
+  const d = at(map);
+  assert.deepEqual([d.player.col, d.player.exp], [st.col + 850, st.exp + 220]);
+  assert.equal(d.inventory.items.find((it) => it.item_id === F).qty, start + 6);
+});
 
 test('an old floor save moves into the shared one with nothing lost', async (t) => {
   const p = await page(t, { legacy: { sao_save_state: JSON.stringify(oldFloorSave()) } });
-  const map = new Map();
+  const map = liveMap;
   await live.openProgress({ adapter: memoryAdapter(map), channel: null });
   assert.equal(live.progressStatus(), 'ok');
   const st = world.loadPersistedState();
@@ -111,6 +124,79 @@ test('calls made in one burst are written once, with the newest state', async (t
   assert.ok(live.readProgress().save_meta.rev - before <= 2);
 });
 
+/** A second tab: its own world-data and progress modules would share this process's, so it writes through the shared module. */
+const otherTab = (map, fn) => openSave({ floor: 15, adapter: memoryAdapter(map), legacy: null, channel: null }).patch(fn);
+
+test('a one-time reward is paid once, even when two tabs finish the same quest', async (t) => {
+  await page(t);
+  const map = liveMap, st = world.loadPersistedState(), told = [];
+  world.onRewardRepeat((id) => told.push(id));
+  const leather = () => at(map).inventory.items.filter((it) => it.item_id === 'item-f015-fen-leather').reduce((n, it) => n + it.qty, 0);
+  const pay = (col, exp = 0) => () => { st.col += col; st.exp += exp; st.materials.fen_leather += 2; };
+  const col = at(map).player.col, exp = at(map).player.exp, had = leather();
+
+  // First claim: paid and recorded in one write, and a second click gives nothing
+  assert.equal(world.payReward(st, 'quest.test_a', pay(500, 40)), true);
+  assert.equal(world.payReward(st, 'quest.test_a', pay(500, 40)), false);
+  assert.equal((await world.persistState(st)).ok, true);
+  assert.equal(world.payReward(st, 'quest.test_a', pay(500, 40)), false);
+  await world.persistState(st);
+  assert.deepEqual([at(map).player.col, at(map).player.exp, leather(), st.col], [col + 500, exp + 40, had + 2, col + 500]);
+  assert.ok(at(map).reward_claims.f015.includes('quest.test_a'));
+
+  // Another tab got there first and this one does not know: the amounts are taken back, money earned meanwhile stays
+  await otherTab(map, (w) => w.claimReward('quest.test_b', () => { w.addCol(700); }));
+  assert.equal(world.payReward(st, 'quest.test_b', pay(700, 60)), true);
+  st.col += 9;
+  const first = world.persistState(st);
+  await Promise.resolve();
+  st.col += 1; // a second write queued with the same unconfirmed reward must not pay it, or take it back, again
+  await Promise.all([first, world.persistState(st)]);
+  await world.persistState(st);
+  assert.deepEqual(told, ['quest.test_b']);
+  assert.deepEqual([at(map).player.col, at(map).player.exp, leather()], [col + 500 + 700 + 10, exp + 40, had + 2]);
+  assert.equal(st.materials.fen_leather, had + 2);
+  assert.deepEqual(validate(at(map)), []);
+  world.onRewardRepeat(null);
+});
+
+test('a repeated reward also gives back the level it raised', async (t) => {
+  await page(t);
+  const st = world.loadPersistedState();
+  await otherTab(liveMap, (w) => w.claimReward('quest.test_level', () => {}));
+  const was = [st.lv, st.exp, st.hpMax, st.expNext], level = at(liveMap).player.level;
+  world.payReward(st, 'quest.test_level', () => { st.lv += 1; st.exp -= 100; st.hpMax += 45; st.expNext += 50; });
+  await world.persistState(st);
+  assert.deepEqual([st.lv, st.exp, st.hpMax, st.expNext], was);
+  assert.equal(at(liveMap).player.level, level);
+});
+
+test('quests, chests and events finished before claims existed cannot be claimed again', async () => {
+  const seed = oldFloorSave();
+  Object.assign(seed.floor015_world, {
+    quests: { salt_convoy: { status: 'completed' }, quench_seal: { status: 'active' }, before_the_bell: { status: 'completed' }, tide_niche_keeper: { status: 'active', leftSupply: true } },
+    openedChests: { chest_village: true }, tideEvents: { lowGatherClaimed: true, surgeRefugeClaimed: false }
+  });
+  const map = new Map([['main', JSON.stringify(seed)]]), bag = new Proxy({}, { get: () => 0 }), now = { col: 4321, exp: 300, bag };
+  const snap = { lv: 29, hp: 900, hpMax: 1260, weaponId: 'rapier', owned: {}, flags: {}, world: {}, safePoint: null };
+  assert.equal((await otherTab(map, (w) => world.writeWorld(w, snap, now, now))).ok, true);
+  assert.deepEqual(at(map).reward_claims.f015, ['quest.salt_convoy', 'chest.chest_village', 'event.low_gather', 'gift.lotti_supply']);
+  assert.equal(at(map).player.col, 4321);
+});
+
+test('every place that hands out a one-time reward goes through payReward', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (f) => readFile(new URL(f, import.meta.url), 'utf8');
+  const [ui, engine, quests, fill] = await Promise.all(['./world-ui.js', './world-engine.js', './disc/quests.js', './world-fill.js'].map(read));
+  for (const id of ['bell_listener', 'salt_convoy', 'quench_seal', 'tide_niche_keeper', 'bazaar_delivery']) assert.ok(ui.includes(`payReward(st, 'quest.${id}'`), id);
+  assert.equal(engine.match(/payReward\(this\.state, `quest\.\$\{questId\}`/g).length, 4);
+  assert.ok(engine.includes('payReward(this.state, `chest.${ch.id}`') && quests.includes('payReward(S, `quest.${x.id}`'));
+  // The shared module only takes lowercase ids of up to 64 characters
+  const ids = [...(engine + fill).matchAll(/id: '(chest_[^']+)'/g)].map((m) => `chest.${m[1]}`).concat(Object.keys(world.createDefaultState().quests).map((k) => `quest.${k}`));
+  assert.ok(ids.length > 30);
+  for (const id of ids) assert.match(id, /^[a-z0-9][a-z0-9_.-]{0,63}$/);
+});
+
 const cleared = async (seed, times = 1) => {
   const map = new Map(seed ? [['main', JSON.stringify(seed)]] : []);
   const save = openSave({ floor: 15, adapter: memoryAdapter(map), legacy: null, channel: null });
@@ -137,6 +223,44 @@ test('settling the boss twice grants nothing twice', async () => {
   const once = (await cleared(veteran())).doc, twice = (await cleared(veteran(), 2)).doc;
   const strip = ({ save_meta, saved_at_iso, ...rest }) => JSON.stringify(rest).replace(/"obtained_at_iso":"[^"]+"/g, '""');
   assert.equal(strip(twice), strip(once));
+});
+
+test('the first boss clear keeps Col and EXP another floor paid into a placeholder save', async () => {
+  const map = new Map(), other = openSave({ floor: 24, adapter: memoryAdapter(map), legacy: null, channel: null }), pay = () => other.patch((w) => w.once('old-save', () => { w.addCol(7777); w.addExp(333); w.setWorld({ quest_paid: true }); }));
+  await other.load(); await pay();
+  assert.equal(at(map).save_meta.placeholder_player, true);
+  const arena = openSave({ floor: 15, adapter: memoryAdapter(map), legacy: null, channel: null });
+  await arena.load();
+  for (let i = 0; i < 2; i++) assert.equal((await arena.patch((w) => settleBossClear(w, { hp: 900, hpMax: 1200 }))).ok, true);
+  let again; await other.patch((w) => { again = w.once('old-save', () => { throw new Error('paid twice'); }); });
+  const d = at(map);
+  assert.deepEqual([d.player.col, d.player.exp, d.player.level, d.floor024_world.quest_paid, again], [7777, 333, 28, true, 'already']);
+  assert.ok(d.progression.cleared_bosses.includes(15));
+  assert.deepEqual(validate(d), []);
+});
+
+test('two tabs: this floor opened first never wipes money the other tab moved in, and spends only once', async () => {
+  const bag = new Proxy({}, { get: () => 0 }), start = { col: 2800, exp: 140, bag };
+  const snap = { lv: 27, hp: 1200, hpMax: 1200, weaponId: 'hammer', weaponPicked: false, owned: {}, flags: {}, world: {}, safePoint: null };
+  for (const seeded of [false, true]) { // the save starts out empty, or already holds a placeholder character
+    const map = new Map(), open = (floor) => openSave({ floor, adapter: memoryAdapter(map), legacy: null, channel: null });
+    if (seeded) { const s = open(3); await s.load(); await s.patch((w) => w.setFlag('flag_f003_seen', true)); }
+    const here = open(15), other = open(24), before = seeded ? { col: 0, exp: 0, bag } : start; // what the page read on opening
+    await here.load(); await other.load();
+    await other.patch((w) => w.once('old-save', () => { w.addCol(7777); w.addExp(333); w.setWorld({ quest_paid: true }); }));
+    const now = seeded ? { col: 50, exp: 10, bag } : { col: 2300, exp: 150, bag }; // earned 50, or spent 500; 10 EXP gained
+    assert.equal((await here.patch((w) => world.writeWorld(w, snap, now, before))).ok, true);
+    assert.equal((await here.patch((w) => world.writeWorld(w, snap, now, now))).ok, true);
+    const d = at(map);
+    assert.deepEqual([d.player.col, d.player.exp, d.floor024_world.quest_paid], [seeded ? 7827 : 7277, 343, true]);
+  }
+});
+
+test('a new player still starts with this floor\'s 2,800 Col', async () => {
+  const map = new Map(), s = openSave({ floor: 15, adapter: memoryAdapter(map), legacy: null, channel: null }), bag = new Proxy({}, { get: () => 0 });
+  await s.load();
+  await s.patch((w) => world.writeWorld(w, { lv: 27, hp: 1200, hpMax: 1200, weaponId: 'hammer', owned: {}, flags: {}, world: {}, safePoint: null }, { col: 2800, exp: 140, bag }, { col: 2800, exp: 140, bag }));
+  assert.deepEqual([at(map).player.col, at(map).player.exp], [2800, 140]);
 });
 
 test('a new player gets a schema-complete save from the arena', async () => {
@@ -182,4 +306,60 @@ test('dev mode keeps its own copy in the tab', async (t) => {
   const normal = (await page(t)).progress;
   assert.equal(normal.floorQuery('zh'), '');
   assert.equal(normal.floorQuery('en'), '?lang=en');
+});
+
+test('a page left open does not write its old progress into a save another tab started over or imported', async (t) => {
+  for (const how of ['restart', 'import']) {
+    const map = new Map([['main', JSON.stringify(veteran())]]), seen = [];
+    const { progress } = await page(t);
+    let reloads = 0;
+    await progress.openProgress({ adapter: memoryAdapter(map), channel: null, reload: () => { reloads++; }, onNotice: (n, why) => seen.push(why) });
+    assert.equal((await progress.patchProgress((w) => w.addCol(1))).ok, true);
+    const other = openSave({ floor: 24, adapter: memoryAdapter(map), legacy: null, channel: null });
+    await other.load();
+    const file = new Blob([JSON.stringify({ ...veteran(), player: { ...veteran().player, col: 42 } })]);
+    assert.equal((await (how === 'restart' ? other.replace(null, { confirmed: true }) : other.importFile(file, { confirmed: true }))).ok, true);
+    const fresh = map.get('main');
+    for (let i = 0; i < 2; i++) { // the autosave, then the one made on leaving the page
+      const r = await progress.patchProgress((w) => { w.addCol(5000); w.clearBoss(); });
+      assert.deepEqual([r.ok, r.reason], [false, 'replaced'], how);
+    }
+    assert.equal(map.get('main'), fresh, how);
+    assert.deepEqual([reloads, seen], [1, ['replaced']], how);
+  }
+});
+
+test('the tab that imports or starts over does not put its own old progress back while it reloads', async (t) => {
+  const map = new Map([['main', JSON.stringify(veteran())]]);
+  const { progress } = await page(t);
+  await progress.openProgress({ adapter: memoryAdapter(map), channel: null, reload: () => assert.fail('its own swap is not a surprise') });
+  // A file that is refused changes nothing, and saving goes on
+  assert.equal((await progress.importProgress(new Blob(['not a save']))).ok, false);
+  assert.equal((await progress.patchProgress((w) => w.addCol(1))).ok, true);
+  assert.equal(at(map).player.col, 10000);
+  const restart = progress.restartProgress(), during = progress.patchProgress((w) => w.addCol(7));
+  assert.equal((await restart).ok, true);
+  await during;
+  const fresh = map.get('main');
+  assert.equal((await progress.patchProgress((w) => w.addCol(5000))).reason, 'replaced');
+  assert.equal(map.get('main'), fresh);
+  assert.notEqual(at(map).player.level, 30);
+});
+
+test('export, import and restart return closed before openProgress finishes', async (t) => {
+  const { progress } = await page(t);
+  assert.deepEqual(await progress.exportProgress(), { ok: false, reason: 'closed' });
+  assert.deepEqual(await progress.importProgress(null), { ok: false, reason: 'closed' });
+  assert.deepEqual(await progress.restartProgress(), { ok: false, reason: 'closed' });
+
+  // Also during devMode trial copy, before the session itself is opened
+  let releaseTrial;
+  const trialAdapter = { read: () => new Promise((resolve) => { releaseTrial = () => resolve(null); }) };
+  const devPage = await page(t, { search: '?dev=1' });
+  const pending = devPage.progress.openProgress({ trialFrom: { adapter: trialAdapter }, waitMs: 5000 });
+  assert.deepEqual(await devPage.progress.exportProgress(), { ok: false, reason: 'closed' });
+  assert.deepEqual(await devPage.progress.importProgress(null), { ok: false, reason: 'closed' });
+  assert.deepEqual(await devPage.progress.restartProgress(), { ok: false, reason: 'closed' });
+  releaseTrial();
+  await pending;
 });

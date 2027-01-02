@@ -22,7 +22,7 @@ function startDialogue(n){
   n.talkT=0;n.vel.set(0,0,0);
   kernel.$("dialogueName").textContent=n.name;
   kernel.$("dialogueTitle").textContent=n.title;
-  kernel.$("dialogue").style.display="block";
+  const dlgEl=kernel.$("dialogue");dlgEl.hidden=false;dlgEl.classList.add("talking");
   kernel.SFX.ui();
   if(kernel.AudioSys&&!(n===kernel.lulu&&kernel.night>.55))kernel.AudioSys.speak(kernel.dialogue.lines[0],n.name,n.title);
   if(n===kernel.lulu&&kernel.night>.55){
@@ -33,11 +33,13 @@ function startDialogue(n){
 
 function closeDialogue(){
   if(kernel.AudioSys)kernel.AudioSys.stopVoice();
-  kernel.dialogue=null;kernel.$("dialogue").style.display="none";
+  kernel.dialogue=null;const dlgEl=kernel.$("dialogue");dlgEl.classList.remove("talking");dlgEl.hidden=true;
 }
 
 function advanceDialogue(){
   if(!kernel.dialogue)return;
+  if(!kernel.dialogue.lines||!kernel.dialogue.lines.length){
+    kernel.closeDialogue();return;}
   const line=kernel.dialogue.lines[kernel.dialogue.i]||"";
   if(kernel.dialogue.chars<line.length){kernel.dialogue.chars=line.length;return}
   kernel.dialogue.i++;kernel.dialogue.chars=0;kernel.SFX.ui();
@@ -59,12 +61,7 @@ function updateDialogue(dt){
     kernel.$("dialogueText").textContent=line.slice(0,shown);
   }
   if(kernel.dialogue._hint!==hint){kernel.dialogue._hint=hint;kernel.$("dialogueNext").textContent=hint;}
-  const p=kernel.projectPoint(n.pos.x,n.pos.y+n.labelY+.18,n.pos.z);
-  const el=kernel.$("dialogue");
-  if(!p){el.style.display="none";return}
-  el.style.display="block";
-  const x=kernel.clamp(p.x,176,innerWidth-176),y=kernel.clamp(p.y,150,innerHeight-40);
-  el.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-112%)";
+  /* S54 talk.css 底部橫幅：不再錨定 NPC 頭上泡泡，位置由 talk.css 決定 */
 }
 
 function showAmbient(actor,text,dur){
@@ -241,9 +238,16 @@ function animateNPC(n,dt,time){
   n.neck.rotation.y=kernel.damp(n.neck.rotation.y,wantYaw-chestY*.55,5,dt);
   n.neck.rotation.x=kernel.damp(n.neck.rotation.x,headPitch,5,dt);
   n.neck.rotation.z=act==="sing"?Math.sin(time*1.05+.6)*.13:-chestZ*.85-n.hips.rotation.z*.5;
-  if(n.flow){n.flow.rotation.x=Math.sin(time*1.9+n.phase)*.035+mw*.10
-      +Math.sin(ph*2)*.045*mw;
-    n.flow.rotation.z=Math.sin(time*1.4+n.phase*2)*.03+Math.sin(ph)*.05*mw}
+  /* spring 頭髮/衣物擺動（anime-pilot 方法）：二階彈簧追目標角，
+     步伐與轉頭給激勵，落後+過衝取代純 sin 微晃。 */
+  if(!n._spr)n._spr={x:0,vx:0,z:0,vz:0};
+  const _tx=mw*.16+Math.sin(ph*2)*.05*mw+chestX*.22+Math.sin(time*1.9+n.phase)*.02;
+  const _tz=Math.sin(ph)*.06*mw-chestZ*.5+Math.sin(time*1.4+n.phase*2)*.018;
+  const _k=46,_c=7.2;
+  n._spr.vx+=((_tx-n._spr.x)*_k-n._spr.vx*_c)*dt;n._spr.x+=n._spr.vx*dt;
+  n._spr.vz+=((_tz-n._spr.z)*_k-n._spr.vz*_c)*dt;n._spr.z+=n._spr.vz*dt;
+  if(n.flow){n.flow.rotation.x=n._spr.x*1.25;n.flow.rotation.z=n._spr.z*1.2}
+  if(n.hair){n.hair.rotation.x=n._spr.x*.32;n.hair.rotation.z=n._spr.z*.3}
   if(n.lantern){
     n.lantern.rotation.x=Math.sin(time*1.7+n.gait*.7)*(.12+mw*.14);
     n.lantern.rotation.z=Math.sin(time*1.3+1)*.12;
@@ -317,7 +321,7 @@ export async function init(context) {
 /* SAO-style dialogue bubble: typewriter, E / click to complete then advance */
 kernel.dialogue = null;
 
-kernel.$("dialogue").addEventListener("click",e=>{e.stopPropagation();kernel.advanceDialogue()});
+kernel.$("dialogue").addEventListener("click",e=>{e.stopPropagation();if(e.target&&e.target.id==="dialogueContinue")e.target.blur();kernel.advanceDialogue()});
 
 /* one ambient bubble at a time: greetings and NPC-to-NPC chatter */
 ambientTalk = {actor:null,t:0,cd:2};

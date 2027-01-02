@@ -56,8 +56,8 @@ export function procedural() {
   group('016', 'game.js', null, 'const mobs = FLOOR16.monsters.map', [
     ['figure', '共用替身（016）', 'function figure(', '鹽殼跳蜥、濕木根蛙、鹽塵獵犬、濕木甲蟲、沼澤鱷群、鱷魚王琦利克、土蛟・雷萊納共用造型', '共用替身'],
   ])
-  group('027', 'index.html', null, 'bossEye.material.emissiveIntensity=', [
-    ['pantong', '龍眠守望者・磐瞳', 'const bossGeo=new T.DodecahedronGeometry', '獨眼石體，招式提示與浮動', '程式動作'],
+  group('027', 'js/content/boss-pantong.js', null, '_syncVisuals(dt) {', [
+    ['pantong', '龍眠守望者・磐瞳', 'boss.name = "pantong"', '石鱗巨獸的程式造型，含豎瞳、頸鈴與招式提示。樓層另以 GLB 覆蓋外觀', '程式動作'],
   ])
   group('028', 'wolf-body.js', 'wolves.js', 'function update(ctx)', [
     ['pack', '血狼', 'function createWolfBody(', '含血狼首領變體，狼群循跡、受擊與重生'],
@@ -82,6 +82,21 @@ export function procedural() {
   ])
   group('047', 'js/characters/boss-flora.js', 'js/systems/boss.js', 'function updateBoss(', [
     ['flora', '繁花女王・維奧拉', 'function buildBossFlora(', 'Demo 原創 Boss，花瓣裙與藤蔓臂'],
+  ])
+  group('054', 'mill.js', 'combat.js', 'function beetleTick(m,t,dt)', [
+    ['beetle', '花庭甲（含捲瓣甲）', 'export function createBeetle(', '直撲型、展殼型與西坡捲瓣甲共用甲殼造型。捲瓣甲的推花、引石和反擊另見 petal-run.js'],
+  ])
+  group('054', 'lancer.js', 'combat.js', 'function bossTick(t,dt)', [
+    ['aster', '王街槍騎・阿斯特', 'export function createLancer()', '守層 Boss，鉤槍、鎖定、突進與破甲。隊伍掩護另見 raid.js，斷柱效果見 post.js'],
+  ])
+  group('054', 'ball-sky.js', null, 'function update(t, phase = 0)', [
+    ['whale', '星帆鯨', 'function makeWhale(', '舞會夜空的成鯨、幼鯨與遠景鯨群共用造型，胸鰭擺動與滑翔', '程式動作'],
+  ])
+  group('054', 'landscape.js', null, 'bird.visible=autumn&&!wet', [
+    ['birds', '秋季鳥群', 'const bird=cloud(forms.rock,', '全境步行路網的群鳥繞行與振翅，秋季無雨時可見', '程式動作'],
+  ])
+  group('054', 'landscape.js', null, 'fish.visible=rings.visible=summer', [
+    ['fish', '夏季躍魚', 'const fish=cloud(forms.rock,', '全境步行路網的夏季湖面躍魚與漣漪，未指定釣魚物種', '程式動作'],
   ])
   group('055', 'js/characters/monsters.js', null, 'function updateMonster(', [
     ['bone', '凍骨', 'function makeFrozenBone(', '含凍骨衛士、峽谷遺骸變體'],
@@ -116,7 +131,7 @@ export function procedural() {
     ['hound', '灰燼獵犬', 'function ashHound(', '糧院遭遇，伏身、躍擊與受傷姿勢'],
   ])
   group('084', 'runtime/kitbash-zones.js', 'runtime/combat-ai.js', 'function ai(mob,', [
-    ['beast', '獸型敵人（beast）', "if (kind === 'beast')", '共用角色組裝，獸型分支'],
+    ['beast', '獸型敵人（beast）', "if (rig.kind === 'beast')", '共用角色組裝，獸型分支'],
     ['guard', '守衛（guard）', 'function createRig(', '共用角色組裝，守衛配置'],
     ['boss', '星穹鋼鐵帝王', "if (kind === 'boss')", '共用角色組裝，Boss 分支'],
   ])
@@ -148,11 +163,24 @@ export function procedural() {
   group('047', 'js/world/expansion-props.js', 'js/systems/expansion.js', 'const np = kernel.ExpansionLogic.fishGather', [
     ['fish', '池塘魚群', 'const fishGeo =', '餵食聚集，依移動方向調整朝向'],
   ])
-  group('058', 'npcs.js', null, 'if (n.catTail)', [
+  group('058', 'npcs.js', null, 'if (n.catRig)', [
     ['cat', '圍巾貓', 'const cat = new T.Group()', '依附 NPC 的貓咪造型與尾巴擺動', '程式動作'],
   ])
   group('059', 'danac-nature.js', null, 'for (const h of hawks)', [
     ['hawk', '盤旋鷹', 'const hawks = []', '以兩片翼面呈現盤旋動作', '程式動作'],
+  ])
+  group('059', 'wolf-body.js', 'wolf-rules.js', 'export function createPack', [
+    ['ironwolf', '風蝕鐵骨狼', 'export function createWolfBody(', '灰黑長毛與鏽鐵背甲，狼群巡邏、嗅風、追獵與撲倒。沒有受擊與死亡動作'],
+  ])
+  group('059', 'canyon-beasts.js', 'canyon-rules.js', 'export function createCanyon()', [
+    ['galehawk', '灰羽剪風鷹', 'export function createHawk(', '峽谷俯衝的灰鷹，與城鎮上空的盤旋鷹分列'],
+    ['beetle', '黑曜甲蟲', 'export function createBeetle(', '伏地堵住窄道，聽見敲擊會立起，被陣風掀翻後鑽入地下'],
+  ])
+  group('059', 'ferret-body.js', 'ferret-rules.js', 'export function createFerrets(', [
+    ['ferret', '草脊滑翔鼬', 'export function createFerretBody(', '張開皮膜順風滑翔撲咬，逆風慢且不能起飛，可側閃或躲在樹後。沒有受擊與死亡動作'],
+  ])
+  group('059', 'gale-knight.js', 'gale-fight.js', 'export function createFight', [
+    ['galeknight', '斷風鐵翼・風脊調律者', 'export function createGaleKnight(', '守層 Boss，僅有第一階段的單人原型，未驗證平衡'],
   ])
   group('060', 'slipway.js', null, 'function riverBird(', [
     ['riverbird', '棧橋河鳥', 'mesh("bird",', '停棲、啟飛與收翅，與鳥后分列', '程式動作'],

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-ui-skin="white" data-ui-panel="sheet">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -12,6 +12,79 @@
 <link rel="stylesheet" href="./css/touch.css" />
 <link rel="stylesheet" href="./css/intro.css" />
 <link rel="stylesheet" href="./css/boss.css" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<!-- 載入最佳化：60+ ES module 原本由 main.js 逐層發現、逐檔請求（githack 等
+     預覽主機每檔延遲疊加成數十秒）；modulepreload 讓瀏覽器一開始就平行抓全部。 -->
+<link rel="modulepreload" href="./js/characters/boss-flora.js" />
+<link rel="modulepreload" href="./js/characters/face.js" />
+<link rel="modulepreload" href="./js/characters/familiar.js" />
+<link rel="modulepreload" href="./js/characters/figure-builder.js" />
+<link rel="modulepreload" href="./js/characters/figure-core.js" />
+<link rel="modulepreload" href="./js/characters/garments.js" />
+<link rel="modulepreload" href="./js/characters/hair.js" />
+<link rel="modulepreload" href="./js/characters/monster-ai.js" />
+<link rel="modulepreload" href="./js/characters/monsters.js" />
+<link rel="modulepreload" href="./js/characters/npc-ai.js" />
+<link rel="modulepreload" href="./js/characters/npcs.js" />
+<link rel="modulepreload" href="./js/characters/player.js" />
+<link rel="modulepreload" href="./js/config.js" />
+<link rel="modulepreload" href="./js/core/context.js" />
+<link rel="modulepreload" href="./js/core/renderer.js" />
+<link rel="modulepreload" href="./js/core/shared-modules.js" />
+<link rel="modulepreload" href="./js/main.js" />
+<link rel="modulepreload" href="./js/sky-preset.js" />
+<link rel="modulepreload" href="./js/systems/audio.js" />
+<link rel="modulepreload" href="./js/systems/boss-cinematic.js" />
+<link rel="modulepreload" href="./js/systems/boss.js" />
+<link rel="modulepreload" href="./js/systems/collision.js" />
+<link rel="modulepreload" href="./js/systems/daynight.js" />
+<link rel="modulepreload" href="./js/systems/effects.js" />
+<link rel="modulepreload" href="./js/systems/expansion.js" />
+<link rel="modulepreload" href="./js/systems/input.js" />
+<link rel="modulepreload" href="./js/systems/interaction.js" />
+<link rel="modulepreload" href="./js/systems/loop.js" />
+<link rel="modulepreload" href="./js/systems/movement.js" />
+<link rel="modulepreload" href="./js/systems/npc-schedule.js" />
+<link rel="modulepreload" href="./js/systems/particles.js" />
+<link rel="modulepreload" href="./js/systems/skill-vfx.js" />
+<link rel="modulepreload" href="./js/systems/sky-bridge.js" />
+<link rel="modulepreload" href="./js/systems/sky-system.js" />
+<link rel="modulepreload" href="./js/systems/weapon-shop.js" />
+<link rel="modulepreload" href="./js/ui/exploration-ui.js" />
+<link rel="modulepreload" href="./js/ui/hud.js" />
+<link rel="modulepreload" href="./js/ui/menu.js" />
+<link rel="modulepreload" href="./js/ui/minimap.js" />
+<link rel="modulepreload" href="./js/ui/shared-hud.js" />
+<link rel="modulepreload" href="./js/ui/shared-menu.js" />
+<link rel="modulepreload" href="./js/utils/expansion-logic.js" />
+<link rel="modulepreload" href="./js/utils/math.js" />
+<link rel="modulepreload" href="./js/world/ambient-animation.js" />
+<link rel="modulepreload" href="./js/world/art-polish.js" />
+<link rel="modulepreload" href="./js/world/beautify-047.js" />
+<link rel="modulepreload" href="./js/config/trade-config.js" />
+<link rel="modulepreload" href="./js/ui/trade-ui.js" />
+<link rel="modulepreload" href="./js/systems/trade.js" />
+<link rel="modulepreload" href="./js/world/wild-expansion.js" />
+<link rel="modulepreload" href="./js/characters/wild-monsters.js" />
+<link rel="modulepreload" href="./js/characters/npc-toon.js" />
+<link rel="modulepreload" href="./js/systems/ext-data.js" />
+<link rel="modulepreload" href="./js/systems/ext-life.js" />
+<link rel="modulepreload" href="./js/ui/ext-ui.js" />
+<link rel="modulepreload" href="./js/systems/nav-guide.js" />
+<link rel="modulepreload" href="./js/world/assemble.js" />
+<link rel="modulepreload" href="./js/world/buildings.js" />
+<link rel="modulepreload" href="./js/world/expansion-props.js" />
+<link rel="modulepreload" href="./js/world/flower-fields.js" />
+<link rel="modulepreload" href="./js/world/flower-sea.js" />
+<link rel="modulepreload" href="./js/world/geometry.js" />
+<link rel="modulepreload" href="./js/world/interiors.js" />
+<link rel="modulepreload" href="./js/world/landmarks.js" />
+<link rel="modulepreload" href="./js/world/materials.js" />
+<link rel="modulepreload" href="./js/world/shared-models.js" />
+<link rel="modulepreload" href="./js/world/sky.js" />
+<link rel="modulepreload" href="./js/world/terrain.js" />
+<link rel="modulepreload" href="./js/world/textures.js" />
+<link rel="modulepreload" href="./js/world/vegetation.js" />
 <script type="importmap">
 {
   "imports": {
@@ -36,8 +109,14 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"SAO 第47層繁花之城 3D 原型","url":"https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-047/","description":"SAO 100 Floors 第 47 層「回憶之丘與繁花之城（Floria）」瀏覽器實機世界（層主：@jimmy77733（初稿：@roblox01011））：繁花草丘、情侶主街區、回憶之丘、巨大花之森與東北迷宮塔。免安裝點擊即玩。","applicationCategory":"GameApplication","operatingSystem":"Web Browser (WebGL / WebGPU)","isAccessibleForFree":true,"image":"https://waterdolphinkiller.github.io/sao-100-floors/og-image.jpg","isPartOf":{"@type":"WebSite","url":"https://waterdolphinkiller.github.io/sao-100-floors/"}}</script>
 <link rel="stylesheet" href="../../shared/aincrad-ui/menu.css" />
 <link rel="stylesheet" href="../../shared/aincrad-hud/hud.css" />
+<!-- S54 正式接入（PR #1130 已合併上游 main；本地 ui-skin 待同步新版）：兩款介面風格，樓層樣式在其後 -->
+<link rel="stylesheet" href="../../shared/ui-skin/skin.css" />
+<link rel="stylesheet" href="../../shared/ui-skin/holo.css" />
+<link rel="stylesheet" href="../../shared/ui-skin/talk.css" />
 <link rel="stylesheet" href="./css/shared-hud.css" />
 <link rel="stylesheet" href="./css/shared-menu.css" />
+<link rel="stylesheet" href="./css/s54-hud.css" />
+<link rel="stylesheet" href="./css/s54-talk.css" />
 </head>
 <body>
 <div id="gl"></div>
@@ -48,7 +127,7 @@
     <div id="hpname"><b>Jimmy</b><span>Lv.47</span></div>
     <div id="hpbar"><div id="hpfill"></div><div id="hpnum">8450 / 8450</div></div>
     <div id="stbar"><div id="stfill"></div></div>
-    <div id="colrow"><div class="chip"><i class="dot"></i><span id="colnum">12,480</span> Col</div><div class="chip" id="flowerchip" style="display:none"><i class="fl"></i><span id="flowername">花束</span></div></div>
+    <div id="colrow"><div class="chip"><i class="dot"></i><span id="colnum">12,480</span> Col</div><div class="chip" id="flowerchip" style="display:none"><i class="fl"></i><span id="flowername">花束</span><button id="flowerput" type="button" title="收起花束（H）">收起</button></div></div>
   </div>
   <div id="quest"><small>QUEST</small><div id="questt">花之庭園</div><em id="questd">在噴泉廣場走走，聽聽人們的故事</em></div>
   <div id="mapwrap"><canvas id="minimap" width="236" height="236"></canvas><div id="zonename">弗洛莉亞</div><div id="clock">AM 10:24</div></div>
@@ -60,10 +139,18 @@
     <button class="sysb" id="btnLore" aria-label="考據分層" title="考據分層 (L)"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></button>
   </div>
   <div id="toasts"></div>
+  <aside id="status47" aria-label="角色狀態" aria-hidden="true">
+    <h2>Jimmy <span>Lv.47</span></h2><div class="rows"></div>
+    <p class="ctl">左鍵短按 移動（近敵攻擊）・長按/右鍵拖曳 旋轉視角<br>Tab 狀態・H 收放花束（也可點左上「收起」）・拿著花靠近 NPC 可送花・WASD 移動・J 劍技・E 互動</p>
+  </aside>
   <div id="zoneflash"><small id="zfsub">47TH FLOOR</small><h2 id="zfname">弗洛莉亞</h2><div class="rule"></div></div>
   <div id="prompt"><span class="key">E</span><span id="promptt">互動</span></div>
-  <div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlgnext">▼ 繼續</div></div>
 </div>
+<!-- S54 talk.css：NPC 對話外觀（底部橫幅），開關/按鍵仍由 hud.js 處理 -->
+<section id="dlg" class="us-talk us-talk-panel" aria-label="對話" hidden>
+  <p class="us-talk-line" aria-live="polite"><b id="dlgname"></b><span id="dlgtext"></span><small id="dlgnext">▼ 繼續</small></p>
+  <div class="us-talk-answers" role="group"><button type="button" class="us-answer quiet" id="dlgContinue">繼續 ▸</button></div>
+</section>
 <aside id="lore47" class="scrollable" data-scrollable="1" aria-label="第47層考據分層" aria-hidden="true">
   <button class="close" id="loreClose" aria-label="關閉考據分層">×</button>
   <h2>繁花之城與回憶之丘</h2>
@@ -104,13 +191,17 @@
     <div class="en">FLORIA — THE FLOWER GARDEN</div>
     <p>全塔最溫柔的一層。花瓣終年飄在空中，北邊的<b>回憶之丘</b>頂上，白色石床裡沉睡著能讓使魔回來的<b>靈魂之花</b>——失去的，還能挽回。</p>
     <button id="btnStart">連結開始</button>
-    <div id="ctrls"><b>W A S D</b> 移動　<b>拖曳</b> 轉向　<b>Shift</b> 衝刺　<b>Space</b> 跳躍・二段跳・空中衝刺<br><b>左鍵 / J</b> 三段劍技　<b>E</b> 互動與對話・開門　<b>M</b> 探索手冊　<b>N</b> 晝夜　<b>C</b> 觀景　<b>L</b> 考據<br><b>北方巨大花森林・花門</b> 守層 Boss（原創）：<b>F</b> 格擋／彈反　<b>K</b> 閃避　<b>R</b> Switch　<b>G</b> 投擲花苞</div>
+    <div id="ctrls"><b>W A S D</b> 移動　<b>拖曳</b> 轉向　<b>Shift</b> 衝刺　<b>Space</b> 跳躍・二段跳・空中衝刺<br><b>左鍵短按</b> 點擊移動（近敵攻擊）　<b>左鍵長按/右鍵拖曳</b> 旋轉視角　<b>J</b> 三段劍技　<b>Tab</b> 狀態　<b>H</b> 收放花束（不自動收起；拿著花可送給 NPC）　<b>E</b> 互動與對話・開門　<b>M</b> 探索手冊　<b>N</b> 晝夜　<b>C</b> 觀景　<b>L</b> 考據<br><b>北方巨大花森林・花門</b> 守層 Boss（原創）：<b>F</b> 格擋／彈反　<b>K</b> 閃避　<b>R</b> Switch　<b>G</b> 投擲花苞</div>
   </div>
   <div id="legal">粉絲非營利共創原型 · 無官方素材，全部程式生成<br>《刀劍神域》為川原礫／電擊文庫之作品</div>
 </div>
 <div id="loading"><div id="loadbox"><div class="ring"></div><div class="t">NOW LOADING</div><small id="loadmsg">正在種花…</small></div></div>
 <div id="err"></div>
 <dialog id="ac-sheet" aria-label="共用角色選單"></dialog>
+<script>
+/* load-watchdog：loading 超過 18 秒還沒消失就顯示秒數與重新整理按鈕，不卡死無提示 */
+(function(){var t0=Date.now();var iv=setInterval(function(){var l=document.getElementById('loading');if(!l||l.classList.contains('gone')){clearInterval(iv);return;}var s=Math.round((Date.now()-t0)/1000);if(s>=18){var m=document.getElementById('loadmsg');if(m&&!document.getElementById('load-retry')){m.textContent='載入較久（'+s+' 秒），網路慢或模組未回應。';var b=document.createElement('button');b.id='load-retry';b.textContent='重新整理';b.style.cssText='margin-top:12px;padding:8px 20px;border-radius:999px;border:1px solid #c9a96e;background:rgba(20,24,32,.85);color:#e6ce9e;cursor:pointer';b.onclick=function(){location.reload()};m.parentNode.appendChild(b);}}},1000);})();
+</script>
 <script type="module" src="./js/main.js"></script>
   <a id="sao-seo-backlink" href="../../" style="position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:25;padding:4px 12px;border-radius:999px;background:rgba(8,10,14,0.72);border:1px solid rgba(201,169,110,0.38);color:#e6ce9e;font-family:monospace;font-size:11px;letter-spacing:0.06em;text-decoration:none;opacity:0.74;backdrop-filter:blur(8px);white-space:nowrap;" title="返回 SAO 100 Floors 百層觀測塔">🏰 SAO 100 Floors 觀測塔 ↗</a>
 </body>

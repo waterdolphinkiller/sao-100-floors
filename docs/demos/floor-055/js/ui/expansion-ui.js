@@ -21,7 +21,7 @@ function buildDOM() {
   els.buffs = el(`<div id="xBuffs"></div>`);
   els.progress = el(`<div id="xProgress"></div>`);
   els.timing = el(`<div id="xTiming"><div class="t"></div><div class="sub"></div>
-    <div id="xTrack"><div id="xMarker"></div></div>
+    <div id="xTrack"><div id="xTimeFill"></div><div id="xMarker"></div></div>
     <div id="xMeter"><div id="xMeterFill"></div></div>
     <div class="pips"></div><div class="hint">E / 空白鍵 / 點擊　—　指針到中央綠區時敲下（Esc 取消）</div></div>`);
   els.timing.addEventListener("pointerdown", e => { e.preventDefault(); if (timingCb) timingCb(); });
@@ -90,7 +90,14 @@ function setMeter(frac, danger) {
   fill.id = "xMeterFill";
 }
 function updateTiming(pos, sub, pips) {
-  els.timing.querySelector("#xMarker").style.left = (pos * 100).toFixed(1) + "%";
+  const frac = Math.min(1, Math.max(0, pos));
+  if (els.timing.dataset.theme === "time") {
+    /* 剩餘時間條：單一漸變填充由滿到空（pos=剩餘比例），不用時機判定綠區 */
+    els.timing.querySelector("#xTimeFill").style.width = (frac * 100).toFixed(1) + "%";
+    els.timing.querySelector("#xTimeFill").classList.toggle("low", frac < 0.25);
+  } else {
+    els.timing.querySelector("#xMarker").style.left = (frac * 100).toFixed(1) + "%";
+  }
   if (sub !== undefined) els.timing.querySelector(".sub").textContent = sub;
   if (pips !== undefined) els.timing.querySelector(".pips").textContent = pips;
 }
@@ -108,12 +115,12 @@ function rowBtn(title, desc, tag, disabled, fn) {
 function openSupply(view, cb) {
   const body = document.getElementById("xSupplyBody");
   body.innerHTML = `<p style="color:#5d7484;font-size:12px">奧黛特的帳本：領用要登記，同一天不可重複領。
-    目前持有：回復結晶 <b>${view.heal}</b>　水晶錠 <b>${view.ingot}</b>　柯爾 <b>${view.col.toLocaleString("en-US")}</b></p>`;
+    目前持有：回復結晶 <b>${view.heal}</b>　水晶錠 <b>${view.ingot}</b>　珂爾 <b>${view.col.toLocaleString("en-US")}</b></p>`;
   body.append(
-    rowBtn("領取今日補給", "回復結晶 ×2 ＋ 乾糧折現 1,500 柯爾（每日一次）",
+    rowBtn("領取今日補給", "特級回復結晶（綁定）×2 ＋ 乾糧折現 1,500 珂爾（每日一次，綁定不可賣）",
       view.canClaim ? "可領取" : "已領取", !view.canClaim, cb.claim),
     rowBtn("整理裝備", view.gearDesc, view.forgeLabel || "", false, cb.gear),
-    rowBtn("修理武器", "花 2,000 柯爾過火研磨，攻擊 +6%（150 秒）", "2,000 柯爾", view.col < 2000, cb.repair),
+    rowBtn("修理武器", "花 2,000 珂爾過火研磨，攻擊 +6%（150 秒）", "2,000 珂爾", view.col < 2000, cb.repair),
     rowBtn("查看探索地圖與魚種圖鑑", "收集進度、寶箱與觀景點標記", "M", false, cb.map),
   );
   kernel.openPanel("panelSupply");
@@ -122,9 +129,9 @@ function openSupply(view, cb) {
 function openDiner(view, cb) {
   const body = document.getElementById("xDinerBody");
   body.innerHTML = `<p style="color:#5d7484;font-size:12px">攻略組的早餐在這裡吃。餐點 Buff 限時生效，
-    與鍛造強化可疊加。持有柯爾 <b>${view.col.toLocaleString("en-US")}</b>${view.cdLeft > 0 ? `　·　剛吃飽，${view.cdLeft} 秒後可再點` : ""}</p>`;
+    與鍛造強化可疊加。持有珂爾 <b>${view.col.toLocaleString("en-US")}</b>${view.cdLeft > 0 ? `　·　剛吃飽，${view.cdLeft} 秒後可再點` : ""}</p>`;
   view.meals.forEach(m => {
-    body.append(rowBtn(m.name, m.desc, `${m.col.toLocaleString("en-US")} 柯爾`,
+    body.append(rowBtn(m.name, m.desc, `${m.col.toLocaleString("en-US")} 珂爾`,
       view.col < m.col || view.cdLeft > 0, () => cb.eat(m)));
   });
   kernel.openPanel("panelDiner");
@@ -246,7 +253,7 @@ function openMap(data) {
     bar("隱藏寶箱", p.chest) + bar("觀景點", p.view) +
     `<h4>魚種圖鑑（釣魚池）</h4><div class="xfish">` +
     data.fish.map(f => f.count > 0
-      ? `<div><span class="cnt">×${f.count}</span><b>${f.name}</b><small>${f.desc}（賣價 ${f.col.toLocaleString("en-US")} 柯爾）</small></div>`
+      ? `<div><span class="cnt">×${f.count}</span><b>${f.name}</b><small>${f.desc}（賣價 ${f.col.toLocaleString("en-US")} 珂爾）</small></div>`
       : `<div class="unknown"><b>？？？</b><small>尚未釣到。${f.rarity >= 2 ? "稀有魚需要收竿夠準。" : "在釣魚池試試手氣。"}</small></div>`
     ).join("") + `</div>`);
   kernel.openPanel("panelMap");

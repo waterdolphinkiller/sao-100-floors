@@ -4,6 +4,7 @@
 
 import { createMenu, settingsPanel, syncSettings, paintVolume } from '../aincrad-ui/menu.js';
 import { SETTING_KEYS } from './descriptor.js';
+import { COMMON_LOCALES } from '../i18n/common.mjs';
 
 // 共用選單的名稱 → 主程式的設定名稱
 export const MENU_TO_SETTING = Object.freeze({
@@ -38,7 +39,10 @@ const SWITCHES = new Set(['show', 'skip', 'quiet', 'radar', 'muted']);
 const QUALITIES = new Set(['auto', 'detail', 'smooth']);
 
 const CATEGORIES = [['equipment', '裝備'], ['consumable', '消耗品'], ['material', '素材'], ['key', '關鍵物品'], ['uncategorized', '未分類']];
-const CRYSTALS = [['healing', '回復結晶'], ['antidote', '解毒結晶'], ['teleport', '轉移結晶'], ['corridor', '迴廊結晶']];
+const CRYSTALS = [
+  ['healing', '回復結晶', 'common.item.healing'], ['antidote', '解毒結晶', 'common.item.antidote'],
+  ['teleport', '轉移結晶', 'common.item.teleport'], ['corridor', '迴廊結晶', 'common.item.corridor'],
+];
 const TAB_PAGES = ['profile', 'storage', 'journal', 'map', 'settings', 'dev'];
 // 角色頁、任務頁、地圖頁：標題和向主程式要內容的處理函式。內容是產生好的 HTML，這裡原樣放進去
 const CONTENT_PAGES = { profile: ['角色', 'loadCharacter'], journal: ['任務', 'loadJournal'], map: ['地圖', 'loadMap'] };
@@ -64,6 +68,51 @@ const HELP = [
   ]],
 ];
 
+// 曆書（天氣、季節、節日）的顯示：給開發和驗收看的，正式的選單沒有
+const WEATHER_KIND = { clear: '晴', overcast: '陰', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
+const WEATHER_SOURCE = { schedule: '排程', cycle: '樓層清單', holiday: '節日', floor: '樓層固定', story: '劇情', event: '全塔事件' };
+const SEASON = { spring: '春', plum: '梅雨', summer: '盛夏', autumn: '秋', winter: '冬' };
+const label = (table, key) => (Object.hasOwn(table, key) ? table[key] : String(key)); // 不認得的照原文
+const JST_OFFSET_MS = 9 * 3_600_000;
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// 毫秒數換成塔內時間（UTC+9），格式 2026-12-24 12:00。
+// 自己加 9 小時再用 UTC 的方法取，所以不看這台電腦的時區
+export function jstText(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '—';
+  const d = new Date(ms + JST_OFFSET_MS);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+const clockText = (ms) => jstText(ms).slice(11) || '—';
+
+// 天氣的種類加上層主寫的名稱。照樓層清單抽到、沒有對應種類的項目，kind 是 null：寫「沒有對應」，不能當成晴
+function weatherName(kind, shown) {
+  const base = kind === null || kind === undefined ? '沒有對應' : label(WEATHER_KIND, kind);
+  return typeof shown === 'string' && shown !== '' ? `${base}（${shown}）` : base;
+}
+
+// 曆書快照和預報（凍結的物件，見 INTERFACE.md）轉成一行一行的文字。空字串代表空一行
+export function almanacLines(snapshot, forecast) {
+  if (!snapshot || typeof snapshot !== 'object') return ['這一層沒有接曆書，或還沒進場'];
+  const w = snapshot.weather ?? {};
+  const percent = Number.isFinite(w.intensity) ? `${Math.round(w.intensity * 100)}%` : '—';
+  const out = [
+    `艾恩葛朗特標準時間　${jstText(snapshot.ms)}（UTC+9）`,
+    `天氣　${weatherName(w.kind, w.shown)}　強度 ${percent}　來源 ${label(WEATHER_SOURCE, w.source)}${w.visibilityM != null ? `　能見度 ${w.visibilityM} 公尺` : ''}`,
+    `下次改變　${w.untilMs == null ? '不會自己改變' : jstText(w.untilMs)}`,
+    `季節　${label(SEASON, snapshot.season)}`,
+  ];
+  const holidays = Array.isArray(snapshot.holidays) ? snapshot.holidays : [];
+  if (!holidays.length) out.push('節日　今天沒有節日');
+  for (const h of holidays) out.push(`節日　${h.id}　${jstText(h.startMs)} – ${jstText(h.endMs)}`);
+  out.push('', '接下來 6 小時');
+  const periods = Array.isArray(forecast) ? forecast : [];
+  if (!periods.length) out.push('（沒有預報）');
+  for (const p of periods) out.push(`${clockText(p.startMs)}–${clockText(p.endMs)}　${weatherName(p.kind, p.shown)}（${label(WEATHER_SOURCE, p.source)}）`);
+  return out;
+}
+
 // 元素有沒有真的顯示出來。共用選單在畫面很矮時會把頁尾藏起來，門檻是它的事，這裡只看結果：
 // display:none（含祖先）時 offsetParent 是 null；沒有 offsetParent 的環境改看計算後的 display
 export function isRendered(el) {
@@ -82,8 +131,14 @@ const lines = (...texts) => `<p class="shell-row shell-info">${texts.map((t) => 
 const button = (action, text, extra = '') => `<button type="button" class="shell-row" data-action="${action}"${extra}>${text}</button>`;
 
 // 接在共用設定項目後面。不能用 role="switch" 和 ac-choice，syncSettings 會把它們當成自己的項目
-function shellSettings(state, volatile) {
+function shellSettings(state, volatile, locale) {
+  const choices = locale ? Object.entries(COMMON_LOCALES).map(([code, label]) =>
+    `<option value="${esc(code)}" lang="${esc(code)}"${locale.locale === code ? ' selected' : ''}>${esc(label)}</option>`).join('') : '';
+  const language = locale ? `<label class="shell-row"><span data-i18n="common.settings.language">介面語言</span>
+    <select data-shell-language>${choices}</select></label>
+    <a class="shell-row" data-i18n="common.settings.dictionary" href="../../dictionary/?lang=${encodeURIComponent(locale.locale)}" target="_blank" rel="noopener">遊戲詞典</a>` : '';
   return section('主程式',
+    language,
     note('這些設定會交給樓層，要不要照做由各層決定。嵌入的舊頁用它自己的設定。'),
     `<p class="shell-row shell-info"><span>目前位置　${esc(state.where)}</span><span data-save-line>存檔　${esc(saveNoteOf(state, volatile))}</span></p>`,
     button('backup-export', '匯出備份', ' data-backup-button hidden'), // 讀到存檔狀態才顯示
@@ -143,6 +198,68 @@ export function createVolatileWatch({ read, notify, warn = () => {} }) {
   };
 }
 
+// 開機可能先收到儲存失效通知，接下來還要登入、掛載。等第一次真正進場才決定開機提示。
+export function watchSaveStorage({ save, ui, warn }) {
+  let starting = true;
+  let unreadable = false;
+  let bootProblem = null;
+  let viewOnly = false;
+  let shownNow = false;
+  const watch = createVolatileWatch({
+    read: () => save.persistent,
+    notify() {
+      // 提示共用同一個位置，同時發生時合成一則，並走獨立倒數避免被短訊息蓋掉。
+      const extra = viewOnly ? '還沒確認載入完成，續玩位置不變。' : '';
+      if (unreadable) ui.toast(`目前讀不到上次的進度，原存檔沒有被改寫。${extra}這次的${VOLATILE_NOTE}。`, 8000, { storage: true });
+      else if (bootProblem === 'unusable') ui.toast(`存檔格式有誤，無法接續進度。原檔未改動。${extra}這次的${VOLATILE_NOTE}。`, 8000, { storage: true });
+      else if (bootProblem === 'readonly') ui.toast(`存檔版本較新，無法接續進度。原檔未改動。${extra}這次的${VOLATILE_NOTE}。`, 8000, { storage: true });
+      else if (viewOnly) ui.toast(`${extra}這次的${VOLATILE_NOTE}。`, 8000, { storage: true });
+      else ui.toast(VOLATILE_NOTE);
+      shownNow = true;
+    },
+    warn,
+  });
+  save.onChange(() => {
+    if (!starting) {
+      viewOnly = false;
+      unreadable = false;
+      bootProblem = null;
+      watch.check();
+    }
+    ui.saveChanged();
+  });
+  return {
+    // 只在沒指定樓層、確實試過接回進度時呼叫。別把稍後才發生的寫入失敗說成讀不到。
+    afterRead(saved) {
+      unreadable = !saved && save.persistent === false;
+      bootProblem = !saved && (save.bootReadProblem === 'unusable' || save.bootReadProblem === 'readonly')
+        ? save.bootReadProblem
+        : null;
+    },
+    afterTravel(isViewOnly) {
+      if (!starting) return;
+      viewOnly = !!isViewOnly;
+      starting = false;
+      shownNow = false;
+      watch.check();
+      if (!shownNow && viewOnly && save.persistent !== false && (bootProblem === 'unusable' || bootProblem === 'readonly')) {
+        try {
+          const head = bootProblem === 'readonly'
+            ? '存檔版本較新，無法接續進度。原檔未改動。'
+            : '存檔格式有誤，無法接續進度。原檔未改動。';
+          ui.toast(`${head}還沒確認載入完成，續玩位置不變。`, 8000, { storage: true });
+          shownNow = true;
+        } catch (err) {
+          warn?.('[shell] 顯示開機存檔提示出錯', err);
+        }
+      }
+      viewOnly = false;
+      unreadable = false;
+      bootProblem = null;
+    },
+  };
+}
+
 // 建立存檔服務。建不起來（例如瀏覽器不讓這個頁面存資料）不能讓整個主程式停在啟動畫面：
 // 回傳一個什麼都存不了的替身和失敗說明，讓主程式顯示有出口的錯誤畫面
 export function guardedSave(create, warn = () => {}) {
@@ -168,34 +285,45 @@ export function guardedSave(create, warn = () => {}) {
 
 // 物品頁。data 是存檔服務回的背包，或 { status: 'loading' }
 const listed = (v) => (Array.isArray(v) ? v : []);
-function itemRows(data, category) {
+function itemRows(data, category, locale) {
   const tabs = data.tabs ?? {};
   const equipped = new Set(Object.values(data.equipped ?? {}).filter(Boolean));
+  const localizedName = { en: 'name_en', ja: 'name_ja' }[locale?.locale];
   const rows = listed(tabs[category]).map((item) => ({
-    name: item.name_zh || item.item_id,
+    name: (localizedName && item[localizedName]) || item.name_zh || item.item_id,
     qty: item.qty ?? 1,
     durability: category === 'equipment' ? item.durability : undefined,
     equipped: category === 'equipment' && equipped.has(item.item_id),
   }));
   if (category === 'consumable') {
     const crystals = tabs.crystals ?? {};
-    const known = Object.fromEntries(CRYSTALS);
+    const known = Object.assign(Object.create(null), Object.fromEntries(CRYSTALS.map(([id, label, translation]) => [id, locale?.t(translation) || label])));
     for (const key of [...CRYSTALS.map(([id]) => id), ...Object.keys(crystals).filter((id) => !Object.hasOwn(known, id))]) {
       const qty = Number(crystals[key]);
-      if (qty > 0) rows.push({ name: known[key] ?? key, qty });
+      if (qty > 0) rows.push({ name: Object.hasOwn(known, key) ? known[key] : key, qty });
     }
   }
   return rows;
 }
-const itemList = (data, category) => {
-  const rows = itemRows(data, category);
+const itemList = (data, category, locale) => {
+  const rows = itemRows(data, category, locale);
   if (!rows.length) return '<li class="shell-empty">這一類目前沒有物品</li>';
-  // 這一輪物品只能看：用 li，不用按鈕
+  const routes = category === 'consumable' ? listed(data.crystalRoutes) : [];
+  const crystalIcon = '<span class="shell-crystal-glyph" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none">'
+    + '<path d="M12 2.5 18.8 9.3 12 21.5 5.2 9.3Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg></span>';
+  const crystalRows = routes.length
+    ? '<li class="shell-crystal-head" aria-hidden="true">轉移結晶傳送</li>'
+      + routes.map((d, index) => `<li class="shell-crystal-item"><button type="button" class="shell-crystal-btn" data-action="crystal-travel" data-index="${index}">`
+        + `${crystalIcon}<span class="shell-crystal-copy"><strong>轉移至 ${esc(d.title)}</strong>`
+        + `<small>就緒後扣除 1 顆並更新續玩點</small></span>`
+        + `<span class="shell-crystal-cost">消耗 ×1</span></button></li>`).join('')
+    : '';
   return rows.map((r) => `<li class="shell-item"><span class="shell-item-name">${esc(r.name)}`
     + `${r.durability != null ? `<small>耐久 ${esc(r.durability)}</small>` : ''}`
-    + `${r.equipped ? '<em class="shell-tag">已裝備</em>' : ''}</span><span class="shell-qty">×${esc(r.qty)}</span></li>`).join('');
+    + `${r.equipped ? '<em class="shell-tag">已裝備</em>' : ''}</span><span class="shell-qty">×${esc(r.qty)}</span></li>`).join('')
+    + crystalRows;
 };
-function storagePage(data, category) {
+function storagePage(data, category, locale) {
   if (data.status === 'loading') return section('物品', note('讀取中…'));
   if (data.status !== 'ok' && data.status !== 'empty') return section('物品', note(data.status === 'missing' ? '存檔還沒接上' : '現在讀不到存檔'));
   const shown = CATEGORIES.filter(([id]) => id !== 'uncategorized' || itemRows(data, id).length);
@@ -204,7 +332,7 @@ function storagePage(data, category) {
     `<p class="shell-row shell-info"><span>珂爾　${col}</span></p>`,
     `<div class="shell-cats" role="group" aria-label="分類">${shown.map(([id, label]) =>
       `<button type="button" class="shell-cat" data-action="inv-cat" data-cat="${id}" aria-pressed="${id === category}">${label}</button>`).join('')}</div>`,
-    `<ul class="shell-items" data-inv-list>${itemList(data, category)}</ul>`);
+    `<ul class="shell-items" data-inv-list>${itemList(data, category, locale)}</ul>`);
 }
 
 const contentPage = (label, content) => section(label, content.status === 'loading' ? note('讀取中…')
@@ -268,12 +396,20 @@ const escLogSection = ({ escMode, escLog }, userAgent) => [
   button('esc-log-clear', '清除紀錄'),
 ].join('');
 
+const almanacSection = (almanac) => [
+  note('天氣和節日（艾恩葛朗特標準時間）'),
+  `<pre class="shell-log" data-almanac-text>${esc(almanacLines(almanac?.snapshot, almanac?.forecast).join('\n'))}</pre>`,
+  button('almanac-refresh', '重新讀取'),
+  '<p class="shell-hint">要看別的日子，網址加 <code>towerTime</code>，例如 <code>&amp;towerTime=2026-12-24T12:00:00%2B09:00</code>（要有 <code>dev=1</code>）</p>',
+].join('');
+
 const devPage = ({ destinations, ...dev }, userAgent) => section('開發',
   note('轉移門（試驗用）'),
   ...destinations.map((d, i) => button('travel', esc(d.title), ` data-index="${i}"${d.current ? ' disabled' : ''}`)),
   dev.canGrant === true ? note('存檔（試驗用）') + button('grant-test-items', '加入測試物品') : '',
   note('Esc 規則（對照試驗）'),
   ...ESC_RULES.map(([id, label]) => button('esc-rule', label, ` data-rule="${id}" aria-pressed="${dev.escMode === id}"`)),
+  almanacSection(dev.almanac),
   escLogSection(dev, userAgent));
 
 function toPrefs(settings = {}) {
@@ -291,6 +427,7 @@ export function createShellMenu({
   lib = { createMenu, settingsPanel, syncSettings, paintVolume },
   doc = globalThis.document,
   userAgent = globalThis.navigator?.userAgent,
+  locale,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
 }) {
   const dialog = doc.createElement('dialog');
@@ -316,6 +453,7 @@ export function createShellMenu({
   let inventoryLoads = 0; // 每讀一次加一，晚到或過時的回應用它認出來
   let backupLoads = 0;
   let contentLoads = 0;
+  let almanacLoads = 0;
   let opens = 0;          // 打開過幾次，上一次打開時留下的訊息不算
   let noticeTimer = null;
   let lastBackup = null; // 最近一次讀到的備份狀態；存檔狀態變了要馬上改設定頁那一行，要靠它把備份資訊接在後面
@@ -353,7 +491,25 @@ export function createShellMenu({
     }
   };
   // 畫內容的地方都走這裡：換頁、重新讀取之後，狀態列要跟著對
-  const draw = (options) => { menu.render(options); paintStatus(); };
+  const draw = (options) => { menu.render(options); locale?.apply(dialog); paintStatus(); };
+  const refreshLocale = () => {
+    if (!menu || !locale) return;
+    const labels = {
+      nav: locale.t('common.menu.label'), back: locale.t('common.action.back'), close: locale.t('common.action.close'),
+      profile: locale.t('common.menu.profile'), storage: locale.t('common.menu.storage'),
+      journal: locale.t('common.menu.journal'), map: locale.t('common.menu.map'),
+      settings: locale.t('common.menu.settings'), dev: locale.t('common.menu.dev'),
+    };
+    menu.setLabels?.(labels);
+    const chooser = dialog.querySelector('[data-shell-language]');
+    if (chooser) chooser.value = locale.locale;
+    const dictionary = dialog.querySelector('[data-i18n="common.settings.dictionary"]');
+    if (dictionary) dictionary.href = '../../dictionary/?lang=' + encodeURIComponent(locale.locale);
+    const inventoryList = dialog.querySelector('[data-inv-list]');
+    if (inventoryList) inventoryList.innerHTML = itemList(inventory, category, locale);
+    locale.apply(dialog);
+  };
+  locale?.subscribe(refreshLocale);
   // 畫面大小改變（手機轉向、視窗拉矮）時，頁尾可能被藏起來或回來，位置要跟著換。只在選單開著時聽
   const win = doc.defaultView;
   const onResize = () => { if (isOpen) paintStatus(); };
@@ -401,7 +557,7 @@ export function createShellMenu({
   };
   const stale = (mine, loads, where) => mine !== loads || page !== where || !isOpen;
 
-  const renderStorage = (animate) => draw({ id: 'storage', html: storagePage(inventory, category), nav: true, info: footerText(), animate });
+  const renderStorage = (animate) => draw({ id: 'storage', html: storagePage(inventory, category, locale), nav: true, info: footerText(), animate });
   const loadInventory = async () => {
     const mine = ++inventoryLoads;
     inventory = { status: 'loading' };
@@ -446,11 +602,11 @@ export function createShellMenu({
     noticeTimer = timers.set(() => { noticeTimer = null; noticeText = null; menu.mode(footerText()); paintStatus(); }, NOTICE_MS);
   };
   // 呼叫會回傳一句話的處理函式，把那句話顯示在頁尾；丟錯顯示「操作失敗」
-  const say = async (name) => {
+  const say = async (name, ...args) => {
     if (typeof handlers[name] !== 'function') return;
     const mine = opens;
     let text;
-    try { text = await handlers[name](); } catch (err) { console.error('[shell] 選單操作出錯', err); text = '操作失敗'; }
+    try { text = await handlers[name](...args); } catch (err) { console.error('[shell] 選單操作出錯', err); text = '操作失敗'; }
     if (typeof text === 'string' && text && isOpen && mine === opens) notice(text);
   };
 
@@ -471,11 +627,24 @@ export function createShellMenu({
     }
   };
 
+  // 「重新讀取」只更新那一塊文字，不重畫整頁。讀不到顯示「現在讀不到」
+  const validAlmanac = (d) => d && typeof d === 'object' && (d.snapshot === null || (d.snapshot && typeof d.snapshot === 'object')) && Array.isArray(d.forecast);
+  const refreshAlmanac = async () => {
+    const mine = ++almanacLoads;
+    const data = await ask('loadAlmanac');
+    if (stale(mine, almanacLoads, 'dev')) return;
+    const text = dialog.querySelector('[data-almanac-text]');
+    if (validAlmanac(data)) {
+      state = { ...state, dev: { ...state.dev, almanac: data } }; // 切分頁再回來時要是新的
+      if (text) text.textContent = almanacLines(data.snapshot, data.forecast).join('\n');
+    } else if (text) text.textContent = '現在讀不到';
+  };
+
   const selectCategory = (id) => {
     if (!CATEGORIES.some(([key]) => key === id) || (inventory.status !== 'ok' && inventory.status !== 'empty')) return;
     category = id;
     const list = dialog.querySelector('[data-inv-list]');
-    if (list) list.innerHTML = itemList(inventory, id);
+    if (list) list.innerHTML = itemList(inventory, id, locale);
     for (const b of dialog.querySelectorAll('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === id));
   };
 
@@ -493,7 +662,7 @@ export function createShellMenu({
     else {
       const unused = unusedSettings(state.usesSettings, state.legacyFrame);
       const legacyNote = unused.note === null ? '' : `<p class="shell-note shell-legacy-note">${esc(unused.note)}</p>`;
-      draw({ ...common, id: 'settings', html: legacyNote + lib.settingsPanel(prefs) + shellSettings(state, volatile), nav: true });
+      draw({ ...common, id: 'settings', html: legacyNote + lib.settingsPanel(prefs, { localized: !!locale }) + shellSettings(state, volatile, locale), nav: true });
       markUnused(unused.keys);
     }
     hideExtras();
@@ -530,7 +699,12 @@ export function createShellMenu({
     else if (action === 'back') back();
     else if (TAB_PAGES.includes(action) && (action !== 'dev' || state.dev)) show(action);
     else if (action === 'inv-cat' && page === 'storage') selectCategory(target.dataset.cat);
+    else if (action === 'crystal-travel' && page === 'storage' && category === 'consumable') {
+      const dest = inventory.crystalRoutes?.[Number(target.dataset.index)];
+      if (dest) say('onCrystalTravel', dest);
+    }
     else if (action === 'backup-export') exportBackup();
+    else if (action === 'almanac-refresh' && state.dev) refreshAlmanac();
     else if (action === 'grant-test-items' && state.dev?.canGrant === true) say('onGrantTestItems');
     else if (action === 'home-yes' && page === 'home') {
       // 離開前再查一次：確認頁還沒顯示警告、但現在其實沒保存，就先換成警告，焦點留在離開鈕，要再按一次才離開
@@ -556,6 +730,10 @@ export function createShellMenu({
   });
 
   const onLevel = (e) => {
+    if (e.target?.matches?.('[data-shell-language]')) {
+      if (e.type === 'change') locale?.setLocale(e.target.value);
+      return;
+    }
     const slider = e.target.closest?.('[data-level]');
     const key = slider?.dataset.level;
     if (!LEVELS.has(key)) return;
@@ -585,6 +763,7 @@ export function createShellMenu({
           ...(state.dev ? { dev: ['開發', 'DEV'] } : {}),
         };
         menu = lib.createMenu(dialog, tabs, state.floorLabel);
+        refreshLocale();
         // 共用選單的標題用固定的 id，樓層自己也用共用選單時同一頁會有兩個，換成主程式專用的。
         // body-panel 這個 id 樣式表有用到，不能改
         const heading = dialog.querySelector('#heading');

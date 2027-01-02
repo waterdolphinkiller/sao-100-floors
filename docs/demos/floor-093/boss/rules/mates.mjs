@@ -3,10 +3,11 @@ import { statsOf, awake, held, lunge, lunged } from './crew.mjs';
 import { note, toward, bounds, say, push, dist, go, rootAt, wrap } from './base.mjs';
 import { CFG, FINALE } from './config.mjs';
 import { keeps } from '../../core/oath.mjs';
-import { ringLive } from './captain.mjs';
+import { ringLive } from './rings.mjs';
 import { say2 } from './finale.mjs';
 import { swing } from './harm.mjs';
 import { TOOLS } from './tools.mjs';
+import { stepDash } from './relay.mjs';
 
 const { max, min, abs, sin, cos, hypot, atan2 } = Math;
 
@@ -50,6 +51,7 @@ export function stepAlly(g, dt, a) {
     return;
   }
   if (a.state === 'bound') return;
+  if (a.dash) return stepDash(g, dt, a, swing); // Switch 換手的那一段
   // 最後一擊：退到她面前的左右兩側看著，不擋在玩家、裂口與主根之間
   if (b.state === 'pull' || b.state === 'crack') {
     const q = watchFrom(g, a),
@@ -66,7 +68,14 @@ export function stepAlly(g, dt, a) {
   if (b.state === 'finale' && a.tank && b.fin.phase === 'gap' && b.fin.n >= (b.fin.relief ?? 99)) a.tankT = 0;
   if (a.tank) {
     if (b.state !== 'root') a.tankT -= dt; // 主根浮起時換人：等她恢復行動才開始算時間
-    if (a.tankT <= 0 && awake(p) && b.state !== 'tele' && b.state !== 'strike') {
+    // 十三劍只在換位的空檔交接：出劍途中換人，下一劍的亮圈會來不及看（前兆至少 0.8 秒）
+    if (
+      a.tankT <= 0 &&
+      awake(p) &&
+      b.state !== 'tele' &&
+      b.state !== 'strike' &&
+      !(b.state === 'finale' && b.fin.phase !== 'gap')
+    ) {
       a.tank = false;
       g.cooldown = CFG.switch.cooldown;
       b.target = 'player';
@@ -83,10 +92,16 @@ export function stepAlly(g, dt, a) {
     opening = (b.state === 'dim' || b.state === 'stagger') && !(keeps(g, 'crowd') && b.target === 'player'); // 立誓：不以眾凌寡，她面對你時隊友不動手
   if (threat && a.planFor !== b.teleId) {
     // 前兆一開始就決定怎麼應對
-    const w = C.plan[b.move] || {};
+    const w = C.plan[b.move] || C.plan.any || {};
     let r = g.rnd();
     a.planFor = b.teleId;
     a.plan = 'hit';
+    // 剛接手的第一劍一定彈得開，玩家才有機會接回來（relay.mjs）
+    if (a.tank && a.keen && CFG.moves[b.move].parried) {
+      a.keen = false;
+      a.plan = 'parry';
+      r = 9;
+    }
     for (const k in w) {
       if (r < w[k]) {
         a.plan = k;
@@ -122,7 +137,7 @@ export function stepAlly(g, dt, a) {
   } else if (b.state === 'root') {
     aim = want = rootAt(b);
     reach = 1.5;
-  } else if ((a.tank || opening || dive) && keeps(g, 'back')) {
+  } else if ((a.tank || opening || dive) && keeps(g, 'back') && b.state !== 'finale') {
     const f = b.f + (wrap(ang - b.f) < 0 ? -1 : 1) * min(1.35, abs(wrap(ang - b.f)));
     want = { x: b.x + sin(f) * 2, z: b.z + cos(f) * 2 };
     reach = 0.3;
@@ -133,6 +148,10 @@ export function stepAlly(g, dt, a) {
     reach = 0.3;
     if (hypot(want.x, want.z) > CFG.arena.r - 2) a.side *= -1;
   }
+
+  // 十三劍接手的人站定了擋，不追著她跑：她會跟他保持距離，一追就兩個人一路退走，離玩家越來越遠
+  const hold = b.state === 'finale' && a.tank && want === b;
+  if (hold) reach = b.fin.phase === 'gap' ? 4.4 : 3.4;
 
   // 砍的是樹根，不是她：只給畫面用（core/poses.mjs 的 stoop）
   a.roots = aim !== b;
@@ -159,7 +178,7 @@ export function stepAlly(g, dt, a) {
       a.x = nx.x;
       a.z = nx.z;
     } else a.dashing = false;
-    if (a.swing <= 0 && d <= reach + 0.3 && want !== null && (aim !== b || a.tank || opening || dive)) {
+    if (a.swing <= 0 && d <= (hold ? 2.6 : reach) + 0.3 && want !== null && (aim !== b || a.tank || opening || dive)) {
       a.swing = C.every;
       a.cuts = (a.cuts ?? 0) + 1;
       a.who === 'ally' ? say(g, 'allySwing') : say2(g, 'allySwing2');

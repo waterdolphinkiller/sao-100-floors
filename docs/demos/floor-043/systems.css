@@ -1,0 +1,41 @@
+
+#system:disabled {
+  opacity: 0.4;
+}
+/* 步行。觸控按鍵鋪滿畫面，本層的按鈕要留在上面。 */
+body.afoot :is(nav, aside, footer, #modes, #notice) {
+  z-index: 41;
+}
+/* 戰鬥、跳躍和血條等本層接上以後再打開。 */
+.th-root :is(.th-attack, .th-skill, .th-wheelbtn, .th-wheel, .th-menu, .th-jump, .th-hp, .th-stats, .th-party) {
+  display: none;
+}
+#walk:disabled {
+  opacity: 0.4;
+}
+/* 觸控走動時，縮放按鈕讓開右下的疾跑鍵，直式畫面的機位列讓開搖桿。 */
+body.pad aside {
+  bottom: calc(100px + env(safe-area-inset-bottom));
+}
+@media (orientation: portrait) {
+  body.pad footer {
+    left: 12px;
+    right: 100px;
+    width: auto;
+    min-width: 0;
+    transform: none;
+  }
+  body.pad #modes {
+    left: 12px;
+    right: 100px;
+    width: auto;
+    transform: none;
+  }
+}
+/* 望遠鏡：圓形視野。 */
+body.scoped #edge {
+  background: radial-gradient(circle at 50% 42%, transparent 0 min(36vw, 39vh), #050a0ff2 min(37vw, 40vh));
+}
+body.scoped :is(header, nav, aside, footer, #modes, #info, #coord, #compass, #goal, #notice, .th-root) {
+  visibility: hidden;
+}

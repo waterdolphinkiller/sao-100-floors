@@ -26,7 +26,7 @@ const {
   } = await import('../scene/mountain-map.mjs'),
   { CFG } = await import('../rules/config.mjs'),
   D = await import('../road/duel.mjs'),
-  { createWild, KINDS, LEAD, MOVES, awake } = await import('../field/wild.mjs'),
+  { createWild, KINDS, LEAD, MOVES } = await import('../field/wild.mjs'),
   { createGolem, GOLEM, G_MOVES } = await import('../field/golem.mjs');
 D.setup(CFG);
 const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647,
@@ -353,4 +353,23 @@ test('倒渣的圈與寒風的範圍，人偶都走得到', () => {
   assert.ok(dist(place(-SPAN, LINE), POUR) < POUR.r);
   assert.ok(WIND.from < SPAN);
   assert.ok(GOLEM.heat > (SPAN + WIND.from) / GOLEM.slide + GOLEM.gust.every);
+});
+test('山路兩側都有繩欄：一路接得上，立在走得到的邊界外，人碰不到', async () => {
+  const { fenceLine, FENCE, outdoor, trail: road } = await import('../scene/mountain-map.mjs');
+  for (const side of [-1, 1]) {
+    const line = fenceLine(side);
+    let last = 0;
+    assert.ok(line.length > 140, `${line.length} 根`);
+    line.forEach(([x, z], i) => {
+      const n = outdoor.near(x, z);
+      assert.ok(Math.abs(n.out - FENCE) < 0.02, `第 ${i} 根離邊界 ${n.out}`);
+      assert.ok(n.s > last - 1.5, '沒有往回走');
+      last = n.s;
+      if (i) assert.ok(Math.hypot(x - line[i - 1][0], z - line[i - 1][1]) < 3.7, `第 ${i} 根離前一根太遠`);
+      const p = { x, z };
+      road.limit(p);
+      assert.ok(Math.hypot(p.x - x, p.z - z) > 0.5, '人站不到樁上');
+    });
+    assert.ok(last > outdoor.length - 20, '一路到坑口前');
+  }
 });

@@ -1,13 +1,14 @@
 // The monsters of the open grounds. Their rules and files are fetched when the player comes near and put away behind him.
 import { guardian, packs, mistPack } from './wild-places.js';
 import { periodAt } from './ecology.js';
+import { later } from './files.js';
 
 const load = 200, release = 250, none = []; // metres from the travel stone
 
 // `chamber`, `store` and `line` (the sound) are for the floor guardian; without them it stays away. `down(foe)` hears of every kill.
 // `seasonal(pack)` may hand back the places of the season instead (winter.js puts the frost crab in the reed shallows).
 // `ecology` (ecology.js) and `hours()` choose who is out at the hour of the day; without them the grounds are as the plans have them.
-export function createWilds({scene, ground, chamber, store, line, won, down, duelled, seasonal, ecology, hours = () => 12}) {
+export function createWilds({scene, ground, chamber, store, line, won, down, duelled, seasonal, ecology, life, hours = () => 12}) {
   const mist = ground?.land ? mistPack(ground.land) : null;
   const places = [...packs,...mist ? [mist] : [],...chamber ? [guardian] : []];
   let here = null, period = null, group = null, rival = null, starting = false, wanted = null, waiting = null, held = false, failed = null, light = false;
@@ -15,7 +16,9 @@ export function createWilds({scene, ground, chamber, store, line, won, down, due
     const plan = pack === guardian || !ecology ? null : ecology.places(pack,hours());
     const planned = plan ? {...pack,places:plan.list} : pack;
     const made = pack === guardian ? await (await import('./boss-group.js')).createGuardian({scene,chamber,store,line,won})
-      : await (await import('./foe-group.js')).createGroup({scene,ground,places:seasonal?.(planned) ?? planned.places,refuge:pack.refuge,sparing:true,down:foe => { if (foe.kind === 'goldperch') ecology?.spend(); down?.(foe); }});
+      : await (await import('./foe-group.js')).createGroup({scene,ground,places:seasonal?.(planned) ?? planned.places,refuge:pack.refuge,sparing:true,
+        life: (kind, at) => life?.(`${pack.id}.${kind}.${at[0]}.${at[1]}`, kind),
+        down:foe => { if (foe.kind === 'goldperch') ecology?.spend(); down?.(foe); }});
     if (wanted !== pack) { made.dispose(); return; }
     period = plan?.period ?? null;
     here = pack;
@@ -33,6 +36,7 @@ export function createWilds({scene, ground, chamber, store, line, won, down, due
     waiting = fetchPack(pack).catch(error => {
       console.error('怪物載入失敗',error);
       failed = pack;
+      later(() => { if (failed === pack) failed = null; });
       leave();
     });
     return waiting;
@@ -44,6 +48,8 @@ export function createWilds({scene, ground, chamber, store, line, won, down, due
     get engaged() { return Boolean(live()?.engaged); },
     get safe() { return Boolean(live()?.safe); },
     get foes() { return live()?.foes; },
+    // A chief at the moment he wakes, see entrance.js: {foe, tick()}, else null.
+    get entrance() { return live()?.entrance ?? null; },
     get notice() { return failed ? '怪物載入失敗，這裡暫時沒有怪物' : live()?.notice ?? ''; },
     // Why quick travel is refused while it lasts, see travel.js.
     get busy() { return live()?.busy ?? ''; },

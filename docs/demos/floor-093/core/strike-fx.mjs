@@ -8,6 +8,7 @@
 // ink（0～1）是暗部的濃度：0 只會加亮，1 會先把背景壓暗再發光，刀光才有份量。
 import * as THREE from 'three';
 import { VEIL } from './aurora.mjs';
+import { PETAL_EDGE } from './petal-shape.mjs';
 
 const { PI, min, max, sin, cos, atan2, hypot } = Math;
 const u = value => ({ value });
@@ -73,9 +74,10 @@ const CRACK = {
       for (int j = -1; j <= 1; j++) { float lane = home + float(j), id = mod(lane, n), far = .42 + .56 * hash(vec2(id, seed)), k = r * 8., bend = mix(hash(vec2(id * 3.1 + floor(k), seed)), hash(vec2(id * 3.1 + floor(k) + 1., seed)), fract(k)) - .5;
         float c = (lane + .5 + (hash(vec2(id, seed + 2.)) - .5) * .55) / n, d = abs((a - c) * 6.2832 * r - bend * .17), w = .017 * (1.1 - r / far) + .004; line = max(line, smoothstep(w, w * .35, d) * step(r, far) * smoothstep(from, from + .06, r)); }
       return line; }
-    void main(){ float r = length(vP); if (r > 1.) discard; float grow = 1. - pow(1. - min(1., uT / .13), 3.), on = smoothstep(grow, grow - .1, r), hot = exp(-uT * 4.6), left = 1. - smoothstep(1.5, 2.6, uT);
-      float line = min(1., web(vP, 9., uSeed, .02) + web(vP, 17., uSeed + 4., .3) * .7), slab = step(.5, noise(floor(vP * 5.) + uSeed)) * smoothstep(.62, .2, r);
-      float bruise = smoothstep(.8, .0, r) * (.26 + .2 * slab) * (.6 + .6 * noise(vP * 6. + uSeed)); gl_FragColor = vec4(mix(uC, vec3(1.), hot * .55) * line * (hot * 1.9 + .06) * on * uA + uC * smoothstep(.55, 0., r) * hot * .45 * uA, (line * .9 + bruise) * on * left); }`,
+    // 種子是從頂點內插過來的，每一點會差一點點，亂數就整個不同、變成雜點：先收回小數一位
+    void main(){ float r = length(vP); if (r > 1.) discard; float seed = floor(uSeed * 10. + .5) / 10., grow = 1. - pow(1. - min(1., uT / .13), 3.), on = smoothstep(grow, grow - .1, r), hot = exp(-uT * 4.6), left = 1. - smoothstep(1.5, 2.6, uT);
+      float line = min(1., web(vP, 9., seed, .02) + web(vP, 17., seed + 4., .3) * .7), slab = step(.5, noise(floor(vP * 5.) + seed)) * smoothstep(.62, .2, r);
+      float bruise = smoothstep(.8, .0, r) * (.26 + .2 * slab) * (.6 + .6 * noise(vP * 6. + seed)); gl_FragColor = vec4(mix(uC, vec3(1.), hot * .55) * line * (hot * 1.9 + .06) * on * uA + uC * smoothstep(.55, 0., r) * hot * .45 * uA, (line * .9 + bruise) * on * left); }`,
 };
 
 /* ---------- 煙塵：貼著地面往外滾的一圈霜塵 ---------- */
@@ -92,8 +94,8 @@ const DUST = {
     void main(){ float d = length(v), n = noise(v * 2.2 + vS * 20. + uT * .6), a = smoothstep(1., .1, d + (n - .5) * .7) * vA * .3 * uA; gl_FragColor = vec4(uC * a * (.75 + .5 * n), a); }`,
 };
 
-/* ---------- 碎片：0 石屑、1 霜晶、2 黑羽、3 花瓣 ---------- */
-export const CHIP = { stone: 0, frost: 1, feather: 2, petal: 3 };
+/* ---------- 碎片：0 石屑、1 霜晶、2 夜色的花瓣（她翼上的）、3 花瓣 ---------- */
+const CHIP = { stone: 0, frost: 1, dusk: 2, petal: 3 };
 const CHIPS = {
   life: 1.7,
   count: phone => (phone ? 16 : 34),
@@ -102,13 +104,13 @@ const CHIPS = {
     attribute vec4 aR; uniform float uT, uKind, uR, uH, uUp, uSome; varying vec2 v; varying float vA, vS;
     void main(){ v = uv * 2. - 1.; vS = aR.w; float light = step(1.5, uKind), a = mix(-uH, uH, aR.x), t = max(0., uT - aR.y * .07), go = 1. - exp(-t * mix(2.6, 3.6, light)), r = uR * (.22 + go * mix(.35, 1.05, aR.z)), fall = mix(8.5, 1.5, light);
       float y = .12 + aR.w * .35 * (1. + light) + uUp * mix(2., 4.2, aR.y) * (light > .5 ? go * .42 : t) - .5 * fall * t * t, land = max(.03, y); vec3 c = vec3(sin(a) * r, land, cos(a) * r); c.x += light * sin(t * 4. + aR.w * 9.) * .16;
-      float flying = step(.031, y), w = aR.w * 40. + t * mix(16., 5., light) * (aR.x - .5) * 2. * mix(.15, 1., flying), size = mix(mix(.06, .15, aR.z * aR.z), mix(.07, .11, aR.z), light); vec2 p = vec2(position.x * mix(.8, .5, light), position.y * mix(1., 1.9, light * step(uKind, 2.5))) * size * (uKind > .5 && uKind < 1.5 ? vec2(.5, 2.1) : vec2(1.));
+      float flying = step(.031, y), w = aR.w * 40. + t * mix(16., 5., light) * (aR.x - .5) * 2. * mix(.15, 1., flying), size = mix(mix(.06, .15, aR.z * aR.z), mix(.07, .11, aR.z), light); vec2 p = vec2(position.x * (light < .5 ? .8 : uKind < 2.5 ? .8 : .5), position.y) * size * (uKind > 1.5 && uKind < 2.5 ? 1.25 : 1.) * (uKind > .5 && uKind < 1.5 ? vec2(.5, 2.1) : vec2(1.));
       p = vec2(p.x * cos(w) - p.y * sin(w), p.x * sin(w) + p.y * cos(w)); vec4 e = modelViewMatrix * vec4(c, 1.); e.xy += p * smoothstep(.5, 3.5, -e.z); vA = smoothstep(0., .03, t) * smoothstep(1.7, .9, uT + aR.z * .35) * step(fract(aR.x * 7.7 + aR.w * 3.1), uSome); gl_Position = projectionMatrix * e; if (vA < .01) gl_Position = vec4(2., 2., 2., 1.); }`,
   fragment: `
-    uniform float uKind, uA; uniform vec3 uC; varying vec2 v; varying float vA, vS;
+    uniform float uKind, uA; uniform vec3 uC; varying vec2 v; varying float vA, vS; ${PETAL_EDGE}
     void main(){ float a = vA * uA; if (uKind < .5) { if (abs(v.x) * (1.1 + vS) + abs(v.y) > 1.) discard; gl_FragColor = vec4(mix(vec3(.09, .11, .15), vec3(.42, .5, .6), step(v.x * .6 + .1, v.y)) * a, a); }
       else if (uKind < 1.5) { float d = abs(v.x) + abs(v.y); if (d > 1.) discard; gl_FragColor = vec4(mix(uC, vec3(1.), smoothstep(.55, 0., d)) * a * 1.2, a * .3); }
-      else if (uKind < 2.5) { float x = abs(v.x) / max(.05, sqrt(1. - v.y * v.y)); if (x > 1.) discard; gl_FragColor = vec4((vec3(.02, .02, .045) + uC * (smoothstep(.62, 1., x) * .8 + smoothstep(.1, 0., abs(v.x)) * .25)) * a, a * .92); }
+      else if (uKind < 2.5) { float e = petalEdge(vec2(v.x * .44, v.y * .51 + .51)); if (e > 0.) discard; float rim = smoothstep(-.6, 0., e); gl_FragColor = vec4((mix(vec3(.05, .03, .08), vec3(.4, .24, .34), rim * .7 + .2 * smoothstep(0., 1., v.y)) + uC * smoothstep(-.3, 0., e) * .45) * a, a * .92); }
       else { float x = abs(v.x) / max(.05, 1. - pow(abs(v.y), 1.6)); if (x > 1. || v.y > .86 + .1 * abs(v.x)) discard; gl_FragColor = vec4(uC * (.65 + .4 * vS) * a, a * .9); } }`,
 };
 
@@ -125,48 +127,98 @@ const CURTAIN = phone => ({
 });
 
 /* ---------- 池 ---------- */
-// 一種特效的池：fire() 拿最舊的那一個來用
+// 一種特效的池：fire() 拿最舊的那一個來用。
+// 一個池不管同時有幾道，都只畫一次（2026-12-25：原本一道一個物件，一招四方斬光這裡就多畫二十幾次，手機每多畫一次都有固定的開銷）。
+// 每一道的參數排進同一個陣列，著色器照編號拿；上面那些著色器不必改寫：uniform 換成同名的 varying，由頂點那邊填
+function batch(kind, size) {
+  const keys = Object.entries(kind.uniforms()).map(([k, q]) => [k, q.value?.isColor ? 3 : 1]),
+    floats = keys.filter(k => k[1] === 1).map(k => k[0]),
+    colors = keys.filter(k => k[1] === 3).map(k => k[0]),
+    rows = 1 + Math.ceil(floats.length / 4) + colors.length,
+    slot = new Map([
+      ...floats.map((k, i) => [k, (1 + (i >> 2)) * 4 + (i & 3)]),
+      ...colors.map((k, i) => [k, (1 + Math.ceil(floats.length / 4) + i) * 4]),
+    ]),
+    pass = [floats.length && `varying float ${floats.join(', ')};`, colors.length && `varying vec3 ${colors.join(', ')};`]
+      .filter(Boolean)
+      .join(' '),
+    at = k => `uItem[id * ${rows} + ${slot.get(k) >> 2}]`,
+    bare = code => code.replace(/uniform [^;]+;/g, ''),
+    vertex = `attribute float aItem; uniform vec4 uItem[${size * rows}]; ${pass} mat4 itemView;
+      void item(){ int id = int(aItem + .5); vec4 q = uItem[id * ${rows}]; float s = sin(q.w), c = cos(q.w); itemView = viewMatrix * modelMatrix * mat4(c, 0., -s, 0., 0., 1., 0., 0., s, 0., c, 0., q.xyz, 1.);
+        ${floats.map(k => `${k} = ${at(k)}.${'xyzw'[slot.get(k) & 3]};`).join(' ')} ${colors.map(k => `${k} = ${at(k)}.xyz;`).join(' ')} }
+      #define modelViewMatrix itemView
+      ${bare(kind.vertex).replace('void main(){', 'void main(){ item();')}`;
+  return { rows, slot, keys, vertex, fragment: `${pass} ${bare(kind.fragment)}`, data: new Float32Array(size * rows * 4) };
+}
 function pool({ root, name, kind, size, geometry, order = 3 }) {
-  const list = Array.from({ length: size }, () => {
-    const material = new THREE.ShaderMaterial({
+  const { rows, slot, keys, vertex, fragment, data } = batch(kind, size),
+    each = geometry.isInstancedBufferGeometry ? geometry.instanceCount : 1,
+    g = new THREE.InstancedBufferGeometry(),
+    ids = new Float32Array(size * each);
+  g.index = geometry.index;
+  g.attributes.position = geometry.attributes.position;
+  if (geometry.attributes.uv) g.attributes.uv = geometry.attributes.uv;
+  // 一堆小片的特效：每一道用同一組亂數，排成一長串
+  if (each > 1) {
+    const a = geometry.attributes.aR.array,
+      all = new Float32Array(a.length * size);
+    for (let i = 0; i < size; i++) all.set(a, i * a.length);
+    g.setAttribute('aR', new THREE.InstancedBufferAttribute(all, 4));
+  }
+  for (let i = 0; i < ids.length; i++) ids[i] = Math.floor(i / each);
+  g.setAttribute('aItem', new THREE.InstancedBufferAttribute(ids, 1));
+  g.instanceCount = 0;
+  // three.js 照這個球心排半透明的前後順序。放在特效真正的位置，不然在並木道會照四百公尺外的原點排
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 5);
+  const material = new THREE.ShaderMaterial({
       ...INK,
-      uniforms: kind.uniforms(), vertexShader: kind.vertex, fragmentShader: kind.fragment,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    Object.assign(mesh, { name, visible: false, frustumCulled: false, renderOrder: order });
-    root.add(mesh);
-    return { mesh, uniforms: material.uniforms, t: 9 };
-  });
+      uniforms: { uItem: { value: data } }, vertexShader: vertex, fragmentShader: fragment,
+    }),
+    mesh = new THREE.Mesh(g, material),
+    list = Array.from({ length: size }, () => ({
+      t: 9, at: [0, 0, 0, 0],
+      v: Object.fromEntries(Object.entries(kind.uniforms()).map(([k, q]) => [k, q.value])),
+    }));
+  Object.assign(mesh, { name, visible: false, frustumCulled: false, renderOrder: order });
+  root.add(mesh);
   return {
     fire({ x, y = 0, z, f = 0, delay = 0, ...values }) {
-      const slot = list.reduce((old, s) => (s.t > old.t ? s : old));
-      slot.t = -delay;
-      slot.mesh.position.set(x, y, z);
-      slot.mesh.rotation.set(0, f, 0);
+      const s = list.reduce((old, q) => (q.t > old.t ? q : old));
+      s.t = -delay;
+      s.at = [x, y, z, f];
       for (const [key, value] of Object.entries(values)) {
-        const q = slot.uniforms[key];
-        if (q.value?.isColor) q.value.set(value).convertLinearToSRGB();
-        else q.value = value;
+        if (s.v[key]?.isColor) s.v[key].set(value).convertLinearToSRGB();
+        else s.v[key] = value;
       }
     },
     update(dt) {
+      let n = 0;
       for (const s of list) {
         s.t += dt;
-        s.mesh.visible = s.t >= 0 && s.t < kind.life;
-        s.uniforms.uT.value = max(0, s.t);
+        if (s.t < 0 || s.t >= kind.life) continue;
+        if (!n) g.boundingSphere.center.fromArray(s.at);
+        const o = n++ * rows * 4;
+        data.set(s.at, o);
+        s.v.uT = s.t;
+        for (const [k, wide] of keys) {
+          const v = s.v[k];
+          if (wide === 1) data[o + slot.get(k)] = v;
+          else v.toArray(data, o + slot.get(k));
+        }
       }
+      mesh.visible = n > 0;
+      g.instanceCount = n * each;
     },
     clear() {
-      for (const s of list) {
-        s.t = 9;
-        s.mesh.visible = false;
-      }
+      for (const s of list) s.t = 9;
+      mesh.visible = false;
+      g.instanceCount = 0;
     },
     dispose() {
-      for (const s of list) {
-        s.mesh.removeFromParent();
-        s.mesh.material.dispose();
-      }
+      mesh.removeFromParent();
+      material.dispose();
+      g.dispose();
       geometry.dispose();
     },
   };
@@ -215,7 +267,7 @@ export function arcOf(who, tip, way) {
 
 export function createStrikeFx({ root, phone = false, name = 'strike' }) {
   const make = (id, kind, size, geometry, order) => pool({ root, name: `${name}-${id}`, kind, size, geometry, order });
-  const slashes = make('slash', SLASH, phone ? 5 : 7, grid(phone ? 26 : 44)),
+  const slashes = make('slash', SLASH, phone ? 7 : 9, grid(phone ? 26 : 44)),
     lances = make('lance', LANCE, 3, grid(16, -1));
   const cracks = make('crack', CRACK, 8, new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), 0);
   const dusts = make('dust', DUST, phone ? 4 : 6, swarm(DUST.count(phone)), 2),

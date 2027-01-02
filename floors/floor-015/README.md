@@ -2,6 +2,7 @@
 floor: 15
 name_zh: "第 15 層：潮汐鹽峽與懸索渡口"
 name_en: "Floor 15: Tidal Salt-Fjord & Cable Crossings"
+name_ja: "第15層：潮汐の塩峡と懸索の渡し場"
 status: "beta3d"
 floor_keeper: "@Lun8211"
 canon_anchor: false
@@ -34,7 +35,7 @@ human_curator: "@Lun8211"
 | **核心四件套與雙語總覽** | [`README.md`](./README.md) · [`README.en.md`](./README.en.md) · [`boss.md`](./boss.md) · [`environment.yaml`](./environment.yaml) · [`audio.md`](./audio.md) | 空間拓撲（中英雙語完整版）、5 血條海閘 Boss、全感官與 3D 物理參數、動態潮汐配樂 |
 | **狀態機劇本（5 篇）** | [`主線：搶在鐘響之前`](./quests/quest-f015-before-the-bell.md) · [`支線：鹽道渡口的第一班籠`](./quests/quest-f015-salt-convoy.md) · [`支線：聽鐘的測潮人`](./quests/quest-f015-bell-listener.md) · [`隱藏：退潮底谷的鍛造鐵印`](./quests/quest-f015-quench-seal.md) · [`支線：鐘響之前，先把梯子修好（@bruceko）`](./quests/quest-tide-niche-keeper.md) | 5 篇以 `world_flags` 互相聯動、具真實代價的多分支互動劇本（含 Tier 2 社群共創） |
 | **外圈地誌與外圈支線（17 篇）** | [`外圈地誌：53 個地點`](./outer-disc.md) · 支線索引見該頁 | 直徑 8.6 公里圓盤在 3D Demo 的實作內容：各聚落座標、居民代表、專屬建築與 17 條外圈支線。AI 起草，層主已逐字審校（`human_reviewed: true`） |
-| **AI NPC 人格卡（5 張）** | [`測潮人・海因茨（層主代表）`](./npcs/npc-heinz-tide-listener.md) · [`渡口鐵索匠・瑪爾塔`](./npcs/npc-marta-cable-master.md) · [`雲帆商隊鹽官・托比亞斯`](./npcs/npc-tobias-salt-factor.md) · [`防鏽鐵匠・克勞斯`](./npcs/npc-klaus-brine-smith.md) · [`避潮石龕巡查員・洛緹（@bruceko）`](./npcs/npc-lotti-niche-keeper.md) | 2 位被困玩家 × 3 位系統原住民 NPC，全數通過 Link Start 引擎 5/5 載入、邊界與全時段作息檢驗 |
+| **AI NPC 人格卡（7 張）** | [`測潮人・海因茨（層主代表）`](./npcs/npc-heinz-tide-listener.md) · [`渡口鐵索匠・瑪爾塔`](./npcs/npc-marta-cable-master.md) · [`雲帆商隊鹽官・托比亞斯`](./npcs/npc-tobias-salt-factor.md) · [`防鏽鐵匠・克勞斯`](./npcs/npc-klaus-brine-smith.md) · [`避潮石龕巡查員・洛緹（@bruceko）`](./npcs/npc-lotti-niche-keeper.md) · [`渡索人・伊沃`](./npcs/npc-ivo-rope-runner.md) · [`潮鐘守・妮莉絲`](./npcs/npc-nerys-bell-keeper.md) | 2 位被困玩家 × 5 位系統原住民 NPC；前 5 張已通過 Link Start 引擎載入、邊界與全時段作息檢驗，伊沃與妮莉絲由 AI 起草，層主已審校 |
 | **專屬物產（6 件）** | [`LA 碎潮曲刃`](./items/item-f015-tide-cleaver-falchion.md) · [`粗麻防滑縛鞋`](./items/item-f015-hemp-cleat-boots.md) · [`礁霧防潮大衣`](./items/item-f015-brine-mist-coat.md) · [`鹽浴防鏽油`](./items/item-f015-salt-bath-oil.md) · [`煙燻峽鹽魚排`](./items/item-f015-smoked-fjord-fillet.md) · [`潮汐刻度尺`](./items/item-f015-tide-gauge-dial.md) | 全數對齊 Act II 高碳精鋼與經濟曲線，純物理特化無魔法 |
 | **引擎機讀深化大包（v1.1）** | [`design-spec.yaml`](./design-spec.yaml) · [`skills/frame-data.json`](./skills/frame-data.json) | 1:1 座標節點＋`demo_scale` 對照、Lv.26–30 HP/EXP 表、Boss %HP 矩陣、60fps 劍技幀數據與互斥 Mod（參考 Issue #36） |
 | **異聞、考據與藍圖** | [`考據分層與辨偽錄`](./rumors/canon-and-rumors.md) · [`潮痕亭酒館異聞錄`](./rumors/tavern-rumors-tidemark-inn.md) · [`平面圖`](./assets/floor-015-map.svg) · [`潮汐剖面圖`](./assets/floor-015-tide-cross-section.svg) · [`Boss 戰術圖`](./assets/floor-015-boss-arena.svg) | 原作／遊戲／原創三層考據表＋3 則酒館傳聞＋3 張建築藍圖 SVG |
@@ -74,6 +75,8 @@ human_curator: "@Lun8211"
 - **雙擺青銅潮鐘樓（南緣）**：全城地標，塔下即是首批專業測繪師與情報商交易「當日潮時校準表」與避潮洞窟座標的市集。
 - **主懸索渡口（東緣）**：三條粗鍛鋼索連接東西兩岸，6 具水車配重與絞盤驅動的木鐵吊籠輪班擺渡（單程 `15 Col`，耗時 3 分鐘，強側風超過 `14 m/s` 時停駛）。
 - **鹽倉與防鏽鍛造街（北側）**：販售高碳鋼／風蝕精鋼兵器、[`鹽浴回火防鏽油`](./items/item-f015-salt-bath-oil.md)（未塗油的鐵質武器在鹽峽作戰時耐久損耗提高 20%）、[`粗麻防滑縛鞋`](./items/item-f015-hemp-cleat-boots.md) 與高空水晶砂。
+- **兩岸街區**：城牆圍成一個圓，橫跨峽灣兩岸。風車鹽田鎮、索爾特崖、前進營、礁灣漁村與古閘遺跡都在城牆之內；城裡有大旅館兩間、有頂市集廳、合院與連棟住宅。
+- **潮燈騎士團據點（東岸南側）**：本層原創的玩家公會，全層只有這一處據點，與原作公會無關。旗幟是深青底、黃銅提燈與三道潮線。Demo 的大門目前關著，大廳已預留為可進入的空間。
 
 ### 周邊聚落與據點
 - **東岸採鹽村・索爾特崖（Saltledge）**：懸崖東側 1.8 km，沿岩壁層疊而建的木石村落，以退潮刮鹽、醃製[`煙燻峽鹽魚排`](./items/item-f015-smoked-fjord-fillet.md)、鞣製[`礁霧韌革防潮大衣`](./items/item-f015-brine-mist-coat.md)為業，也是跨層物流商盟 **《雲帆商隊》** 往返第 8 層與第 22 層之間的鹽業中繼倉。
@@ -86,7 +89,11 @@ human_curator: "@Lun8211"
 - **海霧鹽沼（Brine-Mist Fen，西南方 2.3 km）**：潮水退不淨的鹹水濕地，常年覆蓋鹹濕白霧（能見度 18–30 m），盛產「沼澤韌革」與「高空水晶砂」。
 
 ### 迷宮區與隱藏區域
-- **迷宮區：沉潮海閘塔（Sunken Sluice Labyrinth，極北端 3.4 km）**：嵌在峽灣北端斷崖內的巨型灰石與防鏽鋼複合水閘塔。底層入口只有在低潮 4 小時露出海面；內部走廊寬 `4.0–5.5 m`（預留多人 `Switch` 交錯空間），滿牆水垢與銅製水位標尺。攻略隊必須在中層操作三座鏈條絞盤，將高處蓄水池放水注入平衡槽，才能靠物理配重抬起通往頂層乾廳與 Boss 房海閘的青銅重門。
+- **迷宮區：沉潮海閘塔（Sunken Sluice Labyrinth，極北端 3.4 km）**：嵌在峽灣北端斷崖內的巨型灰石與防鏽鋼複合水閘塔。底層入口只有在低潮 4 小時露出海面；內部走廊寬 `4.0–5.5 m`（預留多人 `Switch` 交錯空間），滿牆水垢與銅製水位標尺。攻略組必須在中層操作三座鏈條絞盤，將高處蓄水池放水注入平衡槽，才能靠物理配重抬起通往頂層乾廳與 Boss 房海閘的青銅重門。
+- **上下層對齊座標**（依 [#475](https://github.com/waterdolphinkiller/sao-100-floors/issues/475)；`(東, 北)`，單位公里，原點為樓層中心，也就是主懸索渡口的峽灣中心）：
+  - **迷宮塔座標**：`(0, 3.4)`，塔半徑 `0.36 km`。通往第 16 層，請第 16 層的樓梯出口落在這個範圍內。
+  - **樓梯出口座標**（從第 14 層上來）：`(0.33, -1.08)`，在東岸的鉚釘哨所（海拔 `+79 m`，高於滿潮海面）。旁邊的鋼柱潮穴有六根貫穿第 14 層底盤的鋼柱，樓梯沿鋼柱通上哨所。請第 14 層的迷宮塔涵蓋這個座標。
+  - **換算**：[`design-spec.yaml`](./design-spec.yaml) 的原點是轉移門廣場，在樓層中心西方 `0.95 km`，且 `z` 向南為正；東 = `(x − 950) / 1000`，北 = `−z / 1000`。
 - **隱藏區域：沉鐵淬火室（Submerged Quench-Vault）**：鋼柱潮穴西壁的水下裂縫，僅在最低潮前後 **40 分鐘** 乾涸露口。內藏一座廢棄鹽浴鍛爐遺跡與半塊刻有未知工匠銘文的生鏽鐵印（呼應鄰層第 14 層《無名鍛造大師的五把試作劍・風切》餘脈），詳見隱藏支線 [`quest-f015-quench-seal.md`](./quests/quest-f015-quench-seal.md)。
 
 ```text
@@ -133,13 +140,15 @@ human_curator: "@Lun8211"
 
 ## 3. 關鍵人物與 NPC（Characters）
 
-五位常駐角色皆已建立完整 AI 人格卡（含 `daily_routine`、知識邊界與旗標動態回饋）：
+七位常駐角色皆已建立完整 AI 人格卡（含 `daily_routine`、知識邊界與旗標動態回饋）：
 
 - **[`測潮人・海因茨（Heinz）`](./npcs/npc-heinz-tide-listener.md)** — 被困生活玩家（層主 `@Lun8211` 代表角色）。現實原為因眼疾退休的船舶工程師，靠聽 `68 Hz → 132 Hz` 鋼柱共鳴精準報時，駐守鐘樓南階與酒館潮痕亭。
 - **[`渡口鐵索匠・瑪爾塔（Marta）`](./npcs/npc-marta-cable-master.md)** — 系統原住民技師。掌管東緣主懸索渡口 6 具吊籠，死守「超重不發、強風停駛、斷股必檢」三條紅線。
 - **[`雲帆商隊鹽官・托比亞斯（Tobias）`](./npcs/npc-tobias-salt-factor.md)** — 跨層商盟生活玩家。串聯 F008 嵐台鎮麵粉與本層峽鹽／煙燻魚排，扛起東岸採鹽村數十名低等生活玩家的生計。
 - **[`防鏽鐵匠・克勞斯（Klaus）`](./npcs/npc-klaus-brine-smith.md)** — 系統原住民鍛造師。鹽崖鍛造街老師傅，專精高碳「風蝕精鋼」與失傳的鹽浴回火抗鏽工藝。
 - **[`避潮石龕巡查員・洛緹（Lotti）`](./npcs/npc-lotti-niche-keeper.md)** — 系統原住民巡查員（Tier 2 社群共創 · `@bruceko`，專屬支線見 [`quest-tide-niche-keeper.md`](./quests/quest-tide-niche-keeper.md)）。常駐索橋鎮南側崖壁巡查小屋，以刻號黃銅牌管理各座避潮石龕退路，與瑪爾塔合稱「峽谷的兩條退路」。
+- **[`渡索人・伊沃（Ivo Sorrel）`](./npcs/npc-ivo-rope-runner.md)** — 系統原住民。西站的懸索信差與崖壁搜救手，用退潮鉤掛在副索上過岸，替瑪爾塔跑急件，也接鐘響後來不及撤離的人。
+- **[`潮鐘守・妮莉絲（Nerys Bellwyn）`](./npcs/npc-nerys-bell-keeper.md)** — 系統原住民。鐘樓的值夜守鐘人，以 68 Hz 音叉長戟「六八」核對鋼柱音高，只守一條規則：寧可早敲，不可補敲。
 
 ---
 

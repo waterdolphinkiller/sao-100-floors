@@ -7,6 +7,7 @@ import { smooth, sin, cos, PI, max, min, hypot, mix } from '../core/math.mjs';
 export const AT = { tree: 1.3, tend: 4.1, rise: 6, end: 7.8 }; // 每一段在第幾秒結束
 // burst：court.mjs 做飛散花瓣的函式
 export function createOpening({ env, root, cap, camera, hud, sfx, sound, flash, t, burst, wings, fade }) {
+  let breath = 0; // 沉睡者呼吸到第幾秒：跟著遊戲的時間走，選單開著就停
   const S = { on: false, brushed: -1, spoke: false, rose: false },
     eye = new THREE.Vector3(),
     aim = new THREE.Vector3();
@@ -51,6 +52,7 @@ export function createOpening({ env, root, cap, camera, hud, sfx, sound, flash, 
       b.dur = min(b.dur, b.t + 0.7);
       frost.visible = wings.visible = false;
       wings.userData.t = 9;
+      cap.wings.grow?.(1); // 中途略過也要開滿
       sound?.intensity(1, 900);
       document.body.classList.remove('film');
       fade(0, 1);
@@ -58,7 +60,8 @@ export function createOpening({ env, root, cap, camera, hud, sfx, sound, flash, 
     },
     // 在庭院更新完之後呼叫：把她搬到根壁前，換鏡頭
     update(dt, b) {
-      sleeper.breathe(performance.now() / 1000);
+      breath += dt;
+      sleeper.breathe(breath);
       if (!S.on) return;
       const k = b.t;
       if (b.state !== 'intro' || k >= AT.end - 0.05) return this.stop(b);
@@ -70,6 +73,7 @@ export function createOpening({ env, root, cap, camera, hud, sfx, sound, flash, 
           b.tend = false;
           frost.visible = wings.visible = false;
           wings.userData.t = 9;
+          cap.wings.grow?.(1);
           sound?.intensity(1, 1400);
           document.body.classList.remove('film');
         }
@@ -85,6 +89,7 @@ export function createOpening({ env, root, cap, camera, hud, sfx, sound, flash, 
       r.updateMatrixWorld(true);
       cap.update(0, { phase: 1, lit: flash.calm ? min(lit, 1) : lit });
       cap.wings.feathers.visible = cap.wings.twigs.visible = k > AT.tend + 0.55;
+      cap.wings.grow?.(smooth((k - AT.tend - 0.55) / 1.1));
       cap.S.px = b.x;
       cap.S.pz = b.z; // 規則裡她沒有移動，速度要歸零，不然腳會走路
       const n = Math.floor((k - AT.tree) / 0.95);

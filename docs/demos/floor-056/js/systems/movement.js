@@ -30,12 +30,17 @@ function respawnPlayer(){
   kernel.creatures.forEach(c=>{c.alert=0;c.state=c.tame?"graze":"patrol";c.lastSeen=null});
   kernel.snake.alert=0;kernel.snake.attack=null;kernel.snake.attackT=0;
   if(typeof kernel.closeDialogue==="function")kernel.closeDialogue();
+  kernel.clickMove=null;
+  if(kernel.endFurniturePose)kernel.endFurniturePose();
+  if(kernel.stopTelescope)kernel.stopTelescope(true);
+  kernel.uiPanelOpen=false;
   kernel.toast("你在帕尼村廣場醒來 · 守門人把你拖了回來",4.2);
   kernel.subtitle("守門人","活著回來就好。門外那東西，不值得拿命換速度。",4);
 }
 
 function damagePlayer(amount,from,knock){
   if(!kernel.P.started||kernel.P.invuln>0||kernel.P.hp<=0)return false;
+  amount=kernel.armorDamageMul?kernel.armorDamageMul(amount):amount; /* 防具減傷（trade.js） */
   kernel.P.hp=Math.max(0,kernel.P.hp-amount);kernel.P.invuln=.62;kernel.P.lastDamage=kernel.perfTime;kernel.P.hurtT=1;
   kernel.P.shake=Math.max(kernel.P.shake,kernel.clamp(amount*.045,.22,.68));
   kernel.SFX.hurt(amount>10);
@@ -59,7 +64,7 @@ function movePlayerPhysics(dt){
     const prevY=kernel.P.pos.y;
     kernel.P.pos.x+=kernel.P.vel.x*h;kernel.P.pos.z+=kernel.P.vel.z*h;
     const rr2=Math.hypot(kernel.P.pos.x,kernel.P.pos.z);
-    if(rr2>168&&!kernel.bossInArena){kernel.P.pos.x*=168/rr2;kernel.P.pos.z*=168/rr2}
+    if(rr2>196&&!kernel.bossInArena){kernel.P.pos.x*=196/rr2;kernel.P.pos.z*=196/rr2} /* 2026-12-30 野外擴充：邊界 168→196m（南溪谷+對角區） */
     if(!kernel.P.grounded){
       kernel.P.vy-=(kernel.P.dashT>0?5.2:21)*h;       // hang time through the dash
       kernel.P.pos.y+=kernel.P.vy*h;
@@ -105,6 +110,12 @@ function movePlayerPhysics(dt){
 }
 
 function updatePlayer(dt,time){
+  if(kernel.furniturePose||kernel.telescopeActive){ /* 躺/坐/望遠鏡：鎖移動，姿勢由 furniture/telescope 管 */
+    kernel.P.vel.x*=Math.exp(-10*dt);kernel.P.vel.z*=Math.exp(-10*dt);
+    kernel.P.atk=-1;kernel.P.jumpPrep=0;kernel.P.dashT=0;kernel.P.speed=0;
+    updatePlayerHealth(dt);kernel.updateStamina(dt);
+    return;
+  }
   if(kernel.bossCinematicActive){ /* Boss 演出中鎖操作（相機由演出接管） */
     kernel.P.vel.x*=Math.exp(-8*dt);kernel.P.vel.z*=Math.exp(-8*dt);
     kernel.P.atk=-1;kernel.P.jumpPrep=0;kernel.P.dashT=0;
@@ -168,30 +179,57 @@ function updatePlayer(dt,time){
   if(kernel.P.atk>=0){
     const sw=kernel.SWINGS[kernel.P.atkIdx];
     kernel.P.atkT+=dt;
-    const t=kernel.P.atkT/sw.dur;
+    const t=kernel.P.atkT/(sw.dur/(kernel.weaponStats?kernel.weaponStats().speedMul:1));
     if(t>.3&&t<.62&&kernel.P.grounded){
       const f=new kernel.V3(Math.sin(kernel.P.yaw),0,Math.cos(kernel.P.yaw));
       kernel.P.vel.addScaledVector(f,dt*(sw.heavy?17:12));
     }
     if(!kernel.P.atkHit&&t>=.48){kernel.P.atkHit=true;kernel.applyHit()}
-    if(t>.16&&t<.82){
+    if(t>.16&&t<.82&&!(kernel.skillVfx&&kernel.skillVfx.ready)){
+      /* 降級自製劍光：環狀池重用物件/V3，不再每幀 unshift+new（共用劍光就緒時在loop取樣） */
       kernel.rig.root.updateMatrixWorld(true);
-      kernel.trailPts.unshift({age:0,
-        base:kernel.rig.sword.localToWorld(new kernel.V3(0,.12,0)),
-        tip:kernel.rig.sword.localToWorld(new kernel.V3(0,1.14,0))});
-      if(kernel.trailPts.length>kernel.TRAIL_N)kernel.trailPts.pop();
+      if(!kernel._trailRing)kernel._trailRing=Array.from({length:kernel.TRAIL_N},
+        ()=>({age:9,base:new kernel.V3(),tip:new kernel.V3()}));
+      kernel._trailHead=((kernel._trailHead||0)+1)%kernel.TRAIL_N;
+      const _slot=kernel._trailRing[kernel._trailHead];
+      _slot.age=0;
+      kernel.rig.sword.localToWorld(_slot.base.set(0,.12,0));
+      kernel.rig.sword.localToWorld(_slot.tip.set(0,kernel.weaponTipY||1.14,0));
+      kernel.trailPts.length=0;
+      for(let i=0;i<kernel.TRAIL_N;i++){
+        const e=kernel._trailRing[(kernel._trailHead-i+kernel.TRAIL_N*2)%kernel.TRAIL_N];
+        if(e.age<=.17)kernel.trailPts.push(e);
+      }
     }
     if(t>=1){
       const next=(kernel.P.atkIdx+1)%3;
-      if(kernel.P.atkBuffered)kernel.startSwing(next);
+      if(kernel.P.atkBuffered)kernel.startSwing((kernel.P.atkQueueSeg||next+1)-1);
       else{kernel.P.atk=-1;kernel.P.atkIdx=next;kernel.P.atkIdle=0;
+        if(kernel.skillVfx)kernel.skillVfx.end();
         kernel.rig.sword.userData.blade.material.emissiveIntensity=.25}
+      kernel.P.atkQueueSeg=0;
     }
   }else{
     kernel.P.atkIdle=(kernel.P.atkIdle||0)+dt;
     if(kernel.P.atkIdle>1.1)kernel.P.atkIdx=0;
   }
   kernel.movePlayerPhysics(dt);
+  /* 點擊移動受阻偵測：想走卻幾乎沒動 1.2s → 先改道繞行（nav-guide），
+     改道失敗/次數用完才取消並提示（不原地磨牆） */
+  if(kernel.clickMove&&mag>.05){
+    if(kernel.P.speed<.3){kernel.P._cmStuck=(kernel.P._cmStuck||0)+dt;
+      if(kernel.P._cmStuck>1.2){kernel.P._cmStuck=0;
+        if(!(kernel.navGuide&&kernel.navGuide.onStuck())){
+          kernel.clickMove=null;
+          kernel.toast("前方受阻 · 找不到繞行路線，點擊移動已取消",2.2);}}}
+    else kernel.P._cmStuck=0;
+  }else kernel.P._cmStuck=0;
+  if(kernel.clickMarker&&kernel.clickMarker.visible){
+    const m=kernel.clickMarker;
+    if(!kernel.clickMove){m.material.opacity-=dt*1.6;
+      if(m.material.opacity<=0)m.visible=false;}
+    else m.material.opacity=.65+Math.sin(time*6)*.25;
+  }
   if(kernel.P.grounded&&kernel.P.dashT>0)kernel.P.dashT=0;
   kernel.P.speed=Math.hypot(kernel.P.vel.x,kernel.P.vel.z);
   kernel.P.accel=kernel.damp(kernel.P.accel,(kernel.P.speed-kernel.P.prevSpeed)/Math.max(dt,.001),7,dt);

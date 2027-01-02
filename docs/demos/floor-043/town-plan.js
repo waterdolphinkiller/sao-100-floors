@@ -1,6 +1,7 @@
 import { shared } from './chance.js';
-import { gate, step, point } from './layout.js';
+import { step, point } from './layout.js';
 import { lot, blocked, shopLots, streets } from './lots.js';
+import { recast } from './city2-plan.js';
 
 // 地籍與繪製分離。對同一門牌重建時，鄰居和其他地塊的隨機序列不變。
 export function seedOf(label) {
@@ -87,12 +88,28 @@ const roofs = [
   [0x8d3626, 0xba5431, 0x664538],
   [0x9a613d, 0xb77146, 0x84523d],
 ];
+// 五條街各有主色：奶油金、淺藍、嫩綠、珊瑚粉、暖杏。每街三種深淺，同一排不會連成一片。
 const plaster = [
-  [0xecd6a9, 0xd4c7ae],
-  [0xe2d7b6, 0x9fbdaf],
-  [0xe9bd85, 0xe1d2a1],
-  [0xd3a077, 0xe8c78d],
-  [0xd9976a, 0xeac591],
+  [0xf5dfa9, 0xf7ecd0, 0xf0cf8a],
+  [0xc6dee9, 0xeef2ec, 0xa9cddd],
+  [0xd0e2b6, 0xf2f0da, 0xb5d09b],
+  [0xf4c6b4, 0xf9e7db, 0xeba995],
+  [0xf6d4a4, 0xf8ecd5, 0xecba86],
+];
+// 屋瓦和木構的顏色。順序對應上面的 roofs 和 trim，選樣時仍認舊的編號，房屋的門窗配置才不會跟著變。
+const tiles = [
+  [0x5f909c, 0xcf7d54, 0x79ad9f],
+  [0x3f86a2, 0x6db2c0, 0xc9795c],
+  [0x6f9f6c, 0xc27a4c, 0x93b57b],
+  [0xc9583f, 0xdd8156, 0x9c5a68],
+  [0xc98a50, 0xdba764, 0xb0705a],
+];
+const timbers = [
+  [0x3f7f7a, 0xa9713f, 0x8f5a35, 0x5f8f86, 0xf0e2c4, 0xb98149],
+  [0x3f7391, 0x5b8ea8, 0x9a6f4a, 0x2f6078, 0xeef0ea, 0x7fa9ba],
+  [0x5b8052, 0xa5733f, 0x7d9a62, 0x8a5f38, 0xf0ecd6, 0x4c7257],
+  [0xb05a48, 0xa8604c, 0xc9836a, 0x9a6a54, 0xf6e6da, 0xb8624e],
+  [0xb87d46, 0xa9764a, 0x6f8f7c, 0xc88f52, 0xf5e6cb, 0x97795a],
 ];
 const trim = [0x244c47, 0x713d2b, 0x823923, 0x425345, 0x3f5362, 0x794424];
 export const structures = [
@@ -178,7 +195,8 @@ function record(q, adjacent = []) {
     q.depth = +(q.depth ?? 13.3 + R() * 3.7).toFixed(2);
     q.pitch = +(0.32 + R() * 0.33).toFixed(3);
     q.roof = pick(roofs[i], R);
-    q.wall = pick(plaster[i], R);
+    // 牆色在最後才定，這裡只讓亂數照原來的次數往下走。
+    R();
     q.wood = pick(trim, R);
     // 單獨的面寬和進深讓出檐口、鄰間距及前門操作區。
     if (q.type === 5) q.width = 12.54;
@@ -229,6 +247,9 @@ function record(q, adjacent = []) {
     }
     q.surface = style();
     used.add(q.surface);
+    q.wall = plaster[i][q.seed % 3];
+    q.roof = tiles[i][roofs[i].indexOf(q.roof)];
+    q.wood = timbers[i][trim.indexOf(q.wood)];
     q.workSide = q.door * 2 < q.bays ? 1 : -1;
   }
   if (index.has(id)) throw Error(id);
@@ -278,7 +299,7 @@ for (let i = 0; i < 5; i++)
         const address = (j, k) => prefix + pad(j + 1) + '-' + pad(k + 1),
           key = address(row, col);
         const tree = layout() < 0.17 || Math.floor(x / 26) % 6 === 0;
-        // 與舊城配置保持同一棵樹或同一棟房的位置。避開牆根和廣場外沿。
+        // 與原始配置保持同一棵樹或同一棟房的位置。避開牆根和廣場外沿。
         for (let skip = 0; skip < (tree ? 1 : 4); skip++) layout();
         const id = (tree ? 'T' : 'H') + key,
           R = random(seedOf(id + 'use'));
@@ -370,32 +391,32 @@ for (let j = 0; j < 50; j++) {
   arcades.push(make(5, 132));
   if (j % 2 === 0) garden.push(make(4, 113));
 }
+// 地籍換成五梭城現在的位置，沒用到的門牌拿掉。
+recast({ town, index, shops, garden, arcades, blocks });
+// 看一棟房子的鏡頭。站遠一點、偏一點，整面門面都進得來；對面有房子就往前挪。
+const inside = (q, x, z, pad) => {
+  const u = x - q.east,
+    v = z - q.south,
+    c = Math.cos(q.angle),
+    s = Math.sin(q.angle);
+  return Math.abs(u * c - v * s) < q.width / 2 + pad && Math.abs(u * s + v * c) < q.depth / 2 + pad;
+};
 export function townView(q, mode = 'street') {
-  const t = q.type === 4;
-  const h = mode === 'roof' ? q.h + 18 : t ? 1.77 : 1.86;
-  const off =
-    mode === 'roof'
-      ? 19
-      : mode === 'back'
-        ? t
-          ? -9.65
-          : -(q.depth / 2 + (q.type === 5 ? 3.67 : q.type === 0 ? 7.35 : 6.6))
-        : t
-          ? 9.65
-          : q.depth / 2 + (q.type === 5 ? 6.3 : q.col === 1 ? 5.75 : 7.31);
-  const work = q.door < q.bays / 2 ? 1 : -1;
-  const lateral = mode === 'roof' ? 13 : t ? 3.11 : -work * 0.56;
-  const x = q.east + Math.cos(q.angle) * lateral + Math.sin(q.angle) * off;
-  const z = q.south - Math.sin(q.angle) * lateral + Math.cos(q.angle) * off;
-  const focus = mode === 'roof' || t ? 0 : (mode === 'back' ? -1 : 1) * q.depth * 0.46;
-  return {
-    eye: [x, h, z],
-    target: [
-      q.east + Math.sin(q.angle) * focus,
-      mode === 'roof' ? q.h * 0.44 : t ? q.h * 0.51 : 3.92,
-      q.south + Math.cos(q.angle) * focus,
-    ],
-  };
+  const way = mode === 'back' ? -1 : 1,
+    side = q.door < q.bays / 2 ? 1 : -1,
+    c = Math.cos(q.angle),
+    s = Math.sin(q.angle);
+  const at = (across, out, y) => [q.east + c * across + s * out, y, q.south - s * across + c * out];
+  if (mode === 'roof') return { eye: at(13, 19, q.h + 18), target: at(0, 0, q.h * 0.44) };
+  const face = way * (q.depth / 2);
+  let out = 17,
+    eye;
+  const crowded = () => town.some((o) => !o.ghost && o !== q && [0.35, 0.7, 1].some((t) => inside(o, q.east + (eye[0] - q.east) * t, q.south + (eye[2] - q.south) * t, 0.9)));
+  do {
+    eye = at(side * out * 0.42, face + way * out, 2.4);
+    out -= 1.5;
+  } while (out > 5 && crowded());
+  return { eye, target: at(0, face, 4.3) };
 }
 // 沿地塊的局部 +Z 造街坊，主街商戶反轉以保留前店展示面。
 export function volumes(q) {
@@ -428,28 +449,27 @@ export function volumes(q) {
   return [block(0, w, z - (k === 7 ? 1.46 : 0.81), 0, h)];
 }
 
-// 與街坊共用同一座標表。首列因廣場向外退八米，僅容納人行巷。
-export function streetsOfWard() {
-  const result = [];
-  for (let i = 0; i < 5; i++)
-    for (let s of [-1, 1]) {
-      const angle = -i * step;
-      function line(x, r, width, depth, curb = 0) {
-        const [east, , south] = point(-angle, r, x, 0);
-        result.push({ i, x, r, angle, east, south, width, depth, curb });
+// 按 96 米分格，只有進入市區才建立。候選仍按原有的各類距離精確判定。
+export function nearbyLots() {
+  const width = 96, reach = 168, blocks = new Map();
+  const cell = (v) => Math.floor(v / width);
+  for (let i = 0; i < town.length; i++) {
+    const q = town[i], key = cell(q.east) * 256 + cell(q.south);
+    const limit = q.type === 5 ? reach : q.type !== 4 ? 112 : q.id.startsWith('P') ? 152 : 52;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key).push({ i, limit });
+  }
+  return (x, z, visit) => {
+    for (let u = cell(x - reach); u <= cell(x + reach); u++)
+      for (let v = cell(z - reach); v <= cell(z + reach); v++) {
+        const block = blocks.get(u * 256 + v);
+        if (!block) continue;
+        for (const { i, limit } of block) {
+          const dx = town[i].east - x, dz = town[i].south - z;
+          if (Math.abs(dx) > limit || Math.abs(dz) > limit) continue;
+          const d = Math.hypot(dx, dz);
+          if (d <= limit) visit(i, d);
+        }
       }
-      for (let k = 0; k < 23; k++) {
-        const x = k === 0 ? 46.8 : k === 1 ? 72 : 45 + k * 26;
-        const start = Math.max(137, (x + 4) / Math.tan(Math.PI / 5)),
-          length = gate - start - 9;
-        if (length >= 10) line(s * x, start + length / 2, k ? 5.6 : 7.5, length, 0.24);
-      }
-      for (let d = 146.5; d < 864; d += 27) {
-        if (Math.abs(d - 340) < 12 || Math.abs(d - 640) < 11) continue;
-        const r = d === 146.5 ? 149.27 : d;
-        const len = r * Math.tan(Math.PI / 5) - 46;
-        line(s * (46 + len * 0.5), r, len, d === 146.5 ? 1.18 : 4.68);
-      }
-    }
-  return result;
+  };
 }
